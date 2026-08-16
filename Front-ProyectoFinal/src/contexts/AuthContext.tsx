@@ -1,0 +1,175 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import type { ReactNode } from 'react';
+import type { Token } from '../types/Token';
+
+interface AuthContextType {
+  isAuthenticated: boolean;
+  token: string | null;
+  roles: string[];
+  currentRole: string | null;
+  username: string | null;
+  user: { name: string; email: string; role: string | null; availableRoles: string[]; company?: string } | null;
+  loading: boolean;
+  login: (tokenData: Token, username: string) => void;
+  logout: () => void;
+  selectRole: (role: string) => void;
+  clearRole: () => void;
+  hasRole: (role: string) => boolean;
+  hasAnyRole: (roles: string[]) => boolean;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (context === undefined) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+};
+
+interface AuthProviderProps {
+  children: ReactNode;
+}
+
+export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [token, setToken] = useState<string | null>(null);
+  const [roles, setRoles] = useState<string[]>([]);
+  const [currentRole, setCurrentRole] = useState<string | null>(null);
+  const [username, setUsername] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+
+  const decodeJwt = (token: string): any => {
+    try {
+      const payload = token.split('.')[1];
+      return JSON.parse(atob(payload));
+    } catch (e) {
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    const savedToken = localStorage.getItem('token');
+    const savedRoles = localStorage.getItem('roles');
+    const savedUsername = localStorage.getItem('username');
+    const savedCurrentRole = localStorage.getItem('currentRole');
+
+    if (savedToken && savedRoles && savedUsername) {
+      const decoded = decodeJwt(savedToken);
+      const now = Date.now() / 1000;
+
+      if (decoded && decoded.exp && decoded.exp > now) {
+        setToken(savedToken);
+        setRoles(JSON.parse(savedRoles));
+        setUsername(savedUsername);
+        if (savedCurrentRole) {
+          setCurrentRole(savedCurrentRole);
+        } else if (JSON.parse(savedRoles).length === 1) {
+          setCurrentRole(JSON.parse(savedRoles)[0]);
+        }
+        setIsAuthenticated(true);
+
+        const timeout = (decoded.exp - now) * 1000;
+        setTimeout(() => {
+          logout();
+        }, timeout);
+      } else {
+        logout();
+      }
+    }
+    setLoading(false);
+  }, []);
+
+  const login = (tokenData: Token, username: string) => {
+    setToken(tokenData.token);
+    setRoles(tokenData.roles);
+    setUsername(username);
+    setIsAuthenticated(true);
+    
+    let initialRole = null;
+    if (tokenData.roles.length === 1) {
+      initialRole = tokenData.roles[0];
+      setCurrentRole(initialRole);
+      localStorage.setItem('currentRole', initialRole);
+    } else {
+      setCurrentRole(null);
+      localStorage.removeItem('currentRole');
+    }
+
+    localStorage.setItem('token', tokenData.token);
+    localStorage.setItem('roles', JSON.stringify(tokenData.roles));
+    localStorage.setItem('username', username);
+
+    const decoded = decodeJwt(tokenData.token);
+    if (decoded && decoded.exp) {
+      const now = Date.now() / 1000;
+      const timeout = (decoded.exp - now) * 1000;
+      setTimeout(() => {
+        logout();
+      }, timeout);
+    }
+  };
+
+  const selectRole = (role: string) => {
+    if (roles.includes(role)) {
+      setCurrentRole(role);
+      localStorage.setItem('currentRole', role);
+    }
+  };
+
+  const clearRole = () => {
+    setCurrentRole(null);
+    localStorage.removeItem('currentRole');
+  };
+
+  const logout = () => {
+    setToken(null);
+    setRoles([]);
+    setCurrentRole(null);
+    setUsername(null);
+    setIsAuthenticated(false);
+    localStorage.removeItem('token');
+    localStorage.removeItem('roles');
+    localStorage.removeItem('currentRole');
+    localStorage.removeItem('username');
+  };
+
+  const hasRole = (role: string): boolean => {
+    return roles.includes(role);
+  };
+
+  const hasAnyRole = (requiredRoles: string[]): boolean => {
+    return requiredRoles.some(role => roles.includes(role));
+  };
+
+  const user = isAuthenticated && username ? {
+    name: username,
+    email: username,
+    role: currentRole,
+    availableRoles: roles,
+    company: "Minera Andina S.A."
+  } : null;
+
+  const value: AuthContextType = {
+    isAuthenticated,
+    token,
+    roles,
+    currentRole,
+    username,
+    user,
+    loading,
+    login,
+    logout,
+    selectRole,
+    clearRole,
+    hasRole,
+    hasAnyRole,
+  };
+
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
+};
