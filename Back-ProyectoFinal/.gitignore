@@ -1,0 +1,52 @@
+# -----------------------------
+# Compilación de Gradle
+# -----------------------------
+/build/
+.gradle/
+
+# -----------------------------
+# Archivos de Java
+# -----------------------------
+*.class
+*.log
+*.jar
+*.war
+*.ear
+*.nar
+
+# (Excepción: sí queremos mantener el wrapper de Gradle)
+!gradle/wrapper/gradle-wrapper.jar
+
+# -----------------------------
+# Entornos de Desarrollo (IDEs)
+# -----------------------------
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# Eclipse / Spring Tool Suite
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings/
+.springBeans
+.sts4-cache
+bin/
+
+# VS Code
+.vscode/
+
+# -----------------------------
+# Sistema Operativo
+# -----------------------------
+.DS_Store
+Thumbs.db
+
+# -----------------------------
+# Secretos y Entornos (Opcional)
+# -----------------------------
+.env

@@ -1,0 +1,33 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: generic_db
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: adminpassword
+      POSTGRES_DB: generic_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  backend:
+    build: .
+    container_name: generic_backend
+    ports:
+      - "8080:8080"
+    environment:
+      - DB_URL=jdbc:postgresql://db:5432/generic_db
+      - DB_USER=admin
+      - DB_PASSWORD=adminpassword
+      - JWT_TOKEN=mi_clave_secreta_super_segura_para_el_template_12345
+      - JWT_TIME=86400000
+    depends_on:
+      - db
+    restart: unless-stopped
+
+volumes:
+  pgdata:

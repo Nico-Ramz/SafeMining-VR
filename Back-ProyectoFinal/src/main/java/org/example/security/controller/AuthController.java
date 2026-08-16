@@ -1,0 +1,157 @@
+package org.example.security.controller;
+
+import lombok.RequiredArgsConstructor;
+import org.example.security.dto.AuthRequest;
+import org.example.security.dto.AuthResponse;
+import org.example.security.dto.ResetPasswordRequest;
+import org.example.security.entity.AppUser;
+import org.example.security.entity.Role;
+import org.example.security.repository.RoleRepository;
+import org.example.security.repository.UserRepository;
+import org.example.security.service.*;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+@RestController
+@RequestMapping("api/v1/auth")
+@RequiredArgsConstructor
+@CrossOrigin(origins = "*")
+public class AuthController {
+
+    private final AuthenticationManager authenticationManager;
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final CustomUserDetailsService userDetailsService;
+    private final JwtService jwtService;
+    private final EmailService emailService;
+    private final AdminSetupService adminSetupService;
+    private final PasswordResetService passwordResetService;
+
+    // ==========================================
+    // ENDPOINTS DE CONFIGURACIÓN INICIAL (SETUP)
+    // ==========================================
+
+    @GetMapping("/status")
+    public ResponseEntity<?> checkSystemStatus() {
+        boolean isEmpty = userRepository.count() == 0;
+        return ResponseEntity.ok(Map.of("isDbEmpty", isEmpty));
+    }
+
+    @PostMapping("/request-setup-code")
+    public ResponseEntity<?> requestSetupCode(@RequestBody Map<String, String> request) {
+        if (userRepository.count() > 0) {
+            return ResponseEntity.badRequest().body("El sistema ya fue inicializado.");
+        }
+
+        String email = request.get("email");
+        String code = adminSetupService.generateAndSaveCode(email);
+
+        emailService.sendFirstUserEmail(email, code);
+
+        return ResponseEntity.ok(Map.of("message", "Código enviado con éxito"));
+    }
+
+    @PostMapping("/register-admin")
+    public ResponseEntity<?> registerAdmin(@RequestBody AuthRequest request) {
+        if (userRepository.count() > 0) {
+            return ResponseEntity.badRequest().body("Registro denegado. El sistema ya tiene un administrador.");
+        }
+
+        if (!adminSetupService.validateCode(request.getEmail(), request.getCode())) {
+            return ResponseEntity.badRequest().body("Código inválido o expirado.");
+        }
+
+        AppUser user = new AppUser();
+        user.setUsername(request.getUsername());
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setEmail(request.getEmail());
+
+        Role adminRole = roleRepository.findByName("ROLE_ADMIN")
+                .orElseGet(() -> {
+                    Role newRole = new Role();
+                    newRole.setName("ROLE_ADMIN");
+                    return roleRepository.save(newRole);
+                });
+
+        user.setRoles(Set.of(adminRole));
+        userRepository.save(user);
+
+        UserDetails ud = userDetailsService.loadUserByUsername(user.getUsername());
+        String token = jwtService.generateToken(ud);
+        List<String> roles = ud.getAuthorities().stream().map(auth -> auth.getAuthority()).toList();
+
+        return ResponseEntity.ok(new AuthResponse(token, roles));
+    }
+
+    // ==========================================
+    // ENDPOINT DE LOGIN
+    // ==========================================
+
+    @PostMapping("/login")
+    public ResponseEntity<?> login(@RequestBody AuthRequest request) {
+        try {
+            authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword())
+            );
+        } catch (BadCredentialsException ex) {
+            return ResponseEntity.status(401).body("Credenciales inválidas");
+        }
+
+        UserDetails ud = userDetailsService.loadUserByUsername(request.getUsername());
+        String token = jwtService.generateToken(ud);
+
+        List<String> roles = ud.getAuthorities().stream().map(auth -> auth.getAuthority()).toList();
+
+        return ResponseEntity.ok(new AuthResponse(token, roles));
+    }
+
+    // ==========================================
+    // ENDPOINTS DE RECUPERACIÓN DE CONTRASEÑA
+    // ==========================================
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<?> forgotPassword(@RequestBody Map<String, String> request) {
+        String email = request.get("email");
+
+        // Verificamos en silencio si el usuario existe
+        boolean userExists = userRepository.findAll().stream()
+                .anyMatch(u -> u.getEmail().equals(email));
+
+        if (userExists) {
+            // Solo si el usuario existe en la BD, generamos y enviamos el código
+            String code = passwordResetService.generateAndSaveCode(email);
+            emailService.sendPasswordResetEmail(email, code);
+        }
+
+        // SEGURIDAD: SIEMPRE devolvemos este mensaje (exista o no el correo)
+        return ResponseEntity.ok(Map.of("message", "Si el correo está registrado, recibirás un código de recuperación en breve."));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<?> resetPassword(@RequestBody ResetPasswordRequest request) {
+        if (!passwordResetService.validateCode(request.getEmail(), request.getCode())) {
+            return ResponseEntity.badRequest().body("Código inválido o expirado.");
+        }
+
+        // Buscamos al usuario por correo y actualizamos la contraseña
+        AppUser user = userRepository.findAll().stream()
+                .filter(u -> u.getEmail().equals(request.getEmail()))
+                .findFirst()
+                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+
+        return ResponseEntity.ok(Map.of("message", "Contraseña actualizada exitosamente."));
+    }
+}
