@@ -3,9 +3,10 @@
 if [ -z "$1" ]; then
     echo "¿Cómo deseas levantar los servicios?"
     echo "1) Todo en Docker (Base de datos + Backend en contenedores)"
-    echo "2) Modo Local (Base de datos en Docker + Backend local con Gradle)"
-    echo "3) Cancelar"
-    read -p "Selecciona una opción [1-3]: " OPCION
+    echo "2) Modo Local (Base de datos en Docker + Backend local desde script con Gradle)"
+    echo "3) Solo Base de Datos (Para correr el Backend desde tu IDE / Debugger)"
+    echo "4) Cancelar"
+    read -p "Selecciona una opción [1-4]: " OPCION
 else
     # Permite seguir usando argumentos si así lo prefiere ("local", "1", etc.)
     OPCION=$1
@@ -36,7 +37,21 @@ case $OPCION in
             gradle bootRun
         fi
         ;;
-    3|salir|cancelar)
+    3|db|database)
+        echo "Levantando SOLO la base de datos (PostgreSQL) con Docker..."
+        docker compose up -d db
+        echo "Base de datos levantada exitosamente en localhost:5432."
+        echo "¡Listo! Ahora puedes levantar el backend en modo Debug desde tu IDE."
+        echo "Asegúrate de configurar las siguientes variables de entorno en tu IDE (Run/Debug Configurations):"
+        echo ""
+        echo "DB_URL=jdbc:postgresql://localhost:5432/generic_db"
+        echo "DB_USER=admin"
+        echo "DB_PASSWORD=adminpassword"
+        echo "JWT_TOKEN=mi_clave_secreta_super_segura_para_el_template_12345"
+        echo "JWT_TIME=86400000"
+        echo ""
+        ;;
+    4|salir|cancelar)
         echo "Operación cancelada."
         exit 0
         ;;

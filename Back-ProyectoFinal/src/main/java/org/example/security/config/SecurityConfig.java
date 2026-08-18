@@ -42,9 +42,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                       // Rutas de Swagger / OpenAPI públicas
                       .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                      // .requestMatchers("/api/v1/auth/**").permitAll()
-                      // .anyRequest().authenticated()
-                        .anyRequest().permitAll()
+                      .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
+                      .requestMatchers("/api/v1/auth/**").permitAll()
+                      .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authenticationProvider(authenticationProvider())

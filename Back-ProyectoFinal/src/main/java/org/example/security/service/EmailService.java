@@ -5,6 +5,7 @@ import jakarta.mail.internet.MimeMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 
 @Service
 public class EmailService {
@@ -15,6 +16,9 @@ public class EmailService {
         this.mailSender = mailSender;
     }
 
+    @Value("${spring.mail.username}")
+    private String senderEmail;
+
     // ----------------------------------------------------
     // MÉTODO 1: Enviar código del primer Administrador
     // ----------------------------------------------------
@@ -23,7 +27,7 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom("tu-correo@gmail.com"); // ⚡ Pon tu correo aquí
+            helper.setFrom(senderEmail);
             helper.setTo(toEmail);
             helper.setSubject("Código de Configuración - SafeMining VR");
 
@@ -95,7 +99,7 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom("tu-correo@gmail.com"); // ⚡ Pon tu correo aquí
+            helper.setFrom(senderEmail);
             helper.setTo(toEmail);
             helper.setSubject("Recuperación de Contraseña - SafeMining VR");
 
@@ -149,7 +153,7 @@ public class EmailService {
                     </body>
                     </html>
                     """
-                    .formatted(code);
+                    .replace("%s", code);
 
             helper.setText(htmlContent, true);
             mailSender.send(message);
