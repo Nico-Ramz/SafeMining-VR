@@ -1,8 +1,24 @@
-export interface IRole {
-  id: number;
-  name: string;
-  fechaHoraBaja: string | null;
+export interface IEndpoint {
+  id?: number;
+  metodo: string;
+  path: string;
+  adminOnly: boolean;
+  descripcion: string;
+}
 
+export interface IPermiso {
+  id?: number;
+  modulo: string;
+  fechaBajaPermiso?: string | null;
+  endpoints?: IEndpoint[];
+}
+
+export interface IRole {
+  id?: number;
+  name: string;
+  descripcion?: string;
+  fechaHoraBaja?: string | null;
+  permisos?: IPermiso[];
 }
 
 export interface IUser {
