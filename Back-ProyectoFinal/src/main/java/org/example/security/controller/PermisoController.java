@@ -55,13 +55,21 @@ public class PermisoController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<?> updatePermiso(@PathVariable Long id, @RequestBody Map<String, String> request) {
+    public ResponseEntity<?> updatePermiso(@PathVariable Long id, 
+                                           @RequestBody Map<String, Object> request,
+                                           Authentication auth) {
         try {
-            String modulo = request.get("modulo");
+            String modulo = (String) request.get("modulo");
             if (modulo == null || modulo.isBlank()) {
                 return ResponseEntity.badRequest().body(Map.of("message", "El campo modulo es obligatorio."));
             }
-            PermisoResponseDTO updated = permisoService.updatePermiso(id, modulo);
+            List<Long> endpointIds = null;
+            if (request.get("endpointIds") != null) {
+                List<?> rawList = (List<?>) request.get("endpointIds");
+                endpointIds = rawList.stream().map(o -> Long.valueOf(o.toString())).toList();
+            }
+            String currentUsername = (auth != null) ? auth.getName() : null;
+            PermisoResponseDTO updated = permisoService.updatePermisoWithEndpoints(id, modulo, endpointIds, currentUsername);
             return ResponseEntity.ok(updated);
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));

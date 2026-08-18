@@ -9,4 +9,5 @@ public interface RoleRepository extends JpaRepository<Role, Long> {
 
     // Este método lo creamos nosotros para buscar por nombre de rol
     Optional<Role> findByName(String name);
+    boolean existsByName(String name);
 }

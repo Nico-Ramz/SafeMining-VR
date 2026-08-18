@@ -4,6 +4,8 @@ import lombok.RequiredArgsConstructor;
 
 import org.example.security.entity.AppUser;
 import org.example.security.entity.Role;
+import org.example.security.repository.PermisoRepository;
+import org.example.security.repository.RolPermisoRepository;
 import org.example.security.repository.RoleRepository;
 import org.example.security.repository.UserRepository;
 import org.example.security.dto.RoleResponseDTO;
@@ -23,6 +25,10 @@ public class AdminSecurityService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final RolPermisoRepository rolPermisoRepository;
+    private final PermisoRepository permisoRepository;
+    private final PermisoService permisoService;
+    private final ValidationService validationService;
 
     // ==========================================
     // USUARIOS
@@ -41,9 +47,7 @@ public class AdminSecurityService {
     }
 
     public void createNewUser(String username, String email, String rawPassword, List<String> roleNames) {
-        if (userRepository.findAll().stream().anyMatch(u -> u.getEmail().equals(email) || u.getUsername().equals(username))) {
-            throw new IllegalArgumentException("El usuario o correo ya existe en el sistema.");
-        }
+        validationService.validateUserUniqueness(username, email, null);
 
         Set<Role> assignedRoles = roleNames.stream()
                 .map(name -> roleRepository.findByName(name).orElseThrow(() -> new RuntimeException("Rol no encontrado: " + name)))
@@ -64,6 +68,9 @@ public class AdminSecurityService {
         if (user.getUsername().equals(currentUsername) && !roleNames.contains("ROLE_ADMIN")) {
             throw new IllegalArgumentException("Seguridad: No puedes quitarte a ti mismo el privilegio de Administrador.");
         }
+
+        // REGLA: Validar que el nuevo correo o usuario no pertenezca a otra cuenta
+        validationService.validateUserUniqueness(username, email, userId);
 
         user.setUsername(username);
         user.setEmail(email);
@@ -94,36 +101,101 @@ public class AdminSecurityService {
 
     public List<RoleResponseDTO> getAllRoles() {
         return roleRepository.findAll().stream()
-                .map(role -> RoleResponseDTO.builder()
-                        .id(role.getId())
-                        .name(role.getName())
-                        .fechaHoraBaja(role.getFechaHoraBaja())
-                        .build())
+                .map(role -> {
+                    List<org.example.security.dto.PermisoResponseDTO> permisos = rolPermisoRepository.findByRoleIdAndFechaBajaRolPermisoIsNull(role.getId())
+                            .stream()
+                            .map(rp -> permisoService.mapToDTO(rp.getPermiso()))
+                            .collect(Collectors.toList());
+
+                    return RoleResponseDTO.builder()
+                            .id(role.getId())
+                            .name(role.getName())
+                            .descripcion(role.getDescripcion())
+                            .fechaHoraBaja(role.getFechaHoraBaja())
+                            .permisos(permisos)
+                            .build();
+                })
                 .collect(Collectors.toList());
     }
 
     public void createRole(String roleName) {
+        createRole(roleName, null, null);
+    }
+
+    public void createRole(String roleName, String descripcion, List<Long> permisoIds) {
         String formattedName = roleName.startsWith("ROLE_") ? roleName.toUpperCase() : "ROLE_" + roleName.toUpperCase();
-        if (roleRepository.findByName(formattedName).isPresent()) {
-            throw new IllegalArgumentException("El rol ya existe.");
-        }
+        validationService.validateRoleUniqueness(formattedName, null);
+
         Role newRole = new Role();
         newRole.setName(formattedName);
-        roleRepository.save(newRole);
+        newRole.setDescripcion(descripcion);
+        Role saved = roleRepository.save(newRole);
+
+        if (permisoIds != null && !permisoIds.isEmpty()) {
+            for (Long pId : permisoIds) {
+                org.example.security.entity.Permiso perm = permisoRepository.findById(pId)
+                        .orElseThrow(() -> new RuntimeException("Permiso no encontrado con ID: " + pId));
+                org.example.security.entity.RolPermiso rp = org.example.security.entity.RolPermiso.builder()
+                        .role(saved)
+                        .permiso(perm)
+                        .fechaAltaRolPermiso(LocalDateTime.now())
+                        .fechaBajaRolPermiso(null)
+                        .build();
+                rolPermisoRepository.save(rp);
+            }
+        }
     }
 
     public void updateRole(Long roleId, String newName) {
+        updateRole(roleId, newName, null, null);
+    }
+
+    public void updateRole(Long roleId, String newName, String descripcion, List<Long> permisoIds) {
         Role role = roleRepository.findById(roleId).orElseThrow(() -> new RuntimeException("Rol no encontrado."));
 
-        // REGLA: No se puede modificar si está en uso
-        boolean isUsed = userRepository.findAll().stream().anyMatch(u -> u.getRoles().contains(role));
-        if (isUsed) {
-            throw new IllegalArgumentException("No se puede modificar este rol porque hay usuarios activos que lo poseen.");
+        String formattedName = newName.startsWith("ROLE_") ? newName.toUpperCase() : "ROLE_" + newName.toUpperCase();
+        if (!role.getName().equalsIgnoreCase(formattedName)) {
+            validationService.validateRoleUniqueness(formattedName, roleId);
+            role.setName(formattedName);
         }
 
-        String formattedName = newName.startsWith("ROLE_") ? newName.toUpperCase() : "ROLE_" + newName.toUpperCase();
-        role.setName(formattedName);
+        if (descripcion != null) {
+            role.setDescripcion(descripcion);
+        }
         roleRepository.save(role);
+
+        if (permisoIds != null) {
+            List<org.example.security.entity.RolPermiso> currentActive = rolPermisoRepository.findByRoleIdAndFechaBajaRolPermisoIsNull(roleId);
+            for (org.example.security.entity.RolPermiso rp : currentActive) {
+                if (!permisoIds.contains(rp.getPermiso().getId())) {
+                    rp.setFechaBajaRolPermiso(LocalDateTime.now());
+                    rolPermisoRepository.save(rp);
+                }
+            }
+
+            for (Long pId : permisoIds) {
+                org.example.security.entity.Permiso perm = permisoRepository.findById(pId)
+                        .orElseThrow(() -> new RuntimeException("Permiso no encontrado con ID: " + pId));
+
+                java.util.Optional<org.example.security.entity.RolPermiso> opt = rolPermisoRepository.findByRoleIdAndPermisoId(roleId, pId);
+                if (opt.isPresent()) {
+                    org.example.security.entity.RolPermiso rp = opt.get();
+                    if (rp.getFechaBajaRolPermiso() != null) {
+                        rp.setFechaBajaRolPermiso(null);
+                        rp.setFechaAltaRolPermiso(LocalDateTime.now());
+                        rolPermisoRepository.save(rp);
+                    }
+                } else {
+                    org.example.security.entity.RolPermiso rp = org.example.security.entity.RolPermiso.builder()
+                            .role(role)
+                            .permiso(perm)
+                            .fechaAltaRolPermiso(LocalDateTime.now())
+                            .fechaBajaRolPermiso(null)
+                            .build();
+                    rolPermisoRepository.save(rp);
+                }
+            }
+        }
     }
 
     public void logicallyDeleteRole(Long roleId) {

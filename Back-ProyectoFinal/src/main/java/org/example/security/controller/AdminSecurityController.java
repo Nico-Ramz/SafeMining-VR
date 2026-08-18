@@ -10,6 +10,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -72,9 +73,16 @@ public class AdminSecurityController {
 
     @PostMapping("/roles")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<?> createRole(@RequestBody Map<String, String> request) {
+    public ResponseEntity<?> createRole(@RequestBody Map<String, Object> request) {
         try {
-            adminSecurityService.createRole(request.get("name"));
+            String name = (String) request.get("name");
+            String descripcion = (String) request.get("descripcion");
+            List<Long> permisoIds = null;
+            if (request.get("permisoIds") != null) {
+                List<?> rawList = (List<?>) request.get("permisoIds");
+                permisoIds = rawList.stream().map(o -> Long.valueOf(o.toString())).toList();
+            }
+            adminSecurityService.createRole(name, descripcion, permisoIds);
             return ResponseEntity.ok(Map.of("message", "Rol creado correctamente."));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
@@ -83,9 +91,16 @@ public class AdminSecurityController {
 
     @PutMapping("/roles/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<?> updateRole(@PathVariable Long id, @RequestBody Map<String, String> request) {
+    public ResponseEntity<?> updateRole(@PathVariable Long id, @RequestBody Map<String, Object> request) {
         try {
-            adminSecurityService.updateRole(id, request.get("name"));
+            String name = (String) request.get("name");
+            String descripcion = (String) request.get("descripcion");
+            List<Long> permisoIds = null;
+            if (request.get("permisoIds") != null) {
+                List<?> rawList = (List<?>) request.get("permisoIds");
+                permisoIds = rawList.stream().map(o -> Long.valueOf(o.toString())).toList();
+            }
+            adminSecurityService.updateRole(id, name, descripcion, permisoIds);
             return ResponseEntity.ok(Map.of("message", "Rol actualizado correctamente."));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));

@@ -107,6 +107,11 @@ public class PermisoService {
 
     @Transactional
     public PermisoResponseDTO updatePermiso(Long id, String newModulo) {
+        return updatePermisoWithEndpoints(id, newModulo, null, null);
+    }
+
+    @Transactional
+    public PermisoResponseDTO updatePermisoWithEndpoints(Long id, String newModulo, List<Long> endpointIds, String currentUsername) {
         Permiso permiso = permisoRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Permiso no encontrado con ID: " + id));
 
@@ -119,6 +124,49 @@ public class PermisoService {
 
         permiso.setModulo(formattedModulo);
         Permiso updated = permisoRepository.save(permiso);
+
+        if (endpointIds != null) {
+            AppUser currentUser = null;
+            if (currentUsername != null && !currentUsername.isBlank()) {
+                currentUser = userRepository.findByUsername(currentUsername).orElse(null);
+            }
+
+            List<PermisoEndpoint> currentActive = permisoEndpointRepository.findByPermisoIdAndFechaBajaIsNull(id);
+            for (PermisoEndpoint pe : currentActive) {
+                if (!endpointIds.contains(pe.getEndpoint().getId())) {
+                    pe.setFechaBaja(LocalDateTime.now());
+                    pe.setRevocadoPor(currentUser);
+                    permisoEndpointRepository.save(pe);
+                }
+            }
+
+            for (Long epId : endpointIds) {
+                Endpoint endpoint = endpointRepository.findById(epId)
+                        .orElseThrow(() -> new RuntimeException("Endpoint no encontrado con ID: " + epId));
+
+                Optional<PermisoEndpoint> opt = permisoEndpointRepository.findByPermisoIdAndEndpointId(id, epId);
+                if (opt.isPresent()) {
+                    PermisoEndpoint pe = opt.get();
+                    if (pe.getFechaBaja() != null) {
+                        pe.setFechaBaja(null);
+                        pe.setFechaAsignacion(LocalDateTime.now());
+                        pe.setAsignadoPor(currentUser);
+                        pe.setRevocadoPor(null);
+                        permisoEndpointRepository.save(pe);
+                    }
+                } else {
+                    PermisoEndpoint newPe = PermisoEndpoint.builder()
+                            .permiso(updated)
+                            .endpoint(endpoint)
+                            .fechaAsignacion(LocalDateTime.now())
+                            .fechaBaja(null)
+                            .asignadoPor(currentUser)
+                            .build();
+                    permisoEndpointRepository.save(newPe);
+                }
+            }
+        }
+
         return mapToDTO(updated);
     }
 
