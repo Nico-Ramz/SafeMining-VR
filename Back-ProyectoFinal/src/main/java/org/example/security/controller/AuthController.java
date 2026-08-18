@@ -115,6 +115,24 @@ public class AuthController {
         return ResponseEntity.ok(new AuthResponse(token, roles));
     }
 
+    @GetMapping("/my-roles")
+    public ResponseEntity<?> getMyRolesInfo(org.springframework.security.core.Authentication auth) {
+        if (auth == null) {
+            return ResponseEntity.status(401).body("No autenticado");
+        }
+        AppUser user = userRepository.findByUsername(auth.getName())
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        List<Map<String, String>> roleInfos = user.getRoles().stream()
+                .map(r -> Map.of(
+                        "name", r.getName(),
+                        "descripcion", r.getDescripcion() != null ? r.getDescripcion() : "Sin descripción"
+                ))
+                .toList();
+
+        return ResponseEntity.ok(roleInfos);
+    }
+
     // ==========================================
     // ENDPOINTS DE RECUPERACIÓN DE CONTRASEÑA
     // ==========================================

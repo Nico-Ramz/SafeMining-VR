@@ -29,6 +29,7 @@ public class AdminSecurityService {
     private final PermisoRepository permisoRepository;
     private final PermisoService permisoService;
     private final ValidationService validationService;
+    private final org.example.security.repository.FrontendPathRepository frontendPathRepository;
 
     // ==========================================
     // USUARIOS
@@ -107,28 +108,41 @@ public class AdminSecurityService {
                             .map(rp -> permisoService.mapToDTO(rp.getPermiso()))
                             .collect(Collectors.toList());
 
+                    List<org.example.security.dto.FrontendPathDto> paths = role.getFrontendPaths().stream()
+                            .map(p -> org.example.security.dto.FrontendPathDto.builder()
+                                    .id(p.getId()).label(p.getLabel()).url(p.getUrl()).iconName(p.getIconName()).orden(p.getOrden())
+                                    .build())
+                            .collect(Collectors.toList());
+
                     return RoleResponseDTO.builder()
                             .id(role.getId())
                             .name(role.getName())
                             .descripcion(role.getDescripcion())
                             .fechaHoraBaja(role.getFechaHoraBaja())
                             .permisos(permisos)
+                            .frontendPaths(paths)
                             .build();
                 })
                 .collect(Collectors.toList());
     }
 
     public void createRole(String roleName) {
-        createRole(roleName, null, null);
+        createRole(roleName, null, null, null);
     }
 
-    public void createRole(String roleName, String descripcion, List<Long> permisoIds) {
+    public void createRole(String roleName, String descripcion, List<Long> permisoIds, List<Long> frontendPathIds) {
         String formattedName = roleName.startsWith("ROLE_") ? roleName.toUpperCase() : "ROLE_" + roleName.toUpperCase();
         validationService.validateRoleUniqueness(formattedName, null);
 
         Role newRole = new Role();
         newRole.setName(formattedName);
         newRole.setDescripcion(descripcion);
+
+        if (frontendPathIds != null && !frontendPathIds.isEmpty()) {
+            List<org.example.security.entity.FrontendPath> paths = frontendPathRepository.findAllById(frontendPathIds);
+            newRole.setFrontendPaths(new java.util.HashSet<>(paths));
+        }
+
         Role saved = roleRepository.save(newRole);
 
         if (permisoIds != null && !permisoIds.isEmpty()) {
@@ -147,10 +161,10 @@ public class AdminSecurityService {
     }
 
     public void updateRole(Long roleId, String newName) {
-        updateRole(roleId, newName, null, null);
+        updateRole(roleId, newName, null, null, null);
     }
 
-    public void updateRole(Long roleId, String newName, String descripcion, List<Long> permisoIds) {
+    public void updateRole(Long roleId, String newName, String descripcion, List<Long> permisoIds, List<Long> frontendPathIds) {
         Role role = roleRepository.findById(roleId).orElseThrow(() -> new RuntimeException("Rol no encontrado."));
 
         String formattedName = newName.startsWith("ROLE_") ? newName.toUpperCase() : "ROLE_" + newName.toUpperCase();
@@ -162,6 +176,12 @@ public class AdminSecurityService {
         if (descripcion != null) {
             role.setDescripcion(descripcion);
         }
+
+        if (frontendPathIds != null) {
+            List<org.example.security.entity.FrontendPath> paths = frontendPathRepository.findAllById(frontendPathIds);
+            role.setFrontendPaths(new java.util.HashSet<>(paths));
+        }
+
         roleRepository.save(role);
 
         if (permisoIds != null) {

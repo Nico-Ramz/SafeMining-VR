@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @Builder
 public class FrontendPathDto {
+    private Long id;
     private String label;
     private String url;
     private String iconName;
