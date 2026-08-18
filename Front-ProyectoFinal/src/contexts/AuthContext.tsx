@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import type { Token } from '../types/Token';
+import { PathService, FrontendPath } from '../services/PathService';
 
 interface AuthContextType {
   isAuthenticated: boolean;
@@ -10,6 +11,7 @@ interface AuthContextType {
   username: string | null;
   user: { name: string; email: string; role: string | null; availableRoles: string[]; company?: string } | null;
   loading: boolean;
+  allowedPaths: FrontendPath[];
   login: (tokenData: Token, username: string) => void;
   logout: () => void;
   selectRole: (role: string) => void;
@@ -39,6 +41,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [currentRole, setCurrentRole] = useState<string | null>(null);
   const [username, setUsername] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [allowedPaths, setAllowedPaths] = useState<FrontendPath[]>([]);
 
   const decodeJwt = (token: string): any => {
     try {
@@ -80,6 +83,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
     setLoading(false);
   }, []);
+
+  // Fetch paths whenever currentRole changes
+  useEffect(() => {
+    if (isAuthenticated && currentRole) {
+      PathService.getMyPaths(currentRole)
+        .then(paths => setAllowedPaths(paths))
+        .catch(err => {
+          console.error("Error fetching paths:", err);
+          setAllowedPaths([]);
+        });
+    } else {
+      setAllowedPaths([]);
+    }
+  }, [currentRole, isAuthenticated]);
 
   const login = (tokenData: Token, username: string) => {
     setToken(tokenData.token);
@@ -165,6 +182,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     clearRole,
     hasRole,
     hasAnyRole,
+    allowedPaths,
   };
 
   return (

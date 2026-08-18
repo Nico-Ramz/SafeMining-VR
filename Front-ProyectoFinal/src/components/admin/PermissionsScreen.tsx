@@ -63,23 +63,33 @@ export function PermissionsScreen() {
     }
 
     try {
-      const endpointsToSave = endpoints.filter(ep => selectedEndpoints.includes(ep.id!));
-      const data: IPermiso = {
-        modulo: modulo.trim(),
-        endpoints: endpointsToSave
-      };
-
       if (editingPermiso && editingPermiso.id) {
-        await SecurityAdminService.updatePermiso(editingPermiso.id, data);
+        await SecurityAdminService.updatePermiso(editingPermiso.id, {
+          modulo: modulo.trim(),
+          endpointIds: selectedEndpoints
+        });
         toast.success("Permiso actualizado");
       } else {
-        await SecurityAdminService.createPermiso(data);
+        await SecurityAdminService.createPermiso({
+          modulo: modulo.trim(),
+          endpointIds: selectedEndpoints
+        });
         toast.success("Permiso creado");
       }
       setShowModal(false);
       loadData();
-    } catch (error) {
-      toast.error("Error al guardar el permiso");
+    } catch (error: any) {
+      toast.error(error.message || "Error al guardar el permiso");
+    }
+  };
+
+  const handleToggleStatus = async (id: number) => {
+    try {
+      await SecurityAdminService.togglePermisoStatus(id);
+      toast.success("Estado del permiso actualizado");
+      loadData();
+    } catch (error: any) {
+      toast.error(error.message || "Error al cambiar el estado");
     }
   };
 
@@ -100,14 +110,24 @@ export function PermissionsScreen() {
             <Card key={permiso.id}>
               <div className="flex items-start justify-between mb-3 border-b pb-3" style={{ borderColor: colors.border }}>
                 <div>
-                  <h4 className="font-semibold text-lg" style={{ color: colors.textPrimary }}>{permiso.modulo}</h4>
+                  <div className="flex items-center gap-2">
+                    <h4 className="font-semibold text-lg" style={{ color: colors.textPrimary }}>{permiso.modulo}</h4>
+                    {permiso.fechaBajaPermiso && (
+                      <span className="text-[10px] bg-red-100 text-red-600 px-1.5 py-0.5 rounded">Inactivo</span>
+                    )}
+                  </div>
                   <p className="text-xs" style={{ color: colors.textSecondary }}>
                     {permiso.endpoints?.length || 0} endpoints asignados
                   </p>
                 </div>
-                <button onClick={() => handleOpenModal(permiso)} className="p-1.5 rounded hover:bg-gray-100" style={{ color: colors.textSecondary }}>
-                  <Pencil size={16} />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button onClick={() => handleOpenModal(permiso)} className="p-1.5 rounded hover:bg-gray-100" style={{ color: colors.textSecondary }}>
+                    <Pencil size={16} />
+                  </button>
+                  <button onClick={() => handleToggleStatus(permiso.id!)} className={`p-1.5 rounded hover:bg-gray-100 ${permiso.fechaBajaPermiso ? "text-green-600" : "text-red-500"}`} title={permiso.fechaBajaPermiso ? "Activar" : "Desactivar"}>
+                    <span className="text-xs font-semibold">{permiso.fechaBajaPermiso ? "Activar" : "Baja"}</span>
+                  </button>
+                </div>
               </div>
               <div className="space-y-2 max-h-[150px] overflow-y-auto pr-2">
                 {permiso.endpoints && permiso.endpoints.length > 0 ? (

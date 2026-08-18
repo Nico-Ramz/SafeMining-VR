@@ -1,125 +1,114 @@
 import { apiService } from './ApiService';
 import type { ICreateUserRequest, IUser, IRole, IEndpoint, IPermiso } from '../types';
 
-// DATOS MOCK TEMPORALES
-let mockEndpoints: IEndpoint[] = [
-  { id: 1, metodo: 'GET', path: '/api/users', adminOnly: true, descripcion: 'Obtener usuarios' },
-  { id: 2, metodo: 'POST', path: '/api/users', adminOnly: true, descripcion: 'Crear usuario' },
-  { id: 3, metodo: 'GET', path: '/api/companies', adminOnly: false, descripcion: 'Obtener empresas' }
-];
-
-let mockPermisos: IPermiso[] = [
-  { id: 1, modulo: 'Usuarios', endpoints: [mockEndpoints[0], mockEndpoints[1]] },
-  { id: 2, modulo: 'Empresas', endpoints: [mockEndpoints[2]] }
-];
-
-let mockRoles: IRole[] = [
-  { id: 1, name: 'ROLE_ADMIN', descripcion: 'Administrador del Sistema', permisos: [mockPermisos[0], mockPermisos[1]] },
-  { id: 2, name: 'ROLE_COMPANY', descripcion: 'Administrador de Empresa', permisos: [mockPermisos[1]] }
-];
-
-let mockUsers: IUser[] = [
-  { id: 1, username: 'admin_laura', email: 'laura@andina.com', roles: ['ROLE_ADMIN'], fechaHoraBaja: null },
-  { id: 2, username: 'diego_t', email: 'diego@codelco.cl', roles: ['ROLE_COMPANY'], fechaHoraBaja: null }
-];
-
 export const SecurityAdminService = {
   // ==========================================
-  // GESTIÓN DE USUARIOS (MOCK)
+  // GESTIÓN DE USUARIOS
   // ==========================================
   getUsers: async (): Promise<IUser[]> => {
-    return new Promise((resolve) => setTimeout(() => resolve([...mockUsers]), 300));
+    return apiService.get<IUser[]>('/admin/security/users');
   },
+
   createUser: async (data: ICreateUserRequest): Promise<{ message: string }> => {
-    return new Promise((resolve) => {
-      const newUser: IUser = {
-        id: Date.now(),
-        username: data.username,
-        email: data.email,
-        roles: data.roles,
-        fechaHoraBaja: null
-      };
-      mockUsers.push(newUser);
-      setTimeout(() => resolve({ message: "Usuario creado correctamente" }), 300);
-    });
+    return apiService.post<{ message: string }>('/admin/security/users', data);
   },
-  updateUser: async (id: number, data: { username: string, email: string, roles: string[] }): Promise<{ message: string }> => {
-    return new Promise((resolve) => {
-      mockUsers = mockUsers.map(u => u.id === id ? { ...u, ...data } : u);
-      setTimeout(() => resolve({ message: "Usuario actualizado correctamente" }), 300);
-    });
+
+  updateUser: async (id: number, data: { username: string; email: string; roles: string[] }): Promise<{ message: string }> => {
+    return apiService.put<{ message: string }>(`/admin/security/users/${id}`, data);
   },
+
   toggleUserStatus: async (id: number): Promise<{ message: string }> => {
-    return new Promise((resolve) => {
-      mockUsers = mockUsers.map(u => 
-        u.id === id ? { ...u, fechaHoraBaja: u.fechaHoraBaja ? null : new Date().toISOString() } : u
-      );
-      setTimeout(() => resolve({ message: "Estado de usuario cambiado" }), 300);
-    });
+    return apiService.delete<{ message: string }>(`/admin/security/users/${id}`);
   },
 
   // ==========================================
-  // GESTIÓN DE ENDPOINTS (MOCK)
+  // GESTIÓN DE ENDPOINTS
   // ==========================================
   getEndpoints: async (): Promise<IEndpoint[]> => {
-    return new Promise((resolve) => setTimeout(() => resolve([...mockEndpoints]), 300));
+    return apiService.get<IEndpoint[]>('/admin/security/endpoints');
   },
-  createEndpoint: async (data: IEndpoint): Promise<{ message: string }> => {
-    return new Promise((resolve) => {
-      const newEndpoint = { ...data, id: Date.now() };
-      mockEndpoints.push(newEndpoint);
-      setTimeout(() => resolve({ message: "Endpoint creado correctamente" }), 300);
-    });
+
+  getEndpointById: async (id: number): Promise<IEndpoint> => {
+    return apiService.get<IEndpoint>(`/admin/security/endpoints/${id}`);
   },
-  updateEndpoint: async (id: number, data: IEndpoint): Promise<{ message: string }> => {
-    return new Promise((resolve) => {
-      mockEndpoints = mockEndpoints.map(e => e.id === id ? { ...data, id } : e);
-      setTimeout(() => resolve({ message: "Endpoint actualizado correctamente" }), 300);
-    });
+
+  createEndpoint: async (data: IEndpoint): Promise<IEndpoint> => {
+    return apiService.post<IEndpoint>('/admin/security/endpoints', data);
+  },
+
+  updateEndpoint: async (id: number, data: IEndpoint): Promise<IEndpoint> => {
+    return apiService.put<IEndpoint>(`/admin/security/endpoints/${id}`, data);
+  },
+
+  deleteEndpoint: async (id: number): Promise<{ message: string }> => {
+    return apiService.delete<{ message: string }>(`/admin/security/endpoints/${id}`);
   },
 
   // ==========================================
-  // GESTIÓN DE PERMISOS (MOCK)
+  // GESTIÓN DE PERMISOS
   // ==========================================
   getPermisos: async (): Promise<IPermiso[]> => {
-    return new Promise((resolve) => setTimeout(() => resolve([...mockPermisos]), 300));
+    return apiService.get<IPermiso[]>('/admin/security/permisos');
   },
-  createPermiso: async (data: IPermiso): Promise<{ message: string }> => {
-    return new Promise((resolve) => {
-      const newPermiso = { ...data, id: Date.now(), endpoints: data.endpoints || [] };
-      mockPermisos.push(newPermiso);
-      setTimeout(() => resolve({ message: "Permiso creado correctamente" }), 300);
-    });
+
+  getActivePermisos: async (): Promise<IPermiso[]> => {
+    return apiService.get<IPermiso[]>('/admin/security/permisos/active');
   },
-  updatePermiso: async (id: number, data: IPermiso): Promise<{ message: string }> => {
-    return new Promise((resolve) => {
-      mockPermisos = mockPermisos.map(p => p.id === id ? { ...data, id } : p);
-      setTimeout(() => resolve({ message: "Permiso actualizado correctamente" }), 300);
-    });
+
+  getPermisoById: async (id: number): Promise<IPermiso> => {
+    return apiService.get<IPermiso>(`/admin/security/permisos/${id}`);
+  },
+
+  createPermiso: async (data: { modulo: string; endpointIds?: number[] }): Promise<IPermiso> => {
+    return apiService.post<IPermiso>('/admin/security/permisos', data);
+  },
+
+  updatePermiso: async (id: number, data: { modulo: string; endpointIds?: number[] }): Promise<IPermiso> => {
+    return apiService.put<IPermiso>(`/admin/security/permisos/${id}`, data);
+  },
+
+  togglePermisoStatus: async (id: number): Promise<{ message: string }> => {
+    return apiService.delete<{ message: string }>(`/admin/security/permisos/${id}`);
   },
 
   // ==========================================
-  // GESTIÓN DE ROLES (MOCK)
+  // ASIGNACIÓN DE ENDPOINTS A PERMISOS
+  // ==========================================
+  assignEndpointsToPermiso: async (permisoId: number, endpointIds: number[]): Promise<any> => {
+    return apiService.post('/admin/security/permiso-endpoints/assign', { permisoId, endpointIds });
+  },
+
+  removeEndpointFromPermiso: async (permisoId: number, endpointId: number): Promise<any> => {
+    return apiService.delete(`/admin/security/permiso-endpoints/permiso/${permisoId}/endpoint/${endpointId}`);
+  },
+
+  // ==========================================
+  // GESTIÓN DE ROLES
   // ==========================================
   getRoles: async (): Promise<IRole[]> => {
-    return new Promise((resolve) => setTimeout(() => resolve([...mockRoles]), 300));
+    return apiService.get<IRole[]>('/admin/security/roles');
   },
-  createRole: async (data: IRole): Promise<{ message: string }> => {
-    return new Promise((resolve) => {
-      const newRole = { ...data, id: Date.now(), permisos: data.permisos || [] };
-      mockRoles.push(newRole);
-      setTimeout(() => resolve({ message: "Rol creado correctamente" }), 300);
-    });
+
+  createRole: async (data: { name: string; descripcion?: string; permisoIds?: number[] }): Promise<{ message: string }> => {
+    return apiService.post<{ message: string }>('/admin/security/roles', data);
   },
-  updateRole: async (id: number, data: IRole): Promise<{ message: string }> => {
-    return new Promise((resolve) => {
-      mockRoles = mockRoles.map(r => r.id === id ? { ...data, id } : r);
-      setTimeout(() => resolve({ message: "Rol actualizado correctamente" }), 300);
-    });
+
+  updateRole: async (id: number, data: { name: string; descripcion?: string; permisoIds?: number[] }): Promise<{ message: string }> => {
+    return apiService.put<{ message: string }>(`/admin/security/roles/${id}`, data);
   },
+
   toggleRoleStatus: async (id: number): Promise<{ message: string }> => {
-    return new Promise((resolve) => {
-      setTimeout(() => resolve({ message: "Estado de rol cambiado" }), 300);
-    });
+    return apiService.delete<{ message: string }>(`/admin/security/roles/${id}`);
+  },
+
+  // ==========================================
+  // ASIGNACIÓN DE PERMISOS A ROLES
+  // ==========================================
+  assignPermisosToRole: async (roleId: number, permisoIds: number[]): Promise<any> => {
+    return apiService.post('/admin/security/rol-permisos/assign', { roleId, permisoIds });
+  },
+
+  removePermisoFromRole: async (roleId: number, permisoId: number): Promise<any> => {
+    return apiService.delete(`/admin/security/rol-permisos/role/${roleId}/permiso/${permisoId}`);
   },
 };

@@ -5,7 +5,7 @@ export const handleResponse = async (response: Response) => {
       const contentType = response.headers.get("content-type");
       if (contentType && contentType.includes("application/json")) {
         const errorData = await response.json();
-        errorMessage = errorData.error || JSON.stringify(errorData);
+        errorMessage = errorData.message || errorData.error || JSON.stringify(errorData);
         if (errorData.details) {
           errorMessage += ': ' + errorData.details;
         }

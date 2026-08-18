@@ -73,8 +73,19 @@ export function EndpointsScreen() {
       }
       setShowModal(false);
       loadEndpoints();
-    } catch (error) {
-      toast.error("Error al guardar el endpoint");
+    } catch (error: any) {
+      toast.error(error.message || "Error al guardar el endpoint");
+    }
+  };
+
+  const handleDelete = async (id: number) => {
+    if (!confirm("¿Está seguro de eliminar este endpoint?")) return;
+    try {
+      await SecurityAdminService.deleteEndpoint(id);
+      toast.success("Endpoint eliminado correctamente");
+      loadEndpoints();
+    } catch (error: any) {
+      toast.error(error.message || "Error al eliminar el endpoint");
     }
   };
 
@@ -125,6 +136,9 @@ export function EndpointsScreen() {
                       <td className="py-3 px-4 flex justify-end gap-2">
                         <button onClick={() => handleOpenModal(ep)} className="p-1.5 rounded hover:bg-gray-100" style={{ color: colors.textSecondary }}>
                           <Pencil size={16} />
+                        </button>
+                        <button onClick={() => handleDelete(ep.id!)} className="p-1.5 rounded hover:bg-gray-100 text-red-500" title="Eliminar">
+                          <Trash2 size={16} />
                         </button>
                       </td>
                     </tr>

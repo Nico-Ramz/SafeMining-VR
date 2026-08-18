@@ -167,19 +167,36 @@ export function RolesScreen() {
     setShowCreate(true);
   };
 
-  const handleSaveRole = async (newRoleData: IRole) => {
+  const handleSaveRole = async (newRoleData: any) => {
     try {
+      const permisoIds = newRoleData.permisos?.map((p: any) => p.id) || [];
+      const payload = {
+        name: newRoleData.name,
+        descripcion: newRoleData.descripcion,
+        permisoIds: permisoIds
+      };
+
       if (newRoleData.id) {
-        await SecurityAdminService.updateRole(newRoleData.id, newRoleData);
+        await SecurityAdminService.updateRole(newRoleData.id, payload);
         toast.success("Rol actualizado correctamente");
       } else {
-        await SecurityAdminService.createRole(newRoleData);
+        await SecurityAdminService.createRole(payload);
         toast.success("Rol creado correctamente");
       }
       setShowCreate(false);
       loadData();
-    } catch (error) {
-      toast.error("Error al guardar el rol");
+    } catch (error: any) {
+      toast.error(error.message || "Error al guardar el rol");
+    }
+  };
+
+  const handleToggleStatus = async (id: number) => {
+    try {
+      await SecurityAdminService.toggleRoleStatus(id);
+      toast.success("Estado del rol actualizado correctamente");
+      loadData();
+    } catch (error: any) {
+      toast.error(error.message || "Error al cambiar el estado del rol");
     }
   };
 
@@ -214,6 +231,11 @@ export function RolesScreen() {
                     <StatusBadge status={role.fechaHoraBaja ? "inactivo" : "activo"} />
                     <button className="p-1.5 rounded-lg hover:bg-gray-200 transition-colors" onClick={e => { e.stopPropagation(); handleOpenEdit(role); }}>
                       <Pencil size={14} style={{ color: colors.textSecondary }} />
+                    </button>
+                    <button className="p-1.5 rounded-lg hover:bg-gray-200 transition-colors text-xs font-semibold" onClick={e => { e.stopPropagation(); handleToggleStatus(role.id!); }}>
+                      <span className={role.fechaHoraBaja ? "text-green-600" : "text-red-500"}>
+                        {role.fechaHoraBaja ? "Activar" : "Baja"}
+                      </span>
                     </button>
                     {expandedRole === role.id ? <ChevronUp size={16} style={{ color: colors.textSecondary }} /> : <ChevronDown size={16} style={{ color: colors.textSecondary }} />}
                   </div>

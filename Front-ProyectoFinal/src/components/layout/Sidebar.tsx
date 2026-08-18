@@ -1,58 +1,6 @@
-import { ReactNode } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
-import {
-  LayoutDashboard, Building2, Users, Play, Shield, BarChart2, Settings,
-  Briefcase, ClipboardList, UserCircle, GraduationCap, Award, HelpCircle, FileSearch
-} from "lucide-react";
-
-interface NavItem {
-  label: string;
-  icon: ReactNode;
-  path: string;
-}
-
-const navByRole: Record<string, NavItem[]> = {
-  ROLE_ADMIN: [
-    { label: "Panel", icon: <LayoutDashboard size={18} />, path: "/admin" },
-    { label: "Empresas", icon: <Building2 size={18} />, path: "/admin/companies" },
-    { label: "Simulaciones", icon: <Play size={18} />, path: "/admin/simulations" },
-    { label: "Seguridad", icon: <Shield size={18} />, path: "/seguridad" },
-    { label: "Reportes", icon: <BarChart2 size={18} />, path: "/admin/reports" },
-    { label: "Configuración", icon: <Settings size={18} />, path: "/admin/config" },
-    { label: "Mi Perfil", icon: <UserCircle size={18} />, path: "/admin/profile" },
-    { label: "Auditoría", icon: <FileSearch size={18} />, path: "/admin/audit" },
-    { label: "Ayuda y Soporte", icon: <HelpCircle size={18} />, path: "/admin/help" },
-  ],
-  ROLE_COMPANY: [
-    { label: "Panel", icon: <LayoutDashboard size={18} />, path: "/company" },
-    { label: "Usuarios", icon: <Users size={18} />, path: "/company/users" },
-    { label: "Roles", icon: <Shield size={18} />, path: "/company/roles" },
-    { label: "Programas", icon: <Briefcase size={18} />, path: "/company/programs" },
-    { label: "Simulaciones", icon: <Play size={18} />, path: "/company/simulations" },
-    { label: "Exámenes", icon: <ClipboardList size={18} />, path: "/company/exams" },
-    { label: "Reportes", icon: <BarChart2 size={18} />, path: "/company/reports" },
-    { label: "Auditoría", icon: <FileSearch size={18} />, path: "/company/audit" },
-    { label: "Mi Perfil", icon: <UserCircle size={18} />, path: "/company/profile" },
-    { label: "Ayuda", icon: <HelpCircle size={18} />, path: "/company/help" },
-  ],
-  ROLE_COORDINATOR: [
-    { label: "Panel", icon: <LayoutDashboard size={18} />, path: "/coordinator" },
-    { label: "Mis Programas", icon: <Briefcase size={18} />, path: "/coordinator/programs" },
-    { label: "Simulaciones", icon: <Play size={18} />, path: "/coordinator/simulations" },
-    { label: "Empleados", icon: <Users size={18} />, path: "/coordinator/employees" },
-    { label: "Exámenes", icon: <ClipboardList size={18} />, path: "/coordinator/exams" },
-    { label: "Reportes", icon: <BarChart2 size={18} />, path: "/coordinator/reports" },
-    { label: "Mi Perfil", icon: <UserCircle size={18} />, path: "/coordinator/profile" },
-    { label: "Ayuda", icon: <HelpCircle size={18} />, path: "/coordinator/help" },
-  ],
-  ROLE_USER: [
-    { label: "Mi Entrenamiento", icon: <GraduationCap size={18} />, path: "/employee" },
-    { label: "Mis Certificados", icon: <Award size={18} />, path: "/employee/certificates" },
-    { label: "Mi Perfil", icon: <UserCircle size={18} />, path: "/employee/profile" },
-    { label: "Ayuda", icon: <HelpCircle size={18} />, path: "/employee/help" },
-  ],
-};
+import * as LucideIcons from "lucide-react";
 
 const roleLabels: Record<string, string> = {
   ROLE_ADMIN: "Administrador del Sistema",
@@ -62,13 +10,12 @@ const roleLabels: Record<string, string> = {
 };
 
 export function Sidebar() {
-  const { user, currentRole, logout, clearRole } = useAuth();
+  const { user, currentRole, logout, clearRole, allowedPaths } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   if (!user || !currentRole) return null;
 
-  const items = navByRole[currentRole] || navByRole.ROLE_USER;
   const displayRoleLabel = roleLabels[currentRole] || "Usuario";
 
   const isActive = (path: string) => {
@@ -76,6 +23,15 @@ export function Sidebar() {
       return location.pathname === path;
     }
     return location.pathname.startsWith(path);
+  };
+
+  const renderIcon = (iconName: string) => {
+    // @ts-ignore - LucideIcons is a module object
+    const IconComponent = LucideIcons[iconName];
+    if (IconComponent) {
+      return <IconComponent size={18} />;
+    }
+    return <LucideIcons.Circle size={18} />; // Default fallback
   };
 
   return (
@@ -99,24 +55,24 @@ export function Sidebar() {
       {/* Nav items */}
       <nav className="flex-1 px-3 py-4 overflow-y-auto">
         <div className="space-y-1">
-          {items.map(item => (
+          {allowedPaths && allowedPaths.map(item => (
             <button
-              key={item.path}
-              onClick={() => navigate(item.path)}
+              key={item.url}
+              onClick={() => navigate(item.url)}
               className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-left"
               style={{
-                backgroundColor: isActive(item.path) ? "var(--sidebar-accent)" : "transparent",
-                color: isActive(item.path) ? "var(--sidebar-accent-foreground)" : "color-mix(in srgb, var(--sidebar-foreground) 70%, transparent)",
-                borderLeft: isActive(item.path) ? "3px solid var(--sidebar-primary)" : "3px solid transparent",
+                backgroundColor: isActive(item.url) ? "var(--sidebar-accent)" : "transparent",
+                color: isActive(item.url) ? "var(--sidebar-accent-foreground)" : "color-mix(in srgb, var(--sidebar-foreground) 70%, transparent)",
+                borderLeft: isActive(item.url) ? "3px solid var(--sidebar-primary)" : "3px solid transparent",
               }}
               onMouseEnter={e => {
-                if (!isActive(item.path)) (e.currentTarget as HTMLButtonElement).style.backgroundColor = "color-mix(in srgb, var(--sidebar-accent) 50%, transparent)";
+                if (!isActive(item.url)) (e.currentTarget as HTMLButtonElement).style.backgroundColor = "color-mix(in srgb, var(--sidebar-accent) 50%, transparent)";
               }}
               onMouseLeave={e => {
-                if (!isActive(item.path)) (e.currentTarget as HTMLButtonElement).style.backgroundColor = "transparent";
+                if (!isActive(item.url)) (e.currentTarget as HTMLButtonElement).style.backgroundColor = "transparent";
               }}
             >
-              {item.icon}
+              {renderIcon(item.iconName)}
               <span>{item.label}</span>
             </button>
           ))}

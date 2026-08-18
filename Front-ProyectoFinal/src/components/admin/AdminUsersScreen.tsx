@@ -175,8 +175,8 @@ export function AdminUsersScreen() {
       setShowDrawer(false);
       setEditUser(null);
       loadData();
-    } catch (e) {
-      toast.error("Error al guardar la cuenta");
+    } catch (e: any) {
+      toast.error(e.message || "Error al guardar la cuenta");
     }
   };
 

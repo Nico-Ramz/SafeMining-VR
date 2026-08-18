@@ -1,16 +1,12 @@
-type Severity = 'success' | 'error' | 'info' | 'warning';
+import { toast } from "sonner";
 
-type NotificationListener = (message: string, severity: Severity) => void;
-
-let listener: NotificationListener | null = null;
-
-export const setNotificationListener = (l: NotificationListener) => {
-  listener = l;
+export const setNotificationListener = () => {
+  // Deprecated: No longer needed as we use Sonner directly
 };
 
 export const notify = {
-  success: (msg: string) => listener?.(msg, 'success'),
-  error: (msg: string) => listener?.(msg, 'error'),
-  warning: (msg: string) => listener?.(msg, 'warning'),
-  info: (msg: string) => listener?.(msg, 'info'),
+  success: (msg: string) => toast.success(msg),
+  error: (msg: string) => toast.error(msg),
+  warning: (msg: string) => toast.warning(msg),
+  info: (msg: string) => toast.info(msg),
 };
