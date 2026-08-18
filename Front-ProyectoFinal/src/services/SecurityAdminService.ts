@@ -89,12 +89,23 @@ export const SecurityAdminService = {
     return apiService.get<IRole[]>('/admin/security/roles');
   },
 
-  createRole: async (data: { name: string; descripcion?: string; permisoIds?: number[] }): Promise<{ message: string }> => {
+  createRole: async (data: { name: string; descripcion?: string; permisoIds?: number[]; frontendPathIds?: number[] }): Promise<{ message: string }> => {
     return apiService.post<{ message: string }>('/admin/security/roles', data);
   },
 
-  updateRole: async (id: number, data: { name: string; descripcion?: string; permisoIds?: number[] }): Promise<{ message: string }> => {
+  updateRole: async (id: number, data: { name: string; descripcion?: string; permisoIds?: number[]; frontendPathIds?: number[] }): Promise<{ message: string }> => {
     return apiService.put<{ message: string }>(`/admin/security/roles/${id}`, data);
+  },
+
+  // ==========================================
+  // RUTAS FRONTEND
+  // ==========================================
+  getFrontendPaths: async (): Promise<any[]> => {
+    return apiService.get<any[]>('/paths');
+  },
+
+  syncFrontendPaths: async (paths: string[]): Promise<any> => {
+    return apiService.post('/paths/sync', paths);
   },
 
   toggleRoleStatus: async (id: number): Promise<{ message: string }> => {

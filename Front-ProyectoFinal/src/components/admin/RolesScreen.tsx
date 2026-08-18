@@ -10,12 +10,14 @@ function CreateRoleModal({
   onSave, 
   existingNames, 
   permisosDisponibles,
+  frontendPathsDisponibles,
   roleToEdit
 }: { 
   onClose: () => void, 
   onSave: (role: any) => void, 
   existingNames: string[],
   permisosDisponibles: IPermiso[],
+  frontendPathsDisponibles: any[],
   roleToEdit?: IRole | null
 }) {
   const [name, setName] = useState(roleToEdit?.name || "");
@@ -23,10 +25,17 @@ function CreateRoleModal({
   const [selectedPermisoIds, setSelectedPermisoIds] = useState<number[]>(
     roleToEdit?.permisos?.map(p => p.id!) || []
   );
+  const [selectedPathIds, setSelectedPathIds] = useState<number[]>(
+    roleToEdit?.frontendPaths?.map(p => p.id!) || []
+  );
   const [error, setError] = useState("");
 
-  const toggle = (pId: number) => {
+  const togglePermiso = (pId: number) => {
     setSelectedPermisoIds(prev => prev.includes(pId) ? prev.filter(id => id !== pId) : [...prev, pId]);
+  };
+
+  const togglePath = (pId: number) => {
+    setSelectedPathIds(prev => prev.includes(pId) ? prev.filter(id => id !== pId) : [...prev, pId]);
   };
 
   const handleSave = () => {
@@ -43,18 +52,20 @@ function CreateRoleModal({
       }
     }
 
-    if (selectedPermisoIds.length === 0) {
-      setError("Debe seleccionar al menos un permiso antes de guardar.");
+    if (selectedPermisoIds.length === 0 && selectedPathIds.length === 0) {
+      setError("Debe seleccionar al menos un permiso o una ruta visual antes de guardar.");
       return;
     }
 
     const permisosAsignados = permisosDisponibles.filter(p => selectedPermisoIds.includes(p.id!));
+    const pathsAsignados = frontendPathsDisponibles.filter(p => selectedPathIds.includes(p.id!));
 
     onSave({
       id: roleToEdit?.id,
       name: name.trim(),
       descripcion: desc,
-      permisos: permisosAsignados
+      permisos: permisosAsignados,
+      frontendPaths: pathsAsignados
     });
   };
 
@@ -88,14 +99,14 @@ function CreateRoleModal({
           </div>
           
           <div>
-            <div className="text-sm font-medium mb-3" style={{ color: colors.textPrimary }}>Permisos Globales</div>
+            <div className="text-sm font-medium mb-3" style={{ color: colors.textPrimary }}>Permisos Globales (Endpoints Backend)</div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
               {permisosDisponibles.map((perm) => (
                 <label key={perm.id} className="flex items-start gap-2 cursor-pointer p-2 border rounded hover:bg-gray-50" style={{ borderColor: colors.border }}>
                   <input 
                     type="checkbox" 
                     checked={selectedPermisoIds.includes(perm.id!)} 
-                    onChange={() => { toggle(perm.id!); setError(""); }} 
+                    onChange={() => { togglePermiso(perm.id!); setError(""); }} 
                     style={{ accentColor: colors.primary }} 
                     className="mt-1 rounded" 
                   />
@@ -116,6 +127,36 @@ function CreateRoleModal({
               )}
             </div>
           </div>
+
+          <div>
+            <div className="text-sm font-medium mb-3 mt-2" style={{ color: colors.textPrimary }}>Rutas Visuales (Botones del Sidebar)</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+              {frontendPathsDisponibles.map((path) => (
+                <label key={path.id} className="flex items-start gap-2 cursor-pointer p-2 border rounded hover:bg-gray-50" style={{ borderColor: colors.border }}>
+                  <input 
+                    type="checkbox" 
+                    checked={selectedPathIds.includes(path.id!)} 
+                    onChange={() => { togglePath(path.id!); setError(""); }} 
+                    style={{ accentColor: colors.primary }} 
+                    className="mt-1 rounded" 
+                  />
+                  <div>
+                    <span className="text-sm font-medium block" style={{ color: colors.textPrimary }}>
+                      {path.label}
+                    </span>
+                    <span className="text-[10px] font-mono text-blue-600">
+                      {path.url}
+                    </span>
+                  </div>
+                </label>
+              ))}
+              {frontendPathsDisponibles.length === 0 && (
+                <div className="col-span-full text-sm italic" style={{ color: colors.textSecondary }}>
+                  No hay rutas visuales disponibles. Ve a "Rutas UI" y sincroniza el código.
+                </div>
+              )}
+            </div>
+          </div>
         </div>
         <div className="px-6 py-4 border-t flex justify-end gap-3" style={{ borderColor: colors.border }}>
           <button onClick={onClose} className="px-4 py-2 rounded-lg border text-sm font-medium transition-colors" style={{ borderColor: colors.border, color: colors.textSecondary }}>Cancelar</button>
@@ -129,6 +170,7 @@ function CreateRoleModal({
 export function RolesScreen() {
   const [roles, setRoles] = useState<IRole[]>([]);
   const [permisos, setPermisos] = useState<IPermiso[]>([]);
+  const [frontendPaths, setFrontendPaths] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [expandedRole, setExpandedRole] = useState<number | null>(null);
@@ -138,14 +180,16 @@ export function RolesScreen() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [rolesData, permisosData] = await Promise.all([
+      const [rolesData, permisosData, pathsData] = await Promise.all([
         SecurityAdminService.getRoles(),
-        SecurityAdminService.getPermisos()
+        SecurityAdminService.getPermisos(),
+        SecurityAdminService.getFrontendPaths()
       ]);
       setRoles(rolesData);
       setPermisos(permisosData);
+      setFrontendPaths(pathsData);
     } catch (error) {
-      toast.error("Error cargando roles y permisos");
+      toast.error("Error cargando datos");
     } finally {
       setLoading(false);
     }
@@ -170,10 +214,13 @@ export function RolesScreen() {
   const handleSaveRole = async (newRoleData: any) => {
     try {
       const permisoIds = newRoleData.permisos?.map((p: any) => p.id) || [];
+      const frontendPathIds = newRoleData.frontendPaths?.map((p: any) => p.id) || [];
+      
       const payload = {
         name: newRoleData.name,
         descripcion: newRoleData.descripcion,
-        permisoIds: permisoIds
+        permisoIds: permisoIds,
+        frontendPathIds: frontendPathIds
       };
 
       if (newRoleData.id) {
@@ -218,7 +265,7 @@ export function RolesScreen() {
               <div key={role.id} style={{ borderBottom: i < roles.length - 1 ? `1px solid ${colors.border}` : "none" }}>
                 <div
                   className="flex items-center justify-between px-6 py-4 cursor-pointer hover:bg-gray-50 transition-colors"
-                  onClick={() => setExpandedRole(expandedRole === role.id ? null : role.id)}
+                  onClick={() => setExpandedRole(expandedRole === role.id ? null : role.id!)}
                 >
                   <div className="flex items-center gap-4">
                     <div>
@@ -271,6 +318,7 @@ export function RolesScreen() {
           onSave={handleSaveRole}
           existingNames={existingNames}
           permisosDisponibles={permisos}
+          frontendPathsDisponibles={frontendPaths}
           roleToEdit={editingRole}
         />
       )}

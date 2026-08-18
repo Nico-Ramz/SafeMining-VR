@@ -13,12 +13,21 @@ export interface IPermiso {
   endpoints?: IEndpoint[];
 }
 
+export interface IFrontendPath {
+  id: number;
+  label: string;
+  url: string;
+  iconName: string;
+  orden: number;
+}
+
 export interface IRole {
   id?: number;
   name: string;
   descripcion?: string;
   fechaHoraBaja?: string | null;
   permisos?: IPermiso[];
+  frontendPaths?: IFrontendPath[];
 }
 
 export interface IUser {

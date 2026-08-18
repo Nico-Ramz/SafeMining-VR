@@ -16,13 +16,25 @@ export function Sidebar() {
 
   if (!user || !currentRole) return null;
 
-  const displayRoleLabel = roleLabels[currentRole] || "Usuario";
+  const formatRole = (roleStr: string | null) => {
+    if (!roleStr) return "Usuario";
+    if (roleLabels[roleStr]) return roleLabels[roleStr];
+    const withoutPrefix = roleStr.replace('ROLE_', '');
+    return withoutPrefix.charAt(0).toUpperCase() + withoutPrefix.slice(1).toLowerCase();
+  };
+
+  const displayRoleLabel = formatRole(currentRole);
+
+  // Determina el path activo (el más largo que coincida con la ruta actual)
+  const activePath = allowedPaths
+    ? allowedPaths
+        .map(p => p.url)
+        .filter(url => location.pathname === url || location.pathname.startsWith(url + '/'))
+        .sort((a, b) => b.length - a.length)[0]
+    : null;
 
   const isActive = (path: string) => {
-    if (path === `/admin` || path === `/company` || path === `/coordinator` || path === `/employee`) {
-      return location.pathname === path;
-    }
-    return location.pathname.startsWith(path);
+    return path === activePath;
   };
 
   const renderIcon = (iconName: string) => {

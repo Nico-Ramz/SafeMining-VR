@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Shield } from 'lucide-react';
-import { PageHeader, colors } from '../components/shared';
+import { colors } from '../components/shared';
 import { AdminUsersScreen } from '../components/admin/AdminUsersScreen';
 import { RolesScreen } from '../components/admin/RolesScreen';
 import { PermissionsScreen } from '../components/admin/PermissionsScreen';
 import { EndpointsScreen } from '../components/admin/EndpointsScreen';
+import { FrontendPathsScreen } from '../components/admin/FrontendPathsScreen';
 
 export function SecurityPage() {
   const [activeTab, setActiveTab] = useState('cuentas');
@@ -13,7 +14,8 @@ export function SecurityPage() {
     { id: 'cuentas', label: 'Cuentas' },
     { id: 'roles', label: 'Roles' },
     { id: 'permisos', label: 'Permisos' },
-    { id: 'endpoints', label: 'Endpoints' }
+    { id: 'endpoints', label: 'Endpoints' },
+    { id: 'rutas', label: 'Rutas UI' }
   ];
 
   return (
@@ -49,6 +51,7 @@ export function SecurityPage() {
         {activeTab === 'roles' && <RolesScreen />}
         {activeTab === 'permisos' && <PermissionsScreen />}
         {activeTab === 'endpoints' && <EndpointsScreen />}
+        {activeTab === 'rutas' && <FrontendPathsScreen />}
       </div>
     </div>
   );

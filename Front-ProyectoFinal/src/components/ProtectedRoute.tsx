@@ -11,7 +11,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   children,
   requiredRoles = []
 }) => {
-  const { isAuthenticated, hasAnyRole, allowedPaths } = useAuth();
+  const { isAuthenticated, hasAnyRole, allowedPaths, currentRole } = useAuth();
   const location = useLocation();
 
   // Si no está autenticado, redirigir al login
@@ -27,6 +27,9 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   // Verificación dinámica de rutas (si la ruta base está en los allowedPaths)
   // Ignoramos rutas base como "/", o rutas comunes que no están en el sidebar pero son compartidas.
   const isDynamicPathAllowed = () => {
+    // REQUISITO: El administrador del sistema siempre tiene acceso a todo el frontend para poder configurar
+    if (currentRole === 'ROLE_ADMIN') return true;
+
     if (allowedPaths.length === 0) return true; // Si aún no cargó, dejamos pasar (o podríamos bloquear)
     
     const currentPath = location.pathname;
