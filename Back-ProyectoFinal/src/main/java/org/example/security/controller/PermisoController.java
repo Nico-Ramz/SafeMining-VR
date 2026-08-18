@@ -1,0 +1,80 @@
+package org.example.security.controller;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.example.security.dto.CreatePermisoWithEndpointsRequest;
+import org.example.security.dto.PermisoResponseDTO;
+import org.example.security.service.PermisoService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/v1/admin/security/permisos")
+@RequiredArgsConstructor
+@CrossOrigin(origins = "*")
+@PreAuthorize("hasRole('ADMIN')")
+public class PermisoController {
+
+    private final PermisoService permisoService;
+
+    @GetMapping
+    public ResponseEntity<List<PermisoResponseDTO>> getAllPermisos() {
+        return ResponseEntity.ok(permisoService.getAllPermisos());
+    }
+
+    @GetMapping("/active")
+    public ResponseEntity<List<PermisoResponseDTO>> getActivePermisos() {
+        return ResponseEntity.ok(permisoService.getActivePermisos());
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<?> getPermisoById(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(permisoService.getPermisoById(id));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @PostMapping
+    public ResponseEntity<?> createPermisoWithEndpoints(@Valid @RequestBody CreatePermisoWithEndpointsRequest request,
+                                                        Authentication auth) {
+        try {
+            String currentUsername = (auth != null) ? auth.getName() : null;
+            PermisoResponseDTO created = permisoService.createPermisoWithEndpoints(request, currentUsername);
+            return ResponseEntity.status(HttpStatus.CREATED).body(created);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<?> updatePermiso(@PathVariable Long id, @RequestBody Map<String, String> request) {
+        try {
+            String modulo = request.get("modulo");
+            if (modulo == null || modulo.isBlank()) {
+                return ResponseEntity.badRequest().body(Map.of("message", "El campo modulo es obligatorio."));
+            }
+            PermisoResponseDTO updated = permisoService.updatePermiso(id, modulo);
+            return ResponseEntity.ok(updated);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> togglePermisoStatus(@PathVariable Long id) {
+        try {
+            permisoService.togglePermisoStatus(id);
+            return ResponseEntity.ok(Map.of("message", "Estado del permiso actualizado correctamente."));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+}

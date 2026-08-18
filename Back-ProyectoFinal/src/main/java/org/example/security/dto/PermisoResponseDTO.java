@@ -1,0 +1,21 @@
+package org.example.security.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class PermisoResponseDTO {
+
+    private Long id;
+    private String modulo;
+    private LocalDateTime fechaBajaPermiso;
+    private List<EndpointResponseDTO> endpoints;
+}
