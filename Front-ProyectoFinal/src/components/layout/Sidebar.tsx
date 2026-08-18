@@ -24,6 +24,8 @@ const navByRole: Record<string, NavItem[]> = {
     { label: "Mi Perfil", icon: <UserCircle size={18} />, path: "/admin/profile" },
     { label: "Auditoría", icon: <FileSearch size={18} />, path: "/admin/audit" },
     { label: "Ayuda y Soporte", icon: <HelpCircle size={18} />, path: "/admin/help" },
+    { label: "Endpoints", icon: <Settings size={18} />, path: "/admin/security/endpoints" },
+    { label: "Permisos", icon: <Shield size={18} />, path: "/admin/security/permissions" },
   ],
   ROLE_COMPANY: [
     { label: "Panel", icon: <LayoutDashboard size={18} />, path: "/company" },
