@@ -13,6 +13,8 @@ public interface RolPermisoRepository extends JpaRepository<RolPermiso, Long> {
     Optional<RolPermiso> findByRoleIdAndPermisoId(Long roleId, Long permisoId);
 
     List<RolPermiso> findByRoleIdAndFechaBajaRolPermisoIsNull(Long roleId);
+    
+    List<RolPermiso> findByRoleIdInAndFechaBajaRolPermisoIsNull(List<Long> roleIds);
 
     List<RolPermiso> findByRoleId(Long roleId);
 

@@ -18,7 +18,7 @@ import java.util.Map;
 @RequestMapping("/api/v1/admin/security/permiso-endpoints")
 @RequiredArgsConstructor
 @CrossOrigin(origins = "*")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
 public class PermisoEndpointController {
 
     private final PermisoEndpointService permisoEndpointService;

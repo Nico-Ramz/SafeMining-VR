@@ -38,13 +38,13 @@ public class FrontendPathController {
     }
 
     @GetMapping
-    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
     public ResponseEntity<List<FrontendPathDto>> getAllPaths() {
         return ResponseEntity.ok(frontendPathService.getAllPaths());
     }
 
     @PostMapping("/sync")
-    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
     public ResponseEntity<?> syncPaths(@RequestBody List<String> paths) {
         frontendPathService.syncPaths(paths);
         return ResponseEntity.ok("Paths sincronizados correctamente");

@@ -24,13 +24,13 @@ public class AdminSecurityController {
     // --- ENDPOINTS DE USUARIOS ---
 
     @GetMapping("/users")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
     public ResponseEntity<?> getAllUsers() {
         return ResponseEntity.ok(adminSecurityService.getAllUsers());
     }
 
     @PostMapping("/users")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
     public ResponseEntity<?> createUser(@RequestBody CreateUserRequest request) {
         try {
             adminSecurityService.createNewUser(request.getUsername(), request.getEmail(), request.getPassword(), request.getRoles());
@@ -41,7 +41,7 @@ public class AdminSecurityController {
     }
 
     @PutMapping("/users/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
     public ResponseEntity<?> updateUser(@PathVariable Long id, @RequestBody UpdateUserRequest request, Authentication auth) {
         try {
             // Pasamos el username del que ejecuta la acción (auth.getName())
@@ -53,7 +53,7 @@ public class AdminSecurityController {
     }
 
     @DeleteMapping("/users/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
     public ResponseEntity<?> toggleUserStatus(@PathVariable Long id, Authentication auth) {
         try {
             adminSecurityService.logicallyDeleteUser(id, auth.getName());
@@ -66,13 +66,13 @@ public class AdminSecurityController {
     // --- ENDPOINTS DE ROLES ---
 
     @GetMapping("/roles")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
     public ResponseEntity<?> getAllRoles() {
         return ResponseEntity.ok(adminSecurityService.getAllRoles());
     }
 
     @PostMapping("/roles")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
     public ResponseEntity<?> createRole(@RequestBody Map<String, Object> request) {
         try {
             String name = (String) request.get("name");
@@ -95,7 +95,7 @@ public class AdminSecurityController {
     }
 
     @PutMapping("/roles/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
     public ResponseEntity<?> updateRole(@PathVariable Long id, @RequestBody Map<String, Object> request) {
         try {
             String name = (String) request.get("name");
@@ -118,7 +118,7 @@ public class AdminSecurityController {
     }
 
     @DeleteMapping("/roles/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
     public ResponseEntity<?> toggleRoleStatus(@PathVariable Long id) {
         try {
             adminSecurityService.logicallyDeleteRole(id);

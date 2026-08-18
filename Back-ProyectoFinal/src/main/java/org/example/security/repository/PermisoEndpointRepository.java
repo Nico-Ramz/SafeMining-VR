@@ -14,6 +14,8 @@ public interface PermisoEndpointRepository extends JpaRepository<PermisoEndpoint
 
     List<PermisoEndpoint> findByPermisoIdAndFechaBajaIsNull(Long permisoId);
 
+    List<PermisoEndpoint> findByPermisoIdInAndFechaBajaIsNull(List<Long> permisoIds);
+
     List<PermisoEndpoint> findByPermisoId(Long permisoId);
 
     List<PermisoEndpoint> findByEndpointIdAndFechaBajaIsNull(Long endpointId);
