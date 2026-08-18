@@ -18,6 +18,7 @@ interface AuthContextType {
   clearRole: () => void;
   hasRole: (role: string) => boolean;
   hasAnyRole: (roles: string[]) => boolean;
+  pathsLoading: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -41,6 +42,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [currentRole, setCurrentRole] = useState<string | null>(null);
   const [username, setUsername] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [pathsLoading, setPathsLoading] = useState<boolean>(true);
   const [allowedPaths, setAllowedPaths] = useState<FrontendPath[]>([]);
 
   const decodeJwt = (token: string): any => {
@@ -87,14 +89,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // Fetch paths whenever currentRole changes
   useEffect(() => {
     if (isAuthenticated && currentRole) {
+      setPathsLoading(true);
       PathService.getMyPaths(currentRole)
-        .then(paths => setAllowedPaths(paths))
+        .then(paths => {
+            setAllowedPaths(paths);
+            setPathsLoading(false);
+        })
         .catch(err => {
           console.error("Error fetching paths:", err);
           setAllowedPaths([]);
+          setPathsLoading(false);
         });
     } else {
       setAllowedPaths([]);
+      setPathsLoading(false);
     }
   }, [currentRole, isAuthenticated]);
 
@@ -183,6 +191,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     hasRole,
     hasAnyRole,
     allowedPaths,
+    pathsLoading,
   };
 
   return (
