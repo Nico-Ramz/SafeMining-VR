@@ -16,16 +16,13 @@ const navByRole: Record<string, NavItem[]> = {
   ROLE_ADMIN: [
     { label: "Panel", icon: <LayoutDashboard size={18} />, path: "/admin" },
     { label: "Empresas", icon: <Building2 size={18} />, path: "/admin/companies" },
-    { label: "Administradores", icon: <Users size={18} />, path: "/admin/users" },
     { label: "Simulaciones", icon: <Play size={18} />, path: "/admin/simulations" },
-    { label: "Roles", icon: <Shield size={18} />, path: "/admin/roles" },
+    { label: "Seguridad", icon: <Shield size={18} />, path: "/seguridad" },
     { label: "Reportes", icon: <BarChart2 size={18} />, path: "/admin/reports" },
     { label: "Configuración", icon: <Settings size={18} />, path: "/admin/config" },
     { label: "Mi Perfil", icon: <UserCircle size={18} />, path: "/admin/profile" },
     { label: "Auditoría", icon: <FileSearch size={18} />, path: "/admin/audit" },
     { label: "Ayuda y Soporte", icon: <HelpCircle size={18} />, path: "/admin/help" },
-    { label: "Endpoints", icon: <Settings size={18} />, path: "/admin/security/endpoints" },
-    { label: "Permisos", icon: <Shield size={18} />, path: "/admin/security/permissions" },
   ],
   ROLE_COMPANY: [
     { label: "Panel", icon: <LayoutDashboard size={18} />, path: "/company" },

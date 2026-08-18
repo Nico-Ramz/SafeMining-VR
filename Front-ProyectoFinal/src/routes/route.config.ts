@@ -9,15 +9,11 @@ import { SecurityPage } from '../pages/SecurityPage';
 import { CompaniesScreen } from "../components/admin/CompaniesScreen";
 import { CompanyDetail } from "../components/admin/CompanyDetail";
 import { CompanyCreate } from "../components/admin/CompanyCreate";
-import { AdminUsersScreen } from "../components/admin/AdminUsersScreen";
 import { SimulationsCatalog } from "../components/admin/SimulationsCatalog";
 import { SimulationDetail } from "../components/admin/SimulationDetail";
-import { RolesScreen } from "../components/admin/RolesScreen";
 import { GlobalReports } from "../components/admin/GlobalReports";
 import { Configuration } from "../components/admin/Configuration";
 import { HelpManagement } from "../components/admin/HelpManagement";
-import { EndpointsScreen } from "../components/admin/EndpointsScreen";
-import { PermissionsScreen } from "../components/admin/PermissionsScreen";
 
 // -- COMPONENTES COMPARTIDOS --
 import { AuditTrail } from "../components/shared/AuditTrail";
@@ -65,19 +61,15 @@ export const RUTAS_SISTEMA: AppRoute[] = [
     { path: '/admin/companies', component: CompaniesScreen, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/companies/new', component: CompanyCreate, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/companies/:id', component: CompanyDetail, isProtected: true, roles: ['ROLE_ADMIN'] },
-    { path: '/admin/users', component: AdminUsersScreen, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/simulations', component: SimulationsCatalog, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/simulations/new', component: SimulationDetail, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/simulations/:id/view', component: SimulationView, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/simulations/:id/edit', component: SimulationDetail, isProtected: true, roles: ['ROLE_ADMIN'] },
-    { path: '/admin/roles', component: RolesScreen, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/reports', component: GlobalReports, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/config', component: Configuration, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/help', component: HelpManagement, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/audit', component: AuditTrail, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/profile', component: MyProfile, isProtected: true, roles: ['ROLE_ADMIN'] },
-    { path: '/admin/security/endpoints', component: EndpointsScreen, isProtected: true, roles: ['ROLE_ADMIN'] },
-    { path: '/admin/security/permissions', component: PermissionsScreen, isProtected: true, roles: ['ROLE_ADMIN'] },
 
     // --- RUTAS DE COMPANY ---
     { path: '/company/users', component: CompanyUsers, isProtected: true, roles: ['ROLE_COMPANY'] },

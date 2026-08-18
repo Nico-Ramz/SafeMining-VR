@@ -18,21 +18,44 @@ let mockRoles: IRole[] = [
   { id: 2, name: 'ROLE_COMPANY', descripcion: 'Administrador de Empresa', permisos: [mockPermisos[1]] }
 ];
 
+let mockUsers: IUser[] = [
+  { id: 1, username: 'admin_laura', email: 'laura@andina.com', roles: ['ROLE_ADMIN'], fechaHoraBaja: null },
+  { id: 2, username: 'diego_t', email: 'diego@codelco.cl', roles: ['ROLE_COMPANY'], fechaHoraBaja: null }
+];
+
 export const SecurityAdminService = {
   // ==========================================
-  // GESTIÓN DE USUARIOS
+  // GESTIÓN DE USUARIOS (MOCK)
   // ==========================================
   getUsers: async (): Promise<IUser[]> => {
-    return await apiService.get<IUser[]>('/admin/security/users', true);
+    return new Promise((resolve) => setTimeout(() => resolve([...mockUsers]), 300));
   },
   createUser: async (data: ICreateUserRequest): Promise<{ message: string }> => {
-    return await apiService.post<{ message: string }>('/admin/security/users', data, true);
+    return new Promise((resolve) => {
+      const newUser: IUser = {
+        id: Date.now(),
+        username: data.username,
+        email: data.email,
+        roles: data.roles,
+        fechaHoraBaja: null
+      };
+      mockUsers.push(newUser);
+      setTimeout(() => resolve({ message: "Usuario creado correctamente" }), 300);
+    });
   },
   updateUser: async (id: number, data: { username: string, email: string, roles: string[] }): Promise<{ message: string }> => {
-    return await apiService.put<{ message: string }>(`/admin/security/users/${id}`, data, true);
+    return new Promise((resolve) => {
+      mockUsers = mockUsers.map(u => u.id === id ? { ...u, ...data } : u);
+      setTimeout(() => resolve({ message: "Usuario actualizado correctamente" }), 300);
+    });
   },
   toggleUserStatus: async (id: number): Promise<{ message: string }> => {
-    return await apiService.delete<{ message: string }>(`/admin/security/users/${id}`, true);
+    return new Promise((resolve) => {
+      mockUsers = mockUsers.map(u => 
+        u.id === id ? { ...u, fechaHoraBaja: u.fechaHoraBaja ? null : new Date().toISOString() } : u
+      );
+      setTimeout(() => resolve({ message: "Estado de usuario cambiado" }), 300);
+    });
   },
 
   // ==========================================
