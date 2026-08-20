@@ -15,17 +15,23 @@ export function PermissionsScreen() {
 
   // Form state
   const [modulo, setModulo] = useState("");
+  const [adminOnly, setAdminOnly] = useState(false);
   const [selectedEndpoints, setSelectedEndpoints] = useState<number[]>([]);
+  const [selectedPaths, setSelectedPaths] = useState<number[]>([]);
+
+  const [frontendPaths, setFrontendPaths] = useState<any[]>([]);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [permData, epData] = await Promise.all([
+      const [permData, epData, pathData] = await Promise.all([
         SecurityAdminService.getPermisos(),
-        SecurityAdminService.getEndpoints()
+        SecurityAdminService.getEndpoints(),
+        SecurityAdminService.getFrontendPaths()
       ]);
       setPermisos(permData);
       setEndpoints(epData);
+      setFrontendPaths(pathData);
     } catch (error) {
       toast.error("Error al cargar datos");
     } finally {
@@ -41,11 +47,15 @@ export function PermissionsScreen() {
     if (permiso) {
       setEditingPermiso(permiso);
       setModulo(permiso.modulo);
+      setAdminOnly(permiso.adminOnly || false);
       setSelectedEndpoints(permiso.endpoints?.map(e => e.id!) || []);
+      setSelectedPaths(permiso.frontendPaths?.map(p => p.id!) || []);
     } else {
       setEditingPermiso(null);
       setModulo("");
+      setAdminOnly(false);
       setSelectedEndpoints([]);
+      setSelectedPaths([]);
     }
     setShowModal(true);
   };
@@ -53,6 +63,12 @@ export function PermissionsScreen() {
   const toggleEndpoint = (epId: number) => {
     setSelectedEndpoints(prev => 
       prev.includes(epId) ? prev.filter(id => id !== epId) : [...prev, epId]
+    );
+  };
+
+  const togglePath = (pathId: number) => {
+    setSelectedPaths(prev => 
+      prev.includes(pathId) ? prev.filter(id => id !== pathId) : [...prev, pathId]
     );
   };
 
@@ -66,13 +82,17 @@ export function PermissionsScreen() {
       if (editingPermiso && editingPermiso.id) {
         await SecurityAdminService.updatePermiso(editingPermiso.id, {
           modulo: modulo.trim(),
-          endpointIds: selectedEndpoints
+          endpointIds: selectedEndpoints,
+          frontendPathIds: selectedPaths,
+          adminOnly: adminOnly
         });
         toast.success("Permiso actualizado");
       } else {
         await SecurityAdminService.createPermiso({
           modulo: modulo.trim(),
-          endpointIds: selectedEndpoints
+          endpointIds: selectedEndpoints,
+          frontendPathIds: selectedPaths,
+          adminOnly: adminOnly
         });
         toast.success("Permiso creado");
       }
@@ -108,19 +128,21 @@ export function PermissionsScreen() {
         ) : (
           permisos.map((permiso) => (
             <Card key={permiso.id}>
-              <div className="flex items-start justify-between mb-3 border-b pb-3" style={{ borderColor: colors.border }}>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h4 className="font-semibold text-lg" style={{ color: colors.textPrimary }}>{permiso.modulo}</h4>
+              <div className="flex items-start justify-between mb-3 border-b pb-3 gap-2" style={{ borderColor: colors.border }}>
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="font-semibold text-lg break-all" style={{ color: colors.textPrimary }}>
+                      {permiso.modulo}
+                    </h4>
                     {permiso.fechaBajaPermiso && (
-                      <span className="text-[10px] bg-red-100 text-red-600 px-1.5 py-0.5 rounded">Inactivo</span>
+                      <span className="text-[10px] bg-red-100 text-red-600 px-1.5 py-0.5 rounded flex-shrink-0">Inactivo</span>
                     )}
                   </div>
-                  <p className="text-xs" style={{ color: colors.textSecondary }}>
-                    {permiso.endpoints?.length || 0} endpoints asignados
+                  <p className="text-xs mt-1" style={{ color: colors.textSecondary }}>
+                    <span className="font-semibold">{permiso.endpoints?.length || 0}</span> endpoints | <span className="font-semibold">{permiso.frontendPaths?.length || 0}</span> rutas UI
                   </p>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 flex-shrink-0">
                   <button onClick={() => handleOpenModal(permiso)} className="p-1.5 rounded hover:bg-gray-100" style={{ color: colors.textSecondary }}>
                     <Pencil size={16} />
                   </button>
@@ -129,17 +151,41 @@ export function PermissionsScreen() {
                   </button>
                 </div>
               </div>
-              <div className="space-y-2 max-h-[150px] overflow-y-auto pr-2">
-                {permiso.endpoints && permiso.endpoints.length > 0 ? (
-                  permiso.endpoints.map(ep => (
-                    <div key={ep.id} className="flex items-center gap-2 text-xs">
-                      <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-[10px] font-bold">{ep.metodo}</span>
-                      <span className="truncate flex-1" title={ep.path}>{ep.path}</span>
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-xs italic" style={{ color: colors.textSecondary }}>Sin endpoints</div>
-                )}
+
+              <div className="flex flex-col gap-3">
+                {/* Endpoints */}
+                <div>
+                  <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Endpoints Backend</div>
+                  <div className="space-y-1.5 max-h-[100px] overflow-y-auto pr-1">
+                    {permiso.endpoints && permiso.endpoints.length > 0 ? (
+                      permiso.endpoints.map(ep => (
+                        <div key={ep.id} className="flex items-center gap-2 text-xs">
+                          <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-[10px] font-bold">{ep.metodo}</span>
+                          <span className="truncate flex-1 text-gray-600" title={ep.path}>{ep.path}</span>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="text-xs italic" style={{ color: colors.textSecondary }}>Ninguno</div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Rutas UI */}
+                <div>
+                  <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Rutas UI (Sidebar)</div>
+                  <div className="space-y-1.5 max-h-[80px] overflow-y-auto pr-1">
+                    {permiso.frontendPaths && permiso.frontendPaths.length > 0 ? (
+                      permiso.frontendPaths.map(path => (
+                        <div key={path.id} className="flex items-center gap-2 text-xs">
+                          <span className="truncate font-medium text-gray-700" title={path.label}>{path.label}</span>
+                          <span className="truncate text-[10px] text-blue-500 font-mono">{path.url}</span>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="text-xs italic" style={{ color: colors.textSecondary }}>Ninguna</div>
+                    )}
+                  </div>
+                </div>
               </div>
             </Card>
           ))
@@ -165,6 +211,20 @@ export function PermissionsScreen() {
                 />
               </div>
 
+              <div className="flex items-center gap-2">
+                <input 
+                  type="checkbox" 
+                  id="adminOnlyPermiso" 
+                  checked={adminOnly} 
+                  onChange={(e) => setAdminOnly(e.target.checked)} 
+                  className="rounded"
+                  style={{ accentColor: colors.primary }}
+                />
+                <label htmlFor="adminOnlyPermiso" className="text-sm font-medium" style={{ color: colors.textPrimary }}>
+                  Permiso exclusivo para Administradores
+                </label>
+              </div>
+
               <div>
                 <label className="text-sm font-medium block mb-2">Asignar Endpoints</label>
                 <div className="border rounded-lg p-1 max-h-[300px] overflow-y-auto" style={{ borderColor: colors.border }}>
@@ -186,6 +246,30 @@ export function PermissionsScreen() {
                             {ep.adminOnly && <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded">Admin</span>}
                           </div>
                           <div className="text-xs mt-0.5" style={{ color: colors.textSecondary }}>{ep.descripcion}</div>
+                        </div>
+                      </label>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-sm font-medium block mb-2 mt-2">Asignar Rutas UI (Menú)</label>
+                <div className="border rounded-lg p-1 max-h-[200px] overflow-y-auto" style={{ borderColor: colors.border }}>
+                  {frontendPaths.length === 0 ? (
+                    <div className="p-4 text-center text-sm" style={{ color: colors.textSecondary }}>No hay rutas visuales disponibles.</div>
+                  ) : (
+                    frontendPaths.map(path => (
+                      <label key={path.id} className="flex items-center gap-3 p-2 hover:bg-gray-50 rounded cursor-pointer border-b last:border-0" style={{ borderColor: colors.border }}>
+                        <input 
+                          type="checkbox" 
+                          className="rounded"
+                          checked={selectedPaths.includes(path.id!)}
+                          onChange={() => togglePath(path.id!)}
+                        />
+                        <div className="flex-1 min-w-0 flex items-center gap-2">
+                          <span className="font-medium text-sm text-gray-800">{path.label}</span>
+                          <span className="font-mono text-xs text-blue-600 truncate">{path.url}</span>
                         </div>
                       </label>
                     ))

@@ -9,8 +9,10 @@ export interface IEndpoint {
 export interface IPermiso {
   id?: number;
   modulo: string;
+  adminOnly?: boolean;
   fechaBajaPermiso?: string | null;
   endpoints?: IEndpoint[];
+  frontendPaths?: IFrontendPath[];
 }
 
 export interface IFrontendPath {
@@ -25,9 +27,9 @@ export interface IRole {
   id?: number;
   name: string;
   descripcion?: string;
+  adminOnly?: boolean;
   fechaHoraBaja?: string | null;
   permisos?: IPermiso[];
-  frontendPaths?: IFrontendPath[];
 }
 
 export interface IUser {

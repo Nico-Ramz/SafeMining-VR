@@ -59,11 +59,11 @@ export const SecurityAdminService = {
     return apiService.get<IPermiso>(`/admin/security/permisos/${id}`);
   },
 
-  createPermiso: async (data: { modulo: string; endpointIds?: number[] }): Promise<IPermiso> => {
+  createPermiso: async (data: { modulo: string; endpointIds?: number[]; frontendPathIds?: number[]; adminOnly?: boolean }): Promise<IPermiso> => {
     return apiService.post<IPermiso>('/admin/security/permisos', data);
   },
 
-  updatePermiso: async (id: number, data: { modulo: string; endpointIds?: number[] }): Promise<IPermiso> => {
+  updatePermiso: async (id: number, data: { modulo: string; endpointIds?: number[]; frontendPathIds?: number[]; adminOnly?: boolean }): Promise<IPermiso> => {
     return apiService.put<IPermiso>(`/admin/security/permisos/${id}`, data);
   },
 
@@ -89,11 +89,11 @@ export const SecurityAdminService = {
     return apiService.get<IRole[]>('/admin/security/roles');
   },
 
-  createRole: async (data: { name: string; descripcion?: string; permisoIds?: number[]; frontendPathIds?: number[] }): Promise<{ message: string }> => {
+  createRole: async (data: { name: string; descripcion?: string; adminOnly?: boolean; permisoIds?: number[] }): Promise<{ message: string }> => {
     return apiService.post<{ message: string }>('/admin/security/roles', data);
   },
 
-  updateRole: async (id: number, data: { name: string; descripcion?: string; permisoIds?: number[]; frontendPathIds?: number[] }): Promise<{ message: string }> => {
+  updateRole: async (id: number, data: { name: string; descripcion?: string; adminOnly?: boolean; permisoIds?: number[] }): Promise<{ message: string }> => {
     return apiService.put<{ message: string }>(`/admin/security/roles/${id}`, data);
   },
 

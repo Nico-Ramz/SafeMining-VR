@@ -4,6 +4,7 @@ import type { ElementType } from 'react';
 import PrincipalPage from '../pages/PrincipalPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { SecurityPage } from '../pages/SecurityPage';
+import { DelegatedAccessPage } from '../pages/DelegatedAccessPage';
 
 // -- COMPONENTES DE ADMIN --
 import { CompaniesScreen } from "../components/admin/CompaniesScreen";
@@ -70,6 +71,7 @@ export const RUTAS_SISTEMA: AppRoute[] = [
     { path: '/admin/help', component: HelpManagement, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/audit', component: AuditTrail, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/profile', component: MyProfile, isProtected: true, roles: ['ROLE_ADMIN'] },
+    { path: '/admin/role-management', component: DelegatedAccessPage, isProtected: true, roles: ['ROLE_ADMIN'] },
 
     // --- RUTAS DE COMPANY ---
     { path: '/company/users', component: CompanyUsers, isProtected: true, roles: ['ROLE_COMPANY'] },
