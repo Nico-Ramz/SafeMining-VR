@@ -17,5 +17,7 @@ public class CreatePermisoWithEndpointsRequest {
     @NotBlank(message = "El nombre del módulo o permiso es obligatorio")
     private String modulo;
 
+    private Boolean adminOnly;
     private List<Long> endpointIds;
+    private List<Long> frontendPathIds;
 }

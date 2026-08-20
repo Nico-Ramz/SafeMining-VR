@@ -17,5 +17,7 @@ public class PermisoResponseDTO {
     private Long id;
     private String modulo;
     private LocalDateTime fechaBajaPermiso;
+    private Boolean adminOnly;
     private List<EndpointResponseDTO> endpoints;
+    private List<FrontendPathDto> frontendPaths;
 }

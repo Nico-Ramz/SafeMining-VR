@@ -17,6 +17,6 @@ public class RoleResponseDTO {
     private String name;
     private String descripcion;
     private LocalDateTime fechaHoraBaja;
+    private Boolean adminOnly;
     private List<PermisoResponseDTO> permisos;
-    private List<FrontendPathDto> frontendPaths;
 }

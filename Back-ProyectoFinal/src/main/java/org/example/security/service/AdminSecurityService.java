@@ -101,17 +101,15 @@ public class AdminSecurityService {
     // ==========================================
 
     public List<RoleResponseDTO> getAllRoles() {
+        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        boolean isAdmin = auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+
         return roleRepository.findAll().stream()
+                .filter(r -> isAdmin || r.getAdminOnly() == null || !r.getAdminOnly())
                 .map(role -> {
                     List<org.example.security.dto.PermisoResponseDTO> permisos = rolPermisoRepository.findByRoleIdAndFechaBajaRolPermisoIsNull(role.getId())
                             .stream()
                             .map(rp -> permisoService.mapToDTO(rp.getPermiso()))
-                            .collect(Collectors.toList());
-
-                    List<org.example.security.dto.FrontendPathDto> paths = role.getFrontendPaths().stream()
-                            .map(p -> org.example.security.dto.FrontendPathDto.builder()
-                                    .id(p.getId()).label(p.getLabel()).url(p.getUrl()).iconName(p.getIconName()).orden(p.getOrden())
-                                    .build())
                             .collect(Collectors.toList());
 
                     return RoleResponseDTO.builder()
@@ -119,29 +117,25 @@ public class AdminSecurityService {
                             .name(role.getName())
                             .descripcion(role.getDescripcion())
                             .fechaHoraBaja(role.getFechaHoraBaja())
+                            .adminOnly(role.getAdminOnly())
                             .permisos(permisos)
-                            .frontendPaths(paths)
                             .build();
                 })
                 .collect(Collectors.toList());
     }
 
     public void createRole(String roleName) {
-        createRole(roleName, null, null, null);
+        createRole(roleName, null, false, null);
     }
 
-    public void createRole(String roleName, String descripcion, List<Long> permisoIds, List<Long> frontendPathIds) {
+    public void createRole(String roleName, String descripcion, Boolean adminOnly, List<Long> permisoIds) {
         String formattedName = roleName.startsWith("ROLE_") ? roleName.toUpperCase() : "ROLE_" + roleName.toUpperCase();
         validationService.validateRoleUniqueness(formattedName, null);
 
         Role newRole = new Role();
         newRole.setName(formattedName);
         newRole.setDescripcion(descripcion);
-
-        if (frontendPathIds != null && !frontendPathIds.isEmpty()) {
-            List<org.example.security.entity.FrontendPath> paths = frontendPathRepository.findAllById(frontendPathIds);
-            newRole.setFrontendPaths(new java.util.HashSet<>(paths));
-        }
+        newRole.setAdminOnly(adminOnly != null ? adminOnly : false);
 
         Role saved = roleRepository.save(newRole);
 
@@ -161,10 +155,10 @@ public class AdminSecurityService {
     }
 
     public void updateRole(Long roleId, String newName) {
-        updateRole(roleId, newName, null, null, null);
+        updateRole(roleId, newName, null, false, null);
     }
 
-    public void updateRole(Long roleId, String newName, String descripcion, List<Long> permisoIds, List<Long> frontendPathIds) {
+    public void updateRole(Long roleId, String newName, String descripcion, Boolean adminOnly, List<Long> permisoIds) {
         Role role = roleRepository.findById(roleId).orElseThrow(() -> new RuntimeException("Rol no encontrado."));
 
         String formattedName = newName.startsWith("ROLE_") ? newName.toUpperCase() : "ROLE_" + newName.toUpperCase();
@@ -176,10 +170,9 @@ public class AdminSecurityService {
         if (descripcion != null) {
             role.setDescripcion(descripcion);
         }
-
-        if (frontendPathIds != null) {
-            List<org.example.security.entity.FrontendPath> paths = frontendPathRepository.findAllById(frontendPathIds);
-            role.setFrontendPaths(new java.util.HashSet<>(paths));
+        
+        if (adminOnly != null) {
+            role.setAdminOnly(adminOnly);
         }
 
         roleRepository.save(role);

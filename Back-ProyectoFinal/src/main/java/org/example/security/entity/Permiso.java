@@ -7,6 +7,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "permisos")
@@ -25,4 +27,17 @@ public class Permiso {
 
     @Column(name = "fecha_baja_permiso")
     private LocalDateTime fechaBajaPermiso;
+
+    @Column(name = "admin_only")
+    @Builder.Default
+    private Boolean adminOnly = false;
+
+    @ManyToMany(fetch = FetchType.EAGER)
+    @JoinTable(
+        name = "permisos_frontend_paths",
+        joinColumns = @JoinColumn(name = "permiso_id"),
+        inverseJoinColumns = @JoinColumn(name = "path_id")
+    )
+    @Builder.Default
+    private Set<FrontendPath> frontendPaths = new HashSet<>();
 }

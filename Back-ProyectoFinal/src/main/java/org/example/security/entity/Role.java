@@ -32,17 +32,13 @@ public class Role {
     @Column(name = "fecha_hora_baja")
     private LocalDateTime fechaHoraBaja;
 
+    @Column(name = "admin_only")
+    @Builder.Default
+    private Boolean adminOnly = false;
+
     // Relación con Empresa (Descomentar cuando exista la entidad Empresa)
     // @ManyToOne(fetch = FetchType.LAZY)
     // @JoinColumn(name = "empresa_id")
     // private Empresa empresa;
 
-    @ManyToMany(fetch = FetchType.EAGER)
-    @JoinTable(
-        name = "roles_frontend_paths",
-        joinColumns = @JoinColumn(name = "role_id"),
-        inverseJoinColumns = @JoinColumn(name = "path_id")
-    )
-    @Builder.Default
-    private Set<FrontendPath> frontendPaths = new HashSet<>();
 }

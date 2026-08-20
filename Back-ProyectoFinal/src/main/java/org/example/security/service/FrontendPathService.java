@@ -19,12 +19,19 @@ public class FrontendPathService {
 
     private final RoleRepository roleRepository;
     private final FrontendPathRepository frontendPathRepository;
+    private final org.example.security.repository.RolPermisoRepository rolPermisoRepository;
 
     public List<FrontendPathDto> getPathsByRole(String roleName) {
         Role role = roleRepository.findByName(roleName)
                 .orElseThrow(() -> new RuntimeException("Role not found: " + roleName));
 
-        return role.getFrontendPaths().stream()
+        List<org.example.security.entity.RolPermiso> rolPermisos = rolPermisoRepository.findByRoleIdAndFechaBajaRolPermisoIsNull(role.getId());
+
+        return rolPermisos.stream()
+                .map(org.example.security.entity.RolPermiso::getPermiso)
+                .filter(p -> p.getFechaBajaPermiso() == null)
+                .flatMap(p -> p.getFrontendPaths().stream())
+                .distinct()
                 .sorted(Comparator.comparingInt(FrontendPath::getOrden))
                 .map(this::mapToDto)
                 .collect(Collectors.toList());

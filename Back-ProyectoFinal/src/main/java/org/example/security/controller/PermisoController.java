@@ -68,8 +68,14 @@ public class PermisoController {
                 List<?> rawList = (List<?>) request.get("endpointIds");
                 endpointIds = rawList.stream().map(o -> Long.valueOf(o.toString())).toList();
             }
+            List<Long> frontendPathIds = null;
+            if (request.get("frontendPathIds") != null) {
+                List<?> rawList = (List<?>) request.get("frontendPathIds");
+                frontendPathIds = rawList.stream().map(o -> Long.valueOf(o.toString())).toList();
+            }
+            Boolean adminOnly = request.get("adminOnly") != null ? (Boolean) request.get("adminOnly") : false;
             String currentUsername = (auth != null) ? auth.getName() : null;
-            PermisoResponseDTO updated = permisoService.updatePermisoWithEndpoints(id, modulo, endpointIds, currentUsername);
+            PermisoResponseDTO updated = permisoService.updatePermisoWithEndpoints(id, modulo, endpointIds, frontendPathIds, adminOnly, currentUsername);
             return ResponseEntity.ok(updated);
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));

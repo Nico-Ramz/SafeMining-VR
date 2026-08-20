@@ -29,6 +29,7 @@ public class PermisoService {
     private final EndpointRepository endpointRepository;
     private final PermisoEndpointRepository permisoEndpointRepository;
     private final UserRepository userRepository;
+    private final org.example.security.repository.FrontendPathRepository frontendPathRepository;
 
     @Transactional
     public PermisoResponseDTO createPermisoWithEndpoints(CreatePermisoWithEndpointsRequest request, String currentUsername) {
@@ -40,8 +41,15 @@ public class PermisoService {
 
         Permiso permiso = Permiso.builder()
                 .modulo(modulo)
+                .adminOnly(request.getAdminOnly() != null ? request.getAdminOnly() : false)
                 .fechaBajaPermiso(null)
                 .build();
+                
+        if (request.getFrontendPathIds() != null && !request.getFrontendPathIds().isEmpty()) {
+            List<org.example.security.entity.FrontendPath> paths = frontendPathRepository.findAllById(request.getFrontendPathIds());
+            permiso.setFrontendPaths(new java.util.HashSet<>(paths));
+        }
+        
         Permiso savedPermiso = permisoRepository.save(permiso);
 
         AppUser currentUser = null;
@@ -86,14 +94,22 @@ public class PermisoService {
 
     @Transactional(readOnly = true)
     public List<PermisoResponseDTO> getAllPermisos() {
+        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        boolean isAdmin = auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+
         return permisoRepository.findAll().stream()
+                .filter(p -> isAdmin || p.getAdminOnly() == null || !p.getAdminOnly())
                 .map(this::mapToDTO)
                 .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
     public List<PermisoResponseDTO> getActivePermisos() {
+        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        boolean isAdmin = auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+
         return permisoRepository.findByFechaBajaPermisoIsNull().stream()
+                .filter(p -> isAdmin || p.getAdminOnly() == null || !p.getAdminOnly())
                 .map(this::mapToDTO)
                 .collect(Collectors.toList());
     }
@@ -107,11 +123,11 @@ public class PermisoService {
 
     @Transactional
     public PermisoResponseDTO updatePermiso(Long id, String newModulo) {
-        return updatePermisoWithEndpoints(id, newModulo, null, null);
+        return updatePermisoWithEndpoints(id, newModulo, null, null, null, null);
     }
 
     @Transactional
-    public PermisoResponseDTO updatePermisoWithEndpoints(Long id, String newModulo, List<Long> endpointIds, String currentUsername) {
+    public PermisoResponseDTO updatePermisoWithEndpoints(Long id, String newModulo, List<Long> endpointIds, List<Long> frontendPathIds, Boolean adminOnly, String currentUsername) {
         Permiso permiso = permisoRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Permiso no encontrado con ID: " + id));
 
@@ -123,6 +139,16 @@ public class PermisoService {
         });
 
         permiso.setModulo(formattedModulo);
+        
+        if (adminOnly != null) {
+            permiso.setAdminOnly(adminOnly);
+        }
+        
+        if (frontendPathIds != null) {
+            List<org.example.security.entity.FrontendPath> paths = frontendPathRepository.findAllById(frontendPathIds);
+            permiso.setFrontendPaths(new java.util.HashSet<>(paths));
+        }
+
         Permiso updated = permisoRepository.save(permiso);
 
         if (endpointIds != null) {
@@ -192,11 +218,22 @@ public class PermisoService {
                         .build())
                 .collect(Collectors.toList());
 
+        List<org.example.security.dto.FrontendPathDto> paths = new ArrayList<>();
+        if (permiso.getFrontendPaths() != null) {
+            paths = permiso.getFrontendPaths().stream()
+                    .map(p -> org.example.security.dto.FrontendPathDto.builder()
+                            .id(p.getId()).label(p.getLabel()).url(p.getUrl()).iconName(p.getIconName()).orden(p.getOrden())
+                            .build())
+                    .collect(Collectors.toList());
+        }
+
         return PermisoResponseDTO.builder()
                 .id(permiso.getId())
                 .modulo(permiso.getModulo())
+                .adminOnly(permiso.getAdminOnly())
                 .fechaBajaPermiso(permiso.getFechaBajaPermiso())
                 .endpoints(endpoints)
+                .frontendPaths(paths)
                 .build();
     }
 }

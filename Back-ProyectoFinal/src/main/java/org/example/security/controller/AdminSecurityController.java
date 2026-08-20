@@ -77,17 +77,13 @@ public class AdminSecurityController {
         try {
             String name = (String) request.get("name");
             String descripcion = (String) request.get("descripcion");
+            Boolean adminOnly = request.get("adminOnly") != null ? (Boolean) request.get("adminOnly") : false;
             List<Long> permisoIds = null;
             if (request.get("permisoIds") != null) {
                 List<?> rawList = (List<?>) request.get("permisoIds");
                 permisoIds = rawList.stream().map(o -> Long.valueOf(o.toString())).toList();
             }
-            List<Long> frontendPathIds = null;
-            if (request.get("frontendPathIds") != null) {
-                List<?> rawList = (List<?>) request.get("frontendPathIds");
-                frontendPathIds = rawList.stream().map(o -> Long.valueOf(o.toString())).toList();
-            }
-            adminSecurityService.createRole(name, descripcion, permisoIds, frontendPathIds);
+            adminSecurityService.createRole(name, descripcion, adminOnly, permisoIds);
             return ResponseEntity.ok(Map.of("message", "Rol creado correctamente."));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
@@ -100,17 +96,13 @@ public class AdminSecurityController {
         try {
             String name = (String) request.get("name");
             String descripcion = (String) request.get("descripcion");
+            Boolean adminOnly = request.get("adminOnly") != null ? (Boolean) request.get("adminOnly") : false;
             List<Long> permisoIds = null;
             if (request.get("permisoIds") != null) {
                 List<?> rawList = (List<?>) request.get("permisoIds");
                 permisoIds = rawList.stream().map(o -> Long.valueOf(o.toString())).toList();
             }
-            List<Long> frontendPathIds = null;
-            if (request.get("frontendPathIds") != null) {
-                List<?> rawList = (List<?>) request.get("frontendPathIds");
-                frontendPathIds = rawList.stream().map(o -> Long.valueOf(o.toString())).toList();
-            }
-            adminSecurityService.updateRole(id, name, descripcion, permisoIds, frontendPathIds);
+            adminSecurityService.updateRole(id, name, descripcion, adminOnly, permisoIds);
             return ResponseEntity.ok(Map.of("message", "Rol actualizado correctamente."));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
