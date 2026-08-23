@@ -55,10 +55,11 @@ public class EmpresaService {
 
         Empresa empresa = Empresa.builder()
                 .razonSocialEmpresa(dto.getRazonSocialEmpresa().trim())
+                .nombreComercial(dto.getNombreComercial() != null ? dto.getNombreComercial().trim() : null)
                 .mailEmpresa(dto.getMailEmpresa().trim())
                 .cuitEmpresa(cuit)
                 .fechaAltaEmpresa(LocalDateTime.now())
-                .fechaBajaEmpresa(null)
+                .fechaBajaEmpresa(Boolean.FALSE.equals(dto.getActivo()) ? LocalDateTime.now() : null)
                 .build();
 
         Empresa saved = empresaRepository.save(empresa);
@@ -78,6 +79,9 @@ public class EmpresaService {
         });
 
         empresa.setRazonSocialEmpresa(dto.getRazonSocialEmpresa().trim());
+        if (dto.getNombreComercial() != null) {
+            empresa.setNombreComercial(dto.getNombreComercial().trim());
+        }
         empresa.setMailEmpresa(dto.getMailEmpresa().trim());
         empresa.setCuitEmpresa(cuit);
 
@@ -120,16 +124,45 @@ public class EmpresaService {
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RuntimeException("Empresa no encontrada con ID: " + empresaId));
 
-        validationService.validateUserUniqueness(dto.getUsername().trim(), dto.getEmail().trim(), null);
-
-        AppUser currentUser = currentUsername != null ? userRepository.findByUsername(currentUsername).orElse(null) : null;
-
         Role roleCompany = roleRepository.findByName("ROLE_COMPANY")
                 .orElseGet(() -> roleRepository.save(Role.builder()
                         .name("ROLE_COMPANY")
                         .descripcion("Administrador de Empresa")
                         .adminOnly(false)
                         .build()));
+
+        AppUser currentUser = currentUsername != null ? userRepository.findByUsername(currentUsername).orElse(null) : null;
+
+        // Caso 1: Se envía userId o el usuario ya existe en la empresa
+        AppUser targetUser = null;
+        if (dto.getUserId() != null) {
+            targetUser = userRepository.findById(dto.getUserId())
+                    .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + dto.getUserId()));
+        } else if (dto.getUsername() != null && !dto.getUsername().trim().isEmpty()) {
+            targetUser = userRepository.findByUsername(dto.getUsername().trim()).orElse(null);
+        }
+
+        if (targetUser != null) {
+            // Validar que el usuario pertenezca a la empresa
+            if (targetUser.getEmpresa() == null || !targetUser.getEmpresa().getIdEmpresa().equals(empresaId)) {
+                throw new IllegalArgumentException("El usuario seleccionado no pertenece a esta empresa.");
+            }
+
+            // Asignar el rol de administrador de empresa
+            targetUser.addRole(roleCompany, currentUser);
+            AppUser saved = userRepository.save(targetUser);
+            return mapUserToDTO(saved);
+        }
+
+        // Caso 2: Es un nuevo usuario a crear
+        if (dto.getEmail() == null || dto.getEmail().trim().isEmpty()) {
+            throw new IllegalArgumentException("El correo electrónico es obligatorio para un nuevo usuario.");
+        }
+        if (dto.getPassword() == null || dto.getPassword().trim().length() < 6) {
+            throw new IllegalArgumentException("La contraseña es obligatoria y debe tener al menos 6 caracteres para un nuevo usuario.");
+        }
+
+        validationService.validateUserUniqueness(dto.getUsername().trim(), dto.getEmail().trim(), null);
 
         AppUser newAdmin = new AppUser();
         newAdmin.setUsername(dto.getUsername().trim());
@@ -227,6 +260,7 @@ public class EmpresaService {
         return EmpresaResponseDTO.builder()
                 .idEmpresa(empresa.getIdEmpresa())
                 .razonSocialEmpresa(empresa.getRazonSocialEmpresa())
+                .nombreComercial(empresa.getNombreComercial())
                 .mailEmpresa(empresa.getMailEmpresa())
                 .cuitEmpresa(empresa.getCuitEmpresa())
                 .fechaAltaEmpresa(empresa.getFechaAltaEmpresa())

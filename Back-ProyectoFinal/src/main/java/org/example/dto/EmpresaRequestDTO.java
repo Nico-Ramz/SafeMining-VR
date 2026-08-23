@@ -16,10 +16,15 @@ public class EmpresaRequestDTO {
     @NotBlank(message = "La razón social es obligatoria")
     private String razonSocialEmpresa;
 
+    @NotBlank(message = "El nombre comercial es obligatorio")
+    private String nombreComercial;
+
     @NotBlank(message = "El correo electrónico es obligatorio")
     @Email(message = "El formato del correo electrónico es inválido")
     private String mailEmpresa;
 
     @NotBlank(message = "El CUIT es obligatorio")
     private String cuitEmpresa;
+
+    private Boolean activo;
 }

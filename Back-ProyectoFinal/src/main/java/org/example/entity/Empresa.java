@@ -29,6 +29,9 @@ public class Empresa {
     @Column(name = "razon_social_empresa", nullable = false)
     private String razonSocialEmpresa;
 
+    @Column(name = "nombre_comercial")
+    private String nombreComercial;
+
     @Column(name = "mail_empresa", nullable = false)
     private String mailEmpresa;
 

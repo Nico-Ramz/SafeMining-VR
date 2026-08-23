@@ -15,6 +15,7 @@ public class EmpresaResponseDTO {
 
     private Long idEmpresa;
     private String razonSocialEmpresa;
+    private String nombreComercial;
     private String mailEmpresa;
     private String cuitEmpresa;
     private LocalDateTime fechaAltaEmpresa;
