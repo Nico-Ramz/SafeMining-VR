@@ -34,6 +34,7 @@ export function CompaniesScreen() {
   const filtered = companies.filter(c => {
     const term = search.toLowerCase();
     const matchSearch = (c.razonSocialEmpresa || "").toLowerCase().includes(term) ||
+                        (c.nombreComercial || "").toLowerCase().includes(term) ||
                         (c.mailEmpresa || "").toLowerCase().includes(term) ||
                         (c.cuitEmpresa || "").toLowerCase().includes(term);
     const matchStatus = statusFilter === "all" ||
@@ -137,7 +138,9 @@ export function CompaniesScreen() {
                       </div>
                       <div>
                         <div className="font-medium" style={{ color: colors.textPrimary }}>{c.razonSocialEmpresa}</div>
-                        <div className="text-xs" style={{ color: colors.textSecondary }}>ID: #{c.idEmpresa}</div>
+                        <div className="text-xs" style={{ color: colors.textSecondary }}>
+                          {c.nombreComercial ? `${c.nombreComercial} • ` : ""}ID: #{c.idEmpresa}
+                        </div>
                       </div>
                     </div>
                   </td>

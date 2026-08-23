@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Loader2, UserPlus, X, ToggleLeft, ToggleRight } from "lucide-react";
+import { Loader2, UserPlus, X, ToggleLeft, ToggleRight, ChevronDown, UserCheck } from "lucide-react";
 import { PageHeader, PrimaryBtn, OutlinedBtn, InputField, SectionLabel, Avatar, colors, Card, Breadcrumb, Toast, StatusBadge } from "../shared";
 import { CompanyService, SecurityAdminService } from "../../services";
 import type { IUser, IRole } from "../../types";
@@ -12,6 +12,7 @@ export function CompanyDetail() {
 
   const [form, setForm] = useState({
     razonSocialEmpresa: "",
+    nombreComercial: "",
     cuitEmpresa: "",
     mailEmpresa: "",
     fechaAltaEmpresa: null,
@@ -32,7 +33,9 @@ export function CompanyDetail() {
 
   // Modal Administrador de Empresa
   const [showAdminModal, setShowAdminModal] = useState(false);
-  const [adminForm, setAdminForm] = useState({ username: "", email: "", password: "" });
+  const [adminForm, setAdminForm] = useState({ userId: null as number | null, username: "", email: "", password: "" });
+  const [selectedExistingUser, setSelectedExistingUser] = useState<IUser | null>(null);
+  const [adminDropdownOpen, setAdminDropdownOpen] = useState(false);
   const [adminErrors, setAdminErrors] = useState<Record<string, string>>({});
   const [creatingAdmin, setCreatingAdmin] = useState(false);
 
@@ -48,6 +51,7 @@ export function CompanyDetail() {
       const data = await CompanyService.getById(id);
       setForm({
         razonSocialEmpresa: data.razonSocialEmpresa || "",
+        nombreComercial: data.nombreComercial || "",
         cuitEmpresa: data.cuitEmpresa || "",
         mailEmpresa: data.mailEmpresa || "",
         fechaAltaEmpresa: data.fechaAltaEmpresa,
@@ -108,6 +112,7 @@ export function CompanyDetail() {
   const validate = () => {
     const newErrors: Record<string, string> = {};
     if (!form.razonSocialEmpresa.trim()) newErrors.razonSocialEmpresa = "La Razón Social es obligatoria";
+    if (!form.nombreComercial.trim()) newErrors.nombreComercial = "El Nombre Comercial es obligatorio";
     if (!form.cuitEmpresa.trim()) {
       newErrors.cuitEmpresa = "El CUIT es obligatorio";
     } else if (!/^\d{2}-\d{8}-\d{1}$/.test(form.cuitEmpresa.trim())) {
@@ -133,6 +138,7 @@ export function CompanyDetail() {
       setSaving(true);
       const updated = await CompanyService.update(id, {
         razonSocialEmpresa: form.razonSocialEmpresa.trim(),
+        nombreComercial: form.nombreComercial.trim(),
         mailEmpresa: form.mailEmpresa.trim(),
         cuitEmpresa: form.cuitEmpresa.trim(),
       });
@@ -140,6 +146,7 @@ export function CompanyDetail() {
       setForm(p => ({
         ...p,
         razonSocialEmpresa: updated.razonSocialEmpresa,
+        nombreComercial: updated.nombreComercial || "",
         mailEmpresa: updated.mailEmpresa,
         cuitEmpresa: updated.cuitEmpresa,
         activo: updated.activo,
@@ -156,13 +163,31 @@ export function CompanyDetail() {
     }
   };
 
-  // Crear Administrador de Empresa
+  const resetAdminModal = () => {
+    setShowAdminModal(false);
+    setAdminForm({ userId: null, username: "", email: "", password: "" });
+    setSelectedExistingUser(null);
+    setAdminDropdownOpen(false);
+    setAdminErrors({});
+  };
+
+  // Crear / Asignar Administrador de Empresa
   const handleCreateAdmin = async () => {
     const errs: Record<string, string> = {};
-    if (!adminForm.username.trim()) errs.username = "El nombre de usuario es obligatorio";
-    if (!adminForm.email.trim()) errs.email = "El correo electrónico es obligatorio";
-    else if (!/\S+@\S+\.\S+/.test(adminForm.email.trim())) errs.email = "Formato de correo inválido";
-    if (!adminForm.password || adminForm.password.length < 6) errs.password = "La contraseña debe tener al menos 6 caracteres";
+    if (!adminForm.username.trim()) {
+      errs.username = "El nombre de usuario es obligatorio";
+    }
+
+    if (!selectedExistingUser) {
+      if (!adminForm.email.trim()) {
+        errs.email = "El correo electrónico es obligatorio";
+      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminForm.email.trim())) {
+        errs.email = "Formato de correo inválido";
+      }
+      if (!adminForm.password || adminForm.password.length < 6) {
+        errs.password = "La contraseña debe tener al menos 6 caracteres";
+      }
+    }
 
     setAdminErrors(errs);
     if (Object.keys(errs).length > 0) return;
@@ -170,20 +195,24 @@ export function CompanyDetail() {
     try {
       setCreatingAdmin(true);
       await CompanyService.createCompanyAdmin(id, {
+        userId: selectedExistingUser ? selectedExistingUser.id : undefined,
         username: adminForm.username.trim(),
-        email: adminForm.email.trim(),
-        password: adminForm.password,
+        email: selectedExistingUser ? undefined : adminForm.email.trim(),
+        password: selectedExistingUser ? undefined : adminForm.password,
       });
 
-      setToast({ message: "Administrador de empresa creado correctamente", type: "success" });
-      setShowAdminModal(false);
-      setAdminForm({ username: "", email: "", password: "" });
-      setAdminErrors({});
+      setToast({
+        message: selectedExistingUser
+          ? `Rol Administrador asignado a ${selectedExistingUser.username} exitosamente`
+          : "Administrador de empresa creado correctamente",
+        type: "success"
+      });
+      resetAdminModal();
       fetchAdmins();
       fetchUsers();
     } catch (err: any) {
-      console.error("Error al crear administrador:", err);
-      const msg = err?.message || "Error al crear el administrador de empresa";
+      console.error("Error al crear/asignar administrador:", err);
+      const msg = err?.message || "Error al procesar la asignación de administrador";
       setToast({ message: msg, type: "error" });
     } finally {
       setCreatingAdmin(false);
@@ -306,6 +335,16 @@ export function CompanyDetail() {
                 error={errors.razonSocialEmpresa}
               />
               <InputField 
+                label="Trade Name (Nombre Comercial)" 
+                value={form.nombreComercial} 
+                onChange={v => {
+                  setForm(p => ({ ...p, nombreComercial: v }));
+                  if (errors.nombreComercial) setErrors(p => ({ ...p, nombreComercial: "" }));
+                }} 
+                required 
+                error={errors.nombreComercial}
+              />
+              <InputField 
                 label="CUIT" 
                 value={form.cuitEmpresa} 
                 onChange={v => {
@@ -316,19 +355,17 @@ export function CompanyDetail() {
                 placeholder="XX-XXXXXXXX-X" 
                 error={errors.cuitEmpresa}
               />
-              <div className="md:col-span-2">
-                <InputField 
-                  label="Correo Electrónico de Contacto" 
-                  type="email" 
-                  value={form.mailEmpresa} 
-                  onChange={v => {
-                    setForm(p => ({ ...p, mailEmpresa: v }));
-                    if (errors.mailEmpresa) setErrors(p => ({ ...p, mailEmpresa: "" }));
-                  }} 
-                  required 
-                  error={errors.mailEmpresa}
-                />
-              </div>
+              <InputField 
+                label="Correo Electrónico de Contacto" 
+                type="email" 
+                value={form.mailEmpresa} 
+                onChange={v => {
+                  setForm(p => ({ ...p, mailEmpresa: v }));
+                  if (errors.mailEmpresa) setErrors(p => ({ ...p, mailEmpresa: "" }));
+                }} 
+                required 
+                error={errors.mailEmpresa}
+              />
             </div>
           </Card>
 
@@ -464,6 +501,12 @@ export function CompanyDetail() {
                 <span className="font-mono font-medium" style={{ color: colors.textPrimary }}>#{id}</span>
               </div>
               <div className="flex justify-between">
+                <span style={{ color: colors.textSecondary }}>Nombre Comercial</span>
+                <span className="font-medium text-right truncate max-w-[160px]" style={{ color: colors.textPrimary }}>
+                  {form.nombreComercial || "-"}
+                </span>
+              </div>
+              <div className="flex justify-between">
                 <span style={{ color: colors.textSecondary }}>Admins Registrados</span>
                 <span className="font-semibold" style={{ color: colors.textPrimary }}>{admins.length}</span>
               </div>
@@ -500,17 +543,19 @@ export function CompanyDetail() {
         </div>
       </div>
 
-      {/* Modal para Crear Administrador de Empresa */}
+      {/* Modal para Asignar/Crear Administrador de Empresa */}
       {showAdminModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fade-in">
           <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-5 border" style={{ borderColor: colors.border }}>
             <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: colors.border }}>
               <div>
                 <h3 className="font-bold text-base" style={{ color: colors.textPrimary }}>Asignar Administrador de Empresa</h3>
-                <p className="text-xs" style={{ color: colors.textSecondary }}>Crear cuenta con rol ROLE_COMPANY para {form.razonSocialEmpresa}</p>
+                <p className="text-xs" style={{ color: colors.textSecondary }}>
+                  Asigna rol ROLE_COMPANY a un usuario existente o crea un nuevo administrador
+                </p>
               </div>
               <button
-                onClick={() => { setShowAdminModal(false); setAdminErrors({}); }}
+                onClick={resetAdminModal}
                 className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
               >
                 <X size={18} style={{ color: colors.textSecondary }} />
@@ -518,17 +563,150 @@ export function CompanyDetail() {
             </div>
 
             <div className="space-y-4">
-              <InputField
-                label="Nombre de Usuario (Username)"
-                value={adminForm.username}
-                onChange={v => {
-                  setAdminForm(p => ({ ...p, username: v }));
-                  if (adminErrors.username) setAdminErrors(p => ({ ...p, username: "" }));
-                }}
-                required
-                placeholder="Ej: admin_andina"
-                error={adminErrors.username}
-              />
+              {/* Campo Nombre de Usuario con Autocomplete / Dropdown */}
+              <div className="relative">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-sm font-medium" style={{ color: colors.textPrimary }}>
+                    Nombre de Usuario (Username) <span className="text-red-500">*</span>
+                  </label>
+                  {selectedExistingUser && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                      <UserCheck size={12} /> Usuario existente
+                    </span>
+                  )}
+                </div>
+
+                <div className="relative">
+                  <input
+                    type="text"
+                    placeholder="Escribe o selecciona un usuario existente..."
+                    value={adminForm.username}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setAdminForm(p => ({ ...p, username: val }));
+                      if (adminErrors.username) setAdminErrors(p => ({ ...p, username: "" }));
+
+                      const matched = users.find(u => u.username.toLowerCase() === val.trim().toLowerCase());
+                      if (matched) {
+                        setSelectedExistingUser(matched);
+                        setAdminForm(p => ({ ...p, userId: matched.id, email: matched.email, password: "" }));
+                      } else if (selectedExistingUser) {
+                        setSelectedExistingUser(null);
+                        setAdminForm(p => ({ ...p, userId: null, email: "", password: "" }));
+                      }
+                      setAdminDropdownOpen(true);
+                    }}
+                    onFocus={() => setAdminDropdownOpen(true)}
+                    className="w-full px-3 py-2.5 rounded-lg border text-sm outline-none transition-all pr-16"
+                    style={{
+                      borderColor: adminErrors.username ? colors.error : colors.border,
+                      backgroundColor: colors.white,
+                      color: colors.textPrimary,
+                    }}
+                  />
+
+                  <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                    {selectedExistingUser && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedExistingUser(null);
+                          setAdminForm({ userId: null, username: "", email: "", password: "" });
+                        }}
+                        className="p-1 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600"
+                        title="Deseleccionar usuario"
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setAdminDropdownOpen(!adminDropdownOpen)}
+                      className="p-1 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600"
+                      title="Ver usuarios disponibles"
+                    >
+                      <ChevronDown size={16} />
+                    </button>
+                  </div>
+                </div>
+
+                {adminErrors.username && (
+                  <p className="text-xs mt-1 font-medium" style={{ color: colors.error }}>{adminErrors.username}</p>
+                )}
+
+                {/* Dropdown flotante con usuarios existentes */}
+                {adminDropdownOpen && (
+                  <div
+                    className="absolute left-0 right-0 top-full mt-1 bg-white rounded-xl border shadow-xl z-20 max-h-48 overflow-y-auto"
+                    style={{ borderColor: colors.border }}
+                  >
+                    <div className="p-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400 border-b bg-gray-50 flex justify-between items-center" style={{ borderColor: colors.border }}>
+                      <span>Usuarios de {form.nombreComercial || form.razonSocialEmpresa || "la empresa"}</span>
+                      <button
+                        type="button"
+                        onClick={() => setAdminDropdownOpen(false)}
+                        className="text-gray-400 hover:text-gray-600"
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+
+                    {users.length === 0 ? (
+                      <div className="p-3 text-xs text-center text-gray-500 italic">
+                        No hay otros usuarios registrados en esta empresa. Puedes escribir para registrar uno nuevo.
+                      </div>
+                    ) : (
+                      (() => {
+                        const filtered = users.filter(u =>
+                          u.username.toLowerCase().includes(adminForm.username.toLowerCase()) ||
+                          u.email.toLowerCase().includes(adminForm.username.toLowerCase())
+                        );
+
+                        if (filtered.length === 0) {
+                          return (
+                            <div className="p-3 text-xs text-center text-gray-500">
+                              <span>No coincide con ningún usuario existente.</span>
+                              <p className="text-[11px] text-blue-600 font-medium mt-0.5">Se creará una cuenta nueva como Administrador.</p>
+                            </div>
+                          );
+                        }
+
+                        return filtered.map(u => (
+                          <div
+                            key={u.id}
+                            onClick={() => {
+                              setSelectedExistingUser(u);
+                              setAdminForm({
+                                userId: u.id,
+                                username: u.username,
+                                email: u.email,
+                                password: "",
+                              });
+                              setAdminDropdownOpen(false);
+                              setAdminErrors({});
+                            }}
+                            className="flex items-center justify-between p-2.5 hover:bg-orange-50 cursor-pointer transition-colors border-b last:border-b-0 text-left"
+                            style={{ borderColor: colors.border }}
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <Avatar name={u.username} size={28} />
+                              <div>
+                                <div className="text-xs font-semibold" style={{ color: colors.textPrimary }}>{u.username}</div>
+                                <div className="text-[11px] text-gray-500">{u.email}</div>
+                              </div>
+                            </div>
+                            <span className="text-[10px] font-medium text-orange-600 bg-orange-50 px-2 py-0.5 rounded border border-orange-200">
+                              Seleccionar
+                            </span>
+                          </div>
+                        ));
+                      })()
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Campo Correo Electrónico */}
               <InputField
                 label="Correo Electrónico"
                 type="email"
@@ -537,33 +715,45 @@ export function CompanyDetail() {
                   setAdminForm(p => ({ ...p, email: v }));
                   if (adminErrors.email) setAdminErrors(p => ({ ...p, email: "" }));
                 }}
-                required
+                required={!selectedExistingUser}
+                readOnly={!!selectedExistingUser}
                 placeholder="admin@empresa.com"
                 error={adminErrors.email}
+                hint={selectedExistingUser ? "Correo asociado a la cuenta existente (bloqueado)" : undefined}
               />
+
+              {/* Campo Contraseña */}
               <InputField
                 label="Contraseña Inicial"
                 type="password"
-                value={adminForm.password}
+                value={selectedExistingUser ? "••••••••" : adminForm.password}
                 onChange={v => {
-                  setAdminForm(p => ({ ...p, password: v }));
-                  if (adminErrors.password) setAdminErrors(p => ({ ...p, password: "" }));
+                  if (!selectedExistingUser) {
+                    setAdminForm(p => ({ ...p, password: v }));
+                    if (adminErrors.password) setAdminErrors(p => ({ ...p, password: "" }));
+                  }
                 }}
-                required
-                placeholder="Mínimo 6 caracteres"
+                required={!selectedExistingUser}
+                readOnly={!!selectedExistingUser}
+                placeholder={selectedExistingUser ? "No requerida para usuario existente" : "Mínimo 6 caracteres"}
                 error={adminErrors.password}
+                hint={selectedExistingUser ? "El usuario ya posee credenciales de acceso activas (bloqueado)" : undefined}
               />
             </div>
 
             <div className="flex justify-end gap-3 pt-3 border-t" style={{ borderColor: colors.border }}>
               <OutlinedBtn
-                onClick={() => { setShowAdminModal(false); setAdminErrors({}); }}
+                onClick={resetAdminModal}
                 disabled={creatingAdmin}
               >
                 Cancelar
               </OutlinedBtn>
               <PrimaryBtn onClick={handleCreateAdmin} disabled={creatingAdmin}>
-                {creatingAdmin ? "Creando..." : "Asignar Administrador"}
+                {creatingAdmin
+                  ? "Procesando..."
+                  : selectedExistingUser
+                    ? "Asignar Rol Administrador"
+                    : "Crear Administrador"}
               </PrimaryBtn>
             </div>
           </div>

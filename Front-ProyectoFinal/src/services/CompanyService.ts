@@ -31,7 +31,7 @@ export const CompanyService = {
 
   createCompanyAdmin: async (
     empresaId: number | string,
-    data: { username: string; email: string; password: string }
+    data: { userId?: number | string; username: string; email?: string; password?: string }
   ): Promise<IUser> => {
     return apiService.post<IUser>(`/empresa/${empresaId}/admins`, data);
   },
