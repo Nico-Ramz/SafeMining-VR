@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
-import { Plus, Pencil, ToggleLeft, X, Search } from "lucide-react";
+import { Plus, Pencil, ToggleLeft, X, Search, Building2, Filter } from "lucide-react";
 import { PrimaryBtn, StatusBadge, OutlinedBtn, InputField, Avatar, colors, EmptyState } from "../shared";
 import { SecurityAdminService } from "../../services/SecurityAdminService";
-import type { IUser, IRole } from "../../types";
+import { CompanyService } from "../../services/CompanyService";
+import type { IUser, IRole, IEmpresa } from "../../types";
 import { toast } from "sonner";
 
 interface DrawerProps {
@@ -103,25 +104,42 @@ function UserDrawer({ user, rolesDisponibles, onClose, onSave }: DrawerProps) {
   );
 }
 
-export function AdminUsersScreen() {
+interface AdminUsersScreenProps {
+  showCompanyFilter?: boolean;
+}
+
+export function AdminUsersScreen({ showCompanyFilter = true }: AdminUsersScreenProps) {
   const [users, setUsers] = useState<IUser[]>([]);
   const [roles, setRoles] = useState<IRole[]>([]);
+  const [empresas, setEmpresas] = useState<IEmpresa[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [empresaFilter, setEmpresaFilter] = useState("all");
   const [showDrawer, setShowDrawer] = useState(false);
   const [editUser, setEditUser] = useState<IUser | null>(null);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [uData, rData] = await Promise.all([
-        SecurityAdminService.getUsers(),
-        SecurityAdminService.getRoles()
-      ]);
-      setUsers(uData);
-      setRoles(rData);
+      if (showCompanyFilter) {
+        const [uData, rData, eData] = await Promise.all([
+          SecurityAdminService.getUsers(),
+          SecurityAdminService.getRoles(),
+          CompanyService.getAll()
+        ]);
+        setUsers(uData);
+        setRoles(rData);
+        setEmpresas(eData);
+      } else {
+        const [uData, rData] = await Promise.all([
+          SecurityAdminService.getUsers(),
+          SecurityAdminService.getRoles()
+        ]);
+        setUsers(uData);
+        setRoles(rData);
+      }
     } catch (error) {
       toast.error("Error al cargar datos");
     } finally {
@@ -131,17 +149,27 @@ export function AdminUsersScreen() {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [showCompanyFilter]);
 
   const filtered = users.filter((u) => {
+    const term = search.toLowerCase();
     const matchSearch =
-      u.username.toLowerCase().includes(search.toLowerCase()) ||
-      u.email.toLowerCase().includes(search.toLowerCase());
+      (u.username || "").toLowerCase().includes(term) ||
+      (u.email || "").toLowerCase().includes(term) ||
+      (showCompanyFilter && (u.nombreEmpresa || "").toLowerCase().includes(term));
+
     const matchStatus =
       statusFilter === "all" || 
       (statusFilter === "active" && !u.fechaHoraBaja) ||
       (statusFilter === "inactive" && !!u.fechaHoraBaja);
-    return matchSearch && matchStatus;
+
+    const matchEmpresa =
+      !showCompanyFilter ||
+      empresaFilter === "all" ||
+      (empresaFilter === "none" && !u.idEmpresa) ||
+      (String(u.idEmpresa) === empresaFilter);
+
+    return matchSearch && matchStatus && matchEmpresa;
   });
 
   const toggleStatus = async (id: number) => {
@@ -180,6 +208,10 @@ export function AdminUsersScreen() {
     }
   };
 
+  const tableHeaders = showCompanyFilter
+    ? ["Usuario", "Correo Electrónico", "Empresa", "Roles", "Estado", "Acciones"]
+    : ["Usuario", "Correo Electrónico", "Roles", "Estado", "Acciones"];
+
   return (
     <div>
       <div className="flex justify-between items-center mb-6">
@@ -197,37 +229,66 @@ export function AdminUsersScreen() {
         </PrimaryBtn>
       </div>
 
-      <div className="bg-white rounded-xl border p-4 mb-5 flex items-center gap-3 shadow-sm" style={{ borderColor: colors.border }}>
-        <div className="relative flex-1">
+      {/* Toolbar */}
+      <div className="bg-white rounded-xl border p-4 mb-5 flex items-center gap-3 flex-wrap shadow-sm" style={{ borderColor: colors.border }}>
+        {/* Search */}
+        <div className="relative flex-1 min-w-[240px]">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: colors.textSecondary }} />
           <input
-            placeholder="Buscar por username o correo..."
+            placeholder={showCompanyFilter ? "Buscar por usuario, correo o empresa..." : "Buscar por username o correo..."}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-9 pr-4 py-2 rounded-lg border text-sm outline-none transition-colors"
             style={{ borderColor: colors.border }}
           />
         </div>
-        {["todos", "activos", "inactivos"].map((s) => {
-          const statusMap: Record<string, string> = { todos: "all", activos: "active", inactivos: "inactive" };
-          const actualStatus = statusMap[s];
-          return (
-            <button
-              key={s}
-              onClick={() => setStatusFilter(actualStatus)}
-              className="px-3 py-1.5 rounded-lg text-sm font-medium capitalize transition-colors"
-              style={{
-                backgroundColor: statusFilter === actualStatus ? colors.primary : "transparent",
-                color: statusFilter === actualStatus ? "white" : colors.textSecondary,
-                border: `1px solid ${statusFilter === actualStatus ? colors.primary : colors.border}`,
-              }}
+
+        {/* Company Dropdown Filter (solo en Seguridad) */}
+        {showCompanyFilter && (
+          <div className="flex items-center gap-2">
+            <Building2 size={15} style={{ color: colors.textSecondary }} />
+            <select
+              value={empresaFilter}
+              onChange={(e) => setEmpresaFilter(e.target.value)}
+              className="py-1.5 px-3 rounded-lg border text-sm font-medium outline-none bg-white transition-colors cursor-pointer"
+              style={{ borderColor: colors.border, color: colors.textPrimary }}
             >
-              {s}
-            </button>
-          );
-        })}
+              <option value="all">Todas las empresas</option>
+              {empresas.map((emp) => (
+                <option key={emp.idEmpresa} value={String(emp.idEmpresa)}>
+                  {emp.razonSocialEmpresa}
+                </option>
+              ))}
+              <option value="none">Sin empresa asignada</option>
+            </select>
+          </div>
+        )}
+
+        {/* Status Filter */}
+        <div className="flex items-center gap-2">
+          <Filter size={14} style={{ color: colors.textSecondary }} />
+          {["todos", "activos", "inactivos"].map((s) => {
+            const statusMap: Record<string, string> = { todos: "all", activos: "active", inactivos: "inactive" };
+            const actualStatus = statusMap[s];
+            return (
+              <button
+                key={s}
+                onClick={() => setStatusFilter(actualStatus)}
+                className="px-3 py-1.5 rounded-lg text-sm font-medium capitalize transition-colors"
+                style={{
+                  backgroundColor: statusFilter === actualStatus ? colors.primary : "transparent",
+                  color: statusFilter === actualStatus ? "white" : colors.textSecondary,
+                  border: `1px solid ${statusFilter === actualStatus ? colors.primary : colors.border}`,
+                }}
+              >
+                {s}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
+      {/* Table */}
       <div className="bg-white rounded-xl border overflow-hidden shadow-sm" style={{ borderColor: colors.border }}>
         {loading ? (
           <div className="p-8 text-center text-sm text-gray-500">Cargando cuentas...</div>
@@ -235,7 +296,7 @@ export function AdminUsersScreen() {
           <table className="w-full text-sm">
             <thead style={{ backgroundColor: colors.bg, borderBottom: `1px solid ${colors.border}` }}>
               <tr>
-                {["Usuario", "Correo Electrónico", "Roles", "Estado", "Acciones"].map((h) => (
+                {tableHeaders.map((h) => (
                   <th key={h} className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider" style={{ color: colors.textSecondary }}>
                     {h}
                   </th>
@@ -244,7 +305,7 @@ export function AdminUsersScreen() {
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={5}><EmptyState title="No se encontraron cuentas" /></td></tr>
+                <tr><td colSpan={tableHeaders.length}><EmptyState title="No se encontraron cuentas" /></td></tr>
               ) : (
                 filtered.map((u, i) => (
                   <tr
@@ -259,6 +320,21 @@ export function AdminUsersScreen() {
                       </div>
                     </td>
                     <td className="px-5 py-3.5 text-gray-600">{u.email}</td>
+
+                    {/* Columna Empresa (solo en Seguridad) */}
+                    {showCompanyFilter && (
+                      <td className="px-5 py-3.5">
+                        {u.nombreEmpresa ? (
+                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-xs font-medium text-slate-700">
+                            <Building2 size={12} className="text-slate-500" />
+                            <span>{u.nombreEmpresa}</span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-gray-400 italic">Sin empresa</span>
+                        )}
+                      </td>
+                    )}
+
                     <td className="px-5 py-3.5">
                       <div className="flex flex-wrap gap-1">
                         {u.roles.map(r => (
@@ -277,12 +353,14 @@ export function AdminUsersScreen() {
                         <button
                           onClick={() => { setEditUser(u); setShowDrawer(true); }}
                           className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500"
+                          title="Editar cuenta"
                         >
                           <Pencil size={15} />
                         </button>
                         <button
                           onClick={() => toggleStatus(u.id)}
                           className={`p-1.5 rounded-lg hover:bg-gray-100 ${u.fechaHoraBaja ? "text-red-500" : "text-green-500"}`}
+                          title={u.fechaHoraBaja ? "Reactivar cuenta" : "Dar de baja cuenta"}
                         >
                           <ToggleLeft size={15} />
                         </button>

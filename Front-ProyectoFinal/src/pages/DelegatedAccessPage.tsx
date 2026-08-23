@@ -41,7 +41,7 @@ export function DelegatedAccessPage() {
       </div>
 
       <div className="flex-1 min-h-0">
-        {activeTab === 'cuentas' && <AdminUsersScreen />}
+        {activeTab === 'cuentas' && <AdminUsersScreen showCompanyFilter={false} />}
         {activeTab === 'roles' && <RolesScreen />}
       </div>
     </div>

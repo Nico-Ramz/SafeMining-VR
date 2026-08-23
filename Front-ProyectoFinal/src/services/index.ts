@@ -3,3 +3,6 @@
 export * from './ApiService';
 export * from './LoginService';
 export * from './ProfileService';
+export * from './SecurityAdminService';
+export * from './CompanyService';
+export * from './PathService';

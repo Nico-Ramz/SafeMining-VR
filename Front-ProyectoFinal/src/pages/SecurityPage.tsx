@@ -47,7 +47,7 @@ export function SecurityPage() {
       </div>
 
       <div className="flex-1 min-h-0">
-        {activeTab === 'cuentas' && <AdminUsersScreen />}
+        {activeTab === 'cuentas' && <AdminUsersScreen showCompanyFilter={true} />}
         {activeTab === 'roles' && <RolesScreen />}
         {activeTab === 'permisos' && <PermissionsScreen />}
         {activeTab === 'endpoints' && <EndpointsScreen />}

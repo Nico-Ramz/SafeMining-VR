@@ -38,6 +38,8 @@ export interface IUser {
   email: string;
   roles: string[];
   fechaHoraBaja: string | null;
+  idEmpresa?: number | null;
+  nombreEmpresa?: string | null;
 }
 
 export interface ICreateUserRequest {

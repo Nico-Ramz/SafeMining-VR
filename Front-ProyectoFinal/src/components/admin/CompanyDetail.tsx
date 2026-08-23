@@ -1,252 +1,671 @@
 // @ts-nocheck
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { X, UserPlus } from "lucide-react";
-import { PageHeader, PrimaryBtn, OutlinedBtn, InputField, Toggle, SectionLabel, Avatar, colors, Card, Breadcrumb, Toast } from "../shared";
-
-const MOCK_ADMINS = [
-  { id: 1, name: "Laura Gómez", email: "laura@andina.com" },
-  { id: 2, name: "Diego Torres", email: "diego@andina.com" },
-];
-
-const AVAILABLE_ADMINS = [
-  { id: 3, name: "María Rodríguez", email: "maria@safemining.com" },
-  { id: 4, name: "Carlos Ruiz", email: "carlos@safemining.com" },
-];
+import { Loader2, UserPlus, X, ToggleLeft, ToggleRight } from "lucide-react";
+import { PageHeader, PrimaryBtn, OutlinedBtn, InputField, SectionLabel, Avatar, colors, Card, Breadcrumb, Toast, StatusBadge } from "../shared";
+import { CompanyService, SecurityAdminService } from "../../services";
+import type { IUser, IRole } from "../../types";
 
 export function CompanyDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
-    razonSocial: "Minera Andina S.A.",
-    tradeName: "Andina Mining",
-    cuit: "30-71234567-8",
-    email: "admin@andina.com",
-    status: true,
+    razonSocialEmpresa: "",
+    cuitEmpresa: "",
+    mailEmpresa: "",
+    fechaAltaEmpresa: null,
+    fechaBajaEmpresa: null,
+    activo: true,
   });
+
+  const [admins, setAdmins] = useState<IUser[]>([]);
+  const [users, setUsers] = useState<IUser[]>([]);
+  const [availableRoles, setAvailableRoles] = useState<IRole[]>([]);
+  
+  const [loading, setLoading] = useState(true);
+  const [loadingAdmins, setLoadingAdmins] = useState(true);
+  const [loadingUsers, setLoadingUsers] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [admins, setAdmins] = useState(MOCK_ADMINS);
-  const [showAdminSearch, setShowAdminSearch] = useState(false);
-  const [toast, setToast] = useState<{message: string, type: 'success' | 'error'} | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  // Modal Administrador de Empresa
+  const [showAdminModal, setShowAdminModal] = useState(false);
+  const [adminForm, setAdminForm] = useState({ username: "", email: "", password: "" });
+  const [adminErrors, setAdminErrors] = useState<Record<string, string>>({});
+  const [creatingAdmin, setCreatingAdmin] = useState(false);
+
+  // Modal Usuario de Empresa
+  const [showUserModal, setShowUserModal] = useState(false);
+  const [userForm, setUserForm] = useState({ username: "", email: "", password: "", roles: ["ROLE_USER"] });
+  const [userErrors, setUserErrors] = useState<Record<string, string>>({});
+  const [creatingUser, setCreatingUser] = useState(false);
+
+  const fetchCompany = async () => {
+    try {
+      setLoading(true);
+      const data = await CompanyService.getById(id);
+      setForm({
+        razonSocialEmpresa: data.razonSocialEmpresa || "",
+        cuitEmpresa: data.cuitEmpresa || "",
+        mailEmpresa: data.mailEmpresa || "",
+        fechaAltaEmpresa: data.fechaAltaEmpresa,
+        fechaBajaEmpresa: data.fechaBajaEmpresa,
+        activo: data.activo,
+      });
+    } catch (err: any) {
+      console.error("Error al cargar detalle de empresa:", err);
+      setToast({ message: "No se pudo cargar la información de la empresa", type: "error" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchAdmins = async () => {
+    try {
+      setLoadingAdmins(true);
+      const data = await CompanyService.getCompanyAdmins(id);
+      setAdmins(data);
+    } catch (err: any) {
+      console.error("Error al cargar administradores:", err);
+    } finally {
+      setLoadingAdmins(false);
+    }
+  };
+
+  const fetchUsers = async () => {
+    try {
+      setLoadingUsers(true);
+      const data = await CompanyService.getCompanyUsers(id);
+      setUsers(data);
+    } catch (err: any) {
+      console.error("Error al cargar usuarios:", err);
+    } finally {
+      setLoadingUsers(false);
+    }
+  };
+
+  const fetchRoles = async () => {
+    try {
+      const rData = await SecurityAdminService.getRoles();
+      // Excluir ROLE_ADMIN y ROLE_COMPANY (ROLE_COMPANY se gestiona en la tarjeta de Administradores)
+      setAvailableRoles(rData.filter(r => r.name !== "ROLE_ADMIN" && r.name !== "ROLE_COMPANY"));
+    } catch (err: any) {
+      console.error("Error al cargar roles:", err);
+    }
+  };
+
+  useEffect(() => {
+    if (id) {
+      fetchCompany();
+      fetchAdmins();
+      fetchUsers();
+      fetchRoles();
+    }
+  }, [id]);
 
   const validate = () => {
     const newErrors: Record<string, string> = {};
-    if (!form.razonSocial) newErrors.razonSocial = "La Razón Social es obligatoria";
-    if (!form.tradeName) newErrors.tradeName = "El Trade Name es obligatorio";
-    if (!form.cuit) {
-      newErrors.cuit = "El CUIT es obligatorio";
-    } else if (!/^\d{2}-\d{8}-\d{1}$/.test(form.cuit)) {
-      newErrors.cuit = "El CUIT debe tener el formato XX-XXXXXXXX-X";
+    if (!form.razonSocialEmpresa.trim()) newErrors.razonSocialEmpresa = "La Razón Social es obligatoria";
+    if (!form.cuitEmpresa.trim()) {
+      newErrors.cuitEmpresa = "El CUIT es obligatorio";
+    } else if (!/^\d{2}-\d{8}-\d{1}$/.test(form.cuitEmpresa.trim())) {
+      newErrors.cuitEmpresa = "El CUIT debe tener el formato XX-XXXXXXXX-X";
     }
-
-    if (!form.email) {
-      newErrors.email = "El Email de Contacto es obligatorio";
-    } else if (!/\S+@\S+\.\S+/.test(form.email)) {
-      newErrors.email = "El formato del correo electrónico es inválido";
+    if (!form.mailEmpresa.trim()) {
+      newErrors.mailEmpresa = "El Correo Electrónico es obligatorio";
+    } else if (!/\S+@\S+\.\S+/.test(form.mailEmpresa.trim())) {
+      newErrors.mailEmpresa = "El formato del correo electrónico es inválido";
     }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!validate()) {
       setToast({ message: "Por favor corrija los errores en el formulario", type: 'error' });
       return;
     }
 
-    setToast({ 
-      message: "Cambios guardados exitosamente", 
-      type: 'success' 
-    });
-    
-    setTimeout(() => { 
-      setToast(null); 
-      navigate("/admin/companies"); 
-    }, 2000);
+    try {
+      setSaving(true);
+      const updated = await CompanyService.update(id, {
+        razonSocialEmpresa: form.razonSocialEmpresa.trim(),
+        mailEmpresa: form.mailEmpresa.trim(),
+        cuitEmpresa: form.cuitEmpresa.trim(),
+      });
+
+      setForm(p => ({
+        ...p,
+        razonSocialEmpresa: updated.razonSocialEmpresa,
+        mailEmpresa: updated.mailEmpresa,
+        cuitEmpresa: updated.cuitEmpresa,
+        activo: updated.activo,
+      }));
+
+      setToast({ message: "Cambios guardados exitosamente", type: 'success' });
+      setTimeout(() => { navigate("/admin/companies"); }, 1500);
+    } catch (err: any) {
+      console.error("Error al actualizar empresa:", err);
+      const errMsg = err?.message || "Error al guardar los cambios";
+      setToast({ message: errMsg, type: 'error' });
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const removeAdmin = (id: number) => setAdmins(prev => prev.filter(a => a.id !== id));
-  const addAdmin = (admin: typeof AVAILABLE_ADMINS[0]) => {
-    setAdmins(prev => [...prev, admin]);
-    setShowAdminSearch(false);
+  // Crear Administrador de Empresa
+  const handleCreateAdmin = async () => {
+    const errs: Record<string, string> = {};
+    if (!adminForm.username.trim()) errs.username = "El nombre de usuario es obligatorio";
+    if (!adminForm.email.trim()) errs.email = "El correo electrónico es obligatorio";
+    else if (!/\S+@\S+\.\S+/.test(adminForm.email.trim())) errs.email = "Formato de correo inválido";
+    if (!adminForm.password || adminForm.password.length < 6) errs.password = "La contraseña debe tener al menos 6 caracteres";
+
+    setAdminErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
+    try {
+      setCreatingAdmin(true);
+      await CompanyService.createCompanyAdmin(id, {
+        username: adminForm.username.trim(),
+        email: adminForm.email.trim(),
+        password: adminForm.password,
+      });
+
+      setToast({ message: "Administrador de empresa creado correctamente", type: "success" });
+      setShowAdminModal(false);
+      setAdminForm({ username: "", email: "", password: "" });
+      setAdminErrors({});
+      fetchAdmins();
+      fetchUsers();
+    } catch (err: any) {
+      console.error("Error al crear administrador:", err);
+      const msg = err?.message || "Error al crear el administrador de empresa";
+      setToast({ message: msg, type: "error" });
+    } finally {
+      setCreatingAdmin(false);
+    }
   };
+
+  // Crear Usuario de Empresa
+  const handleCreateUser = async () => {
+    const errs: Record<string, string> = {};
+    if (!userForm.username.trim()) errs.username = "El nombre de usuario es obligatorio";
+    if (!userForm.email.trim()) errs.email = "El correo electrónico es obligatorio";
+    else if (!/\S+@\S+\.\S+/.test(userForm.email.trim())) errs.email = "Formato de correo inválido";
+    if (!userForm.password || userForm.password.length < 6) errs.password = "La contraseña debe tener al menos 6 caracteres";
+    if (!userForm.roles || userForm.roles.length === 0) errs.roles = "Debe seleccionar al menos un rol";
+
+    setUserErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
+    try {
+      setCreatingUser(true);
+      await CompanyService.createCompanyUser(id, {
+        username: userForm.username.trim(),
+        email: userForm.email.trim(),
+        password: userForm.password,
+        roles: userForm.roles,
+      });
+
+      setToast({ message: "Usuario de empresa creado correctamente", type: "success" });
+      setShowUserModal(false);
+      setUserForm({ username: "", email: "", password: "", roles: ["ROLE_USER"] });
+      setUserErrors({});
+      fetchUsers();
+      fetchAdmins();
+    } catch (err: any) {
+      console.error("Error al crear usuario:", err);
+      const msg = err?.message || "Error al crear el usuario de la empresa";
+      setToast({ message: msg, type: "error" });
+    } finally {
+      setCreatingUser(false);
+    }
+  };
+
+  const toggleUserRole = (roleName: string) => {
+    setUserForm(p => ({
+      ...p,
+      roles: p.roles.includes(roleName)
+        ? p.roles.filter(r => r !== roleName)
+        : [...p.roles, roleName]
+    }));
+  };
+
+  const handleToggleAdminStatus = async (adminId: number) => {
+    try {
+      await CompanyService.toggleCompanyAdminStatus(id, adminId);
+      setToast({ message: "Estado del administrador actualizado", type: "success" });
+      fetchAdmins();
+      fetchUsers();
+    } catch (err: any) {
+      console.error("Error al cambiar estado:", err);
+      setToast({ message: "No se pudo cambiar el estado del administrador", type: "error" });
+    }
+  };
+
+  const handleToggleUserStatus = async (userId: number) => {
+    try {
+      await CompanyService.toggleCompanyUserStatus(id, userId);
+      setToast({ message: "Estado del usuario actualizado", type: "success" });
+      fetchUsers();
+      fetchAdmins();
+    } catch (err: any) {
+      console.error("Error al cambiar estado:", err);
+      setToast({ message: "No se pudo cambiar el estado del usuario", type: "error" });
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-3">
+        <Loader2 className="animate-spin text-primary" size={36} style={{ color: colors.primary }} />
+        <p className="text-sm font-medium" style={{ color: colors.textSecondary }}>Cargando datos de la empresa...</p>
+      </div>
+    );
+  }
 
   return (
     <div>
       <Breadcrumb items={[
         { label: "Empresas", onClick: () => navigate("/admin/companies") },
-        { label: form.razonSocial }
+        { label: form.razonSocialEmpresa || "Detalle de Empresa" }
       ]} />
 
       <PageHeader
-        title={form.razonSocial}
-        subtitle="Editar detalles de la empresa y gestionar administradores"
+        title={form.razonSocialEmpresa || "Detalle de Empresa"}
+        subtitle="Editar detalles de la empresa, administradores y personal asignado"
         actions={
           <>
-            <OutlinedBtn onClick={() => navigate("/admin/companies")}>Cancelar</OutlinedBtn>
-            <PrimaryBtn onClick={handleSave}>Guardar Cambios</PrimaryBtn>
+            <OutlinedBtn onClick={() => navigate("/admin/companies")} disabled={saving}>Cancelar</OutlinedBtn>
+            <PrimaryBtn onClick={handleSave} disabled={saving}>
+              {saving ? "Guardando..." : "Guardar Cambios"}
+            </PrimaryBtn>
           </>
         }
       />
 
-      <div className="grid grid-cols-3 gap-6">
-        {/* Left: Form */}
-        <div className="col-span-2 space-y-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* Left: Form + Admins + Users */}
+        <div className="md:col-span-2 space-y-6">
+          {/* Formulario Principal de Empresa */}
           <Card>
             <SectionLabel>Información de la Empresa</SectionLabel>
-            <div className="grid grid-cols-2 gap-5 mt-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-4">
               <InputField 
                 label="Razón Social" 
-                value={form.razonSocial} 
+                value={form.razonSocialEmpresa} 
                 onChange={v => {
-                  setForm(p => ({ ...p, razonSocial: v }));
-                  if (errors.razonSocial) setErrors(p => ({ ...p, razonSocial: "" }));
+                  setForm(p => ({ ...p, razonSocialEmpresa: v }));
+                  if (errors.razonSocialEmpresa) setErrors(p => ({ ...p, razonSocialEmpresa: "" }));
                 }} 
                 required 
-                error={errors.razonSocial}
-              />
-              <InputField 
-                label="Trade Name" 
-                value={form.tradeName} 
-                onChange={v => {
-                  setForm(p => ({ ...p, tradeName: v }));
-                  if (errors.tradeName) setErrors(p => ({ ...p, tradeName: "" }));
-                }} 
-                required 
-                error={errors.tradeName}
+                error={errors.razonSocialEmpresa}
               />
               <InputField 
                 label="CUIT" 
-                value={form.cuit} 
+                value={form.cuitEmpresa} 
                 onChange={v => {
-                  setForm(p => ({ ...p, cuit: v }));
-                  if (errors.cuit) setErrors(p => ({ ...p, cuit: "" }));
+                  setForm(p => ({ ...p, cuitEmpresa: v }));
+                  if (errors.cuitEmpresa) setErrors(p => ({ ...p, cuitEmpresa: "" }));
                 }} 
                 required 
                 placeholder="XX-XXXXXXXX-X" 
-                error={errors.cuit}
+                error={errors.cuitEmpresa}
               />
-              <InputField 
-                label="Contact Email" 
-                type="email" 
-                value={form.email} 
-                onChange={v => {
-                  setForm(p => ({ ...p, email: v }));
-                  if (errors.email) setErrors(p => ({ ...p, email: "" }));
-                }} 
-                required 
-                error={errors.email}
-              />
-            </div>
-            <div className="mt-5">
-              <Toggle label="Empresa activa" checked={form.status} onChange={v => setForm(p => ({ ...p, status: v }))} />
+              <div className="md:col-span-2">
+                <InputField 
+                  label="Correo Electrónico de Contacto" 
+                  type="email" 
+                  value={form.mailEmpresa} 
+                  onChange={v => {
+                    setForm(p => ({ ...p, mailEmpresa: v }));
+                    if (errors.mailEmpresa) setErrors(p => ({ ...p, mailEmpresa: "" }));
+                  }} 
+                  required 
+                  error={errors.mailEmpresa}
+                />
+              </div>
             </div>
           </Card>
 
-          {/* Administrators */}
+          {/* Tarjeta 1: Administradores de la Empresa */}
           <Card>
             <SectionLabel>Administradores de Empresa Asignados</SectionLabel>
+
             <div className="space-y-3 mb-4 mt-4">
-              {admins.length === 0 ? (
+              {loadingAdmins ? (
+                <div className="py-8 flex justify-center items-center gap-2">
+                  <Loader2 className="animate-spin text-primary" size={20} style={{ color: colors.primary }} />
+                  <span className="text-xs" style={{ color: colors.textSecondary }}>Cargando administradores...</span>
+                </div>
+              ) : admins.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-8 text-center border-2 border-dashed rounded-xl" style={{ borderColor: colors.border }}>
                   <p className="text-sm font-medium mb-1" style={{ color: colors.textSecondary }}>No hay administradores asignados aún</p>
                   <p className="text-xs" style={{ color: colors.textSecondary }}>Asigna un administrador para que pueda gestionar la empresa.</p>
                 </div>
-              ) : admins.map(a => (
-                <div
-                  key={a.id}
-                  className="flex items-center justify-between p-3 rounded-lg border"
-                  style={{ borderColor: colors.border }}
-                >
-                  <div className="flex items-center gap-3">
-                    <Avatar name={a.name} size={36} />
-                    <div>
-                      <div className="text-sm font-medium" style={{ color: colors.textPrimary }}>{a.name}</div>
-                      <div className="text-xs" style={{ color: colors.textSecondary }}>{a.email}</div>
+              ) : (
+                admins.map(a => (
+                  <div
+                    key={a.id}
+                    className="flex items-center justify-between p-3 rounded-lg border bg-white transition-colors hover:bg-slate-50"
+                    style={{ borderColor: colors.border }}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Avatar name={a.username} size={36} />
+                      <div>
+                        <div className="text-sm font-medium flex items-center gap-2" style={{ color: colors.textPrimary }}>
+                          {a.username}
+                          <StatusBadge status={a.fechaHoraBaja ? "inactive" : "active"} />
+                        </div>
+                        <div className="text-xs" style={{ color: colors.textSecondary }}>{a.email}</div>
+                      </div>
                     </div>
+                    <button
+                      onClick={() => handleToggleAdminStatus(a.id)}
+                      className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
+                      title={a.fechaHoraBaja ? "Reactivar Administrador" : "Dar de baja Administrador"}
+                    >
+                      {a.fechaHoraBaja ? (
+                        <ToggleLeft size={20} style={{ color: colors.error }} />
+                      ) : (
+                        <ToggleRight size={20} style={{ color: colors.success }} />
+                      )}
+                    </button>
                   </div>
-                  <button onClick={() => removeAdmin(a.id)} className="p-1.5 rounded-lg hover:bg-red-50 transition-colors">
-                    <X size={14} style={{ color: colors.error }} />
-                  </button>
-                </div>
-              ))}
+                ))
+              )}
             </div>
 
-            {showAdminSearch ? (
-              <div className="border rounded-xl p-4" style={{ borderColor: colors.border }}>
-                <p className="text-sm font-medium mb-3" style={{ color: colors.textPrimary }}>Seleccionar Administrador</p>
-                {AVAILABLE_ADMINS.filter(a => !admins.find(ax => ax.id === a.id)).map(a => (
-                  <button
-                    key={a.id}
-                    onClick={() => addAdmin(a)}
-                    className="w-full flex items-center gap-3 p-2.5 rounded-lg text-left hover:bg-gray-50 transition-colors"
+            <button
+              onClick={() => setShowAdminModal(true)}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-colors hover:bg-orange-50 cursor-pointer"
+              style={{ borderColor: colors.secondary, color: colors.secondary }}
+            >
+              <UserPlus size={16} /> Asignar Administrador
+            </button>
+          </Card>
+
+          {/* Tarjeta 2: Usuarios de la Empresa */}
+          <Card>
+            <SectionLabel>Usuarios de la Empresa Asignados</SectionLabel>
+
+            <div className="space-y-3 mb-4 mt-4">
+              {loadingUsers ? (
+                <div className="py-8 flex justify-center items-center gap-2">
+                  <Loader2 className="animate-spin text-primary" size={20} style={{ color: colors.primary }} />
+                  <span className="text-xs" style={{ color: colors.textSecondary }}>Cargando usuarios...</span>
+                </div>
+              ) : users.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-8 text-center border-2 border-dashed rounded-xl" style={{ borderColor: colors.border }}>
+                  <p className="text-sm font-medium mb-1" style={{ color: colors.textSecondary }}>No hay usuarios asignados aún</p>
+                  <p className="text-xs" style={{ color: colors.textSecondary }}>Crea usuarios y asígnales roles para que puedan operar en la plataforma.</p>
+                </div>
+              ) : (
+                users.map(u => (
+                  <div
+                    key={u.id}
+                    className="flex items-center justify-between p-3 rounded-lg border bg-white transition-colors hover:bg-slate-50"
+                    style={{ borderColor: colors.border }}
                   >
-                    <Avatar name={a.name} size={32} />
-                    <div>
-                      <div className="text-sm font-medium" style={{ color: colors.textPrimary }}>{a.name}</div>
-                      <div className="text-xs" style={{ color: colors.textSecondary }}>{a.email}</div>
+                    <div className="flex items-center gap-3">
+                      <Avatar name={u.username} size={36} />
+                      <div>
+                        <div className="text-sm font-medium flex items-center gap-2" style={{ color: colors.textPrimary }}>
+                          {u.username}
+                          <StatusBadge status={u.fechaHoraBaja ? "inactive" : "active"} />
+                        </div>
+                        <div className="text-xs" style={{ color: colors.textSecondary }}>{u.email}</div>
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {u.roles?.map(r => (
+                            <span key={r} className="px-1.5 py-0.5 bg-blue-50 text-blue-700 text-[10px] font-medium rounded border border-blue-200">
+                              {r}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
                     </div>
-                  </button>
-                ))}
-                <button onClick={() => setShowAdminSearch(false)} className="text-xs mt-2" style={{ color: colors.textSecondary }}>Cancelar</button>
-              </div>
-            ) : (
-              <button
-                onClick={() => setShowAdminSearch(true)}
-                className="flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-colors"
-                style={{ borderColor: colors.secondary, color: colors.secondary }}
-              >
-                <UserPlus size={16} /> Asignar Administrador
-              </button>
-            )}
+                    <button
+                      onClick={() => handleToggleUserStatus(u.id)}
+                      className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
+                      title={u.fechaHoraBaja ? "Reactivar Usuario" : "Dar de baja Usuario"}
+                    >
+                      {u.fechaHoraBaja ? (
+                        <ToggleLeft size={20} style={{ color: colors.error }} />
+                      ) : (
+                        <ToggleRight size={20} style={{ color: colors.success }} />
+                      )}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <button
+              onClick={() => setShowUserModal(true)}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-colors hover:bg-orange-50 cursor-pointer"
+              style={{ borderColor: colors.secondary, color: colors.secondary }}
+            >
+              <UserPlus size={16} /> Crear Usuario
+            </button>
           </Card>
         </div>
 
-        {/* Right: Summary */}
+        {/* Right: Summary & Status */}
         <div className="space-y-4">
           <Card>
             <h3 className="font-semibold text-sm mb-4" style={{ color: colors.textPrimary }}>Resumen de la Empresa</h3>
             <div className="space-y-3 text-sm">
               <div className="flex justify-between">
-                <span style={{ color: colors.textSecondary }}>Creada</span>
-                <span style={{ color: colors.textPrimary }}>15 Ene, 2024</span>
+                <span style={{ color: colors.textSecondary }}>Identificador (ID)</span>
+                <span className="font-mono font-medium" style={{ color: colors.textPrimary }}>#{id}</span>
               </div>
               <div className="flex justify-between">
-                <span style={{ color: colors.textSecondary }}>Última modificación</span>
-                <span style={{ color: colors.textPrimary }}>20 May, 2025</span>
+                <span style={{ color: colors.textSecondary }}>Admins Registrados</span>
+                <span className="font-semibold" style={{ color: colors.textPrimary }}>{admins.length}</span>
               </div>
               <div className="flex justify-between">
-                <span style={{ color: colors.textSecondary }}>Usuarios activos</span>
-                <span className="font-semibold" style={{ color: colors.textPrimary }}>84</span>
+                <span style={{ color: colors.textSecondary }}>Usuarios Totales</span>
+                <span className="font-semibold" style={{ color: colors.textPrimary }}>{users.length}</span>
               </div>
               <div className="flex justify-between">
-                <span style={{ color: colors.textSecondary }}>Programas activos</span>
-                <span className="font-semibold" style={{ color: colors.textPrimary }}>7</span>
+                <span style={{ color: colors.textSecondary }}>Fecha de Alta</span>
+                <span style={{ color: colors.textPrimary }}>
+                  {form.fechaAltaEmpresa ? new Date(form.fechaAltaEmpresa).toLocaleDateString("es-ES", { year: "numeric", month: "short", day: "numeric" }) : "-"}
+                </span>
               </div>
-              <div className="flex justify-between">
-                <span style={{ color: colors.textSecondary }}>Sesiones VR totales</span>
-                <span className="font-semibold" style={{ color: colors.textPrimary }}>1,245</span>
-              </div>
-              <div className="flex justify-between">
-                <span style={{ color: colors.textSecondary }}>Certificados emitidos</span>
-                <span className="font-semibold" style={{ color: colors.textPrimary }}>312</span>
-              </div>
+              {form.fechaBajaEmpresa && (
+                <div className="flex justify-between">
+                  <span style={{ color: colors.error }}>Fecha de Baja</span>
+                  <span style={{ color: colors.error }}>
+                    {new Date(form.fechaBajaEmpresa).toLocaleDateString("es-ES", { year: "numeric", month: "short", day: "numeric" })}
+                  </span>
+                </div>
+              )}
             </div>
           </Card>
 
           <Card>
-            <h3 className="font-semibold text-sm mb-3" style={{ color: colors.textPrimary }}>Estado</h3>
+            <h3 className="font-semibold text-sm mb-3" style={{ color: colors.textPrimary }}>Estado del Registro</h3>
             <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full" style={{ backgroundColor: form.status ? colors.success : colors.error }} />
-              <span className="text-sm font-medium" style={{ color: form.status ? colors.success : colors.error }}>
-                {form.status ? "Activo" : "Inactivo"}
+              <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: form.activo ? colors.success : colors.error }} />
+              <span className="text-sm font-medium" style={{ color: form.activo ? colors.success : colors.error }}>
+                {form.activo ? "Activo en el Sistema" : "Dado de Baja"}
               </span>
             </div>
           </Card>
         </div>
       </div>
+
+      {/* Modal para Crear Administrador de Empresa */}
+      {showAdminModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-5 border" style={{ borderColor: colors.border }}>
+            <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: colors.border }}>
+              <div>
+                <h3 className="font-bold text-base" style={{ color: colors.textPrimary }}>Asignar Administrador de Empresa</h3>
+                <p className="text-xs" style={{ color: colors.textSecondary }}>Crear cuenta con rol ROLE_COMPANY para {form.razonSocialEmpresa}</p>
+              </div>
+              <button
+                onClick={() => { setShowAdminModal(false); setAdminErrors({}); }}
+                className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
+              >
+                <X size={18} style={{ color: colors.textSecondary }} />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <InputField
+                label="Nombre de Usuario (Username)"
+                value={adminForm.username}
+                onChange={v => {
+                  setAdminForm(p => ({ ...p, username: v }));
+                  if (adminErrors.username) setAdminErrors(p => ({ ...p, username: "" }));
+                }}
+                required
+                placeholder="Ej: admin_andina"
+                error={adminErrors.username}
+              />
+              <InputField
+                label="Correo Electrónico"
+                type="email"
+                value={adminForm.email}
+                onChange={v => {
+                  setAdminForm(p => ({ ...p, email: v }));
+                  if (adminErrors.email) setAdminErrors(p => ({ ...p, email: "" }));
+                }}
+                required
+                placeholder="admin@empresa.com"
+                error={adminErrors.email}
+              />
+              <InputField
+                label="Contraseña Inicial"
+                type="password"
+                value={adminForm.password}
+                onChange={v => {
+                  setAdminForm(p => ({ ...p, password: v }));
+                  if (adminErrors.password) setAdminErrors(p => ({ ...p, password: "" }));
+                }}
+                required
+                placeholder="Mínimo 6 caracteres"
+                error={adminErrors.password}
+              />
+            </div>
+
+            <div className="flex justify-end gap-3 pt-3 border-t" style={{ borderColor: colors.border }}>
+              <OutlinedBtn
+                onClick={() => { setShowAdminModal(false); setAdminErrors({}); }}
+                disabled={creatingAdmin}
+              >
+                Cancelar
+              </OutlinedBtn>
+              <PrimaryBtn onClick={handleCreateAdmin} disabled={creatingAdmin}>
+                {creatingAdmin ? "Creando..." : "Asignar Administrador"}
+              </PrimaryBtn>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal para Crear Usuario de Empresa */}
+      {showUserModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-5 border" style={{ borderColor: colors.border }}>
+            <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: colors.border }}>
+              <div>
+                <h3 className="font-bold text-base" style={{ color: colors.textPrimary }}>Crear Usuario de Empresa</h3>
+                <p className="text-xs" style={{ color: colors.textSecondary }}>Vinculado a {form.razonSocialEmpresa}</p>
+              </div>
+              <button
+                onClick={() => { setShowUserModal(false); setUserErrors({}); }}
+                className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
+              >
+                <X size={18} style={{ color: colors.textSecondary }} />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <InputField
+                label="Nombre de Usuario (Username)"
+                value={userForm.username}
+                onChange={v => {
+                  setUserForm(p => ({ ...p, username: v }));
+                  if (userErrors.username) setUserErrors(p => ({ ...p, username: "" }));
+                }}
+                required
+                placeholder="Ej: juan_operador"
+                error={userErrors.username}
+              />
+              <InputField
+                label="Correo Electrónico"
+                type="email"
+                value={userForm.email}
+                onChange={v => {
+                  setUserForm(p => ({ ...p, email: v }));
+                  if (userErrors.email) setUserErrors(p => ({ ...p, email: "" }));
+                }}
+                required
+                placeholder="juan@empresa.com"
+                error={userErrors.email}
+              />
+              <InputField
+                label="Contraseña Inicial"
+                type="password"
+                value={userForm.password}
+                onChange={v => {
+                  setUserForm(p => ({ ...p, password: v }));
+                  if (userErrors.password) setUserErrors(p => ({ ...p, password: "" }));
+                }}
+                required
+                placeholder="Mínimo 6 caracteres"
+                error={userErrors.password}
+              />
+
+              <div>
+                <label className="block text-sm font-medium mb-2" style={{ color: colors.textPrimary }}>
+                  Roles Asignados <span className="text-red-500">*</span>
+                </label>
+                <div className="flex flex-col gap-2 max-h-40 overflow-y-auto p-1">
+                  {availableRoles.map(role => (
+                    <label key={role.id} className="flex items-center gap-3 p-2.5 border rounded-lg hover:bg-gray-50 cursor-pointer text-xs" style={{ borderColor: colors.border }}>
+                      <input 
+                        type="checkbox" 
+                        className="rounded"
+                        style={{ accentColor: colors.primary }}
+                        checked={userForm.roles.includes(role.name)}
+                        onChange={() => toggleUserRole(role.name)}
+                      />
+                      <div>
+                        <div className="font-semibold" style={{ color: colors.textPrimary }}>{role.name}</div>
+                        <div className="text-gray-500">{role.descripcion || "Sin descripción"}</div>
+                      </div>
+                    </label>
+                  ))}
+                  {availableRoles.length === 0 && (
+                    <p className="text-xs text-gray-500 italic">No hay roles disponibles.</p>
+                  )}
+                </div>
+                {userErrors.roles && <p className="text-xs text-red-500 mt-1">{userErrors.roles}</p>}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-3 border-t" style={{ borderColor: colors.border }}>
+              <OutlinedBtn
+                onClick={() => { setShowUserModal(false); setUserErrors({}); }}
+                disabled={creatingUser}
+              >
+                Cancelar
+              </OutlinedBtn>
+              <PrimaryBtn onClick={handleCreateUser} disabled={creatingUser}>
+                {creatingUser ? "Creando..." : "Crear Usuario"}
+              </PrimaryBtn>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </div>
