@@ -1,26 +1,43 @@
 package org.example.entity;
 
 import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Filter;
 import org.hibernate.annotations.FilterDef;
 import org.hibernate.annotations.ParamDef;
 
-import java.util.Map;
+import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "empresas")
+@Table(name = "empresa")
 @Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 @FilterDef(name = "empresaFilter", parameters = @ParamDef(name = "tenantId", type = Long.class))
-@Filter(name = "empresaFilter", condition = "id = :tenantId")
+@Filter(name = "empresaFilter", condition = "id_empresa = :tenantId")
 public class Empresa {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    
-    private String nombre;
+    @Column(name = "id_empresa")
+    private Long idEmpresa;
 
-    @Convert(converter = JsonToMapConverter.class)
-    @Column(name = "configuracion", columnDefinition = "text")
-    private Map<String, Object> configuracion;
+    @Column(name = "razon_social_empresa", nullable = false)
+    private String razonSocialEmpresa;
+
+    @Column(name = "mail_empresa", nullable = false)
+    private String mailEmpresa;
+
+    @Column(name = "cuit_empresa", nullable = false, unique = true)
+    private String cuitEmpresa;
+
+    @Column(name = "fecha_alta_empresa")
+    private LocalDateTime fechaAltaEmpresa;
+
+    @Column(name = "fecha_baja_empresa")
+    private LocalDateTime fechaBajaEmpresa;
 }

@@ -31,9 +31,9 @@ public class AdminSecurityController {
 
     @PostMapping("/users")
     @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
-    public ResponseEntity<?> createUser(@RequestBody CreateUserRequest request) {
+    public ResponseEntity<?> createUser(@RequestBody CreateUserRequest request, Authentication auth) {
         try {
-            adminSecurityService.createNewUser(request.getUsername(), request.getEmail(), request.getPassword(), request.getRoles());
+            adminSecurityService.createNewUser(request.getUsername(), request.getEmail(), request.getPassword(), request.getRoles(), auth != null ? auth.getName() : null);
             return ResponseEntity.ok(Map.of("message", "Usuario creado correctamente."));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));

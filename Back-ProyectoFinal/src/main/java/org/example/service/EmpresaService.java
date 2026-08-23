@@ -1,0 +1,237 @@
+package org.example.service;
+
+import lombok.RequiredArgsConstructor;
+import org.example.dto.CreateCompanyAdminDTO;
+import org.example.dto.CreateCompanyUserDTO;
+import org.example.dto.EmpresaRequestDTO;
+import org.example.dto.EmpresaResponseDTO;
+import org.example.entity.Empresa;
+import org.example.repository.EmpresaRepository;
+import org.example.security.dto.UserResponseDTO;
+import org.example.security.entity.AppUser;
+import org.example.security.entity.Role;
+import org.example.security.repository.RoleRepository;
+import org.example.security.repository.UserRepository;
+import org.example.security.service.ValidationService;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class EmpresaService {
+
+    private final EmpresaRepository empresaRepository;
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final ValidationService validationService;
+
+    @Transactional(readOnly = true)
+    public List<EmpresaResponseDTO> findAll() {
+        return empresaRepository.findAll().stream()
+                .map(this::mapToDTO)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public EmpresaResponseDTO findById(Long id) {
+        Empresa empresa = empresaRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Empresa no encontrada con ID: " + id));
+        return mapToDTO(empresa);
+    }
+
+    @Transactional
+    public EmpresaResponseDTO create(EmpresaRequestDTO dto) {
+        String cuit = dto.getCuitEmpresa().trim();
+
+        if (empresaRepository.existsByCuitEmpresa(cuit)) {
+            throw new IllegalArgumentException("Ya existe una empresa registrada con el CUIT: " + cuit);
+        }
+
+        Empresa empresa = Empresa.builder()
+                .razonSocialEmpresa(dto.getRazonSocialEmpresa().trim())
+                .mailEmpresa(dto.getMailEmpresa().trim())
+                .cuitEmpresa(cuit)
+                .fechaAltaEmpresa(LocalDateTime.now())
+                .fechaBajaEmpresa(null)
+                .build();
+
+        Empresa saved = empresaRepository.save(empresa);
+        return mapToDTO(saved);
+    }
+
+    @Transactional
+    public EmpresaResponseDTO update(Long id, EmpresaRequestDTO dto) {
+        Empresa empresa = empresaRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Empresa no encontrada con ID: " + id));
+
+        String cuit = dto.getCuitEmpresa().trim();
+        empresaRepository.findByCuitEmpresa(cuit).ifPresent(existing -> {
+            if (!existing.getIdEmpresa().equals(id)) {
+                throw new IllegalArgumentException("Ya existe otra empresa registrada con el CUIT: " + cuit);
+            }
+        });
+
+        empresa.setRazonSocialEmpresa(dto.getRazonSocialEmpresa().trim());
+        empresa.setMailEmpresa(dto.getMailEmpresa().trim());
+        empresa.setCuitEmpresa(cuit);
+
+        Empresa updated = empresaRepository.save(empresa);
+        return mapToDTO(updated);
+    }
+
+    @Transactional
+    public EmpresaResponseDTO toggleStatus(Long id) {
+        Empresa empresa = empresaRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Empresa no encontrada con ID: " + id));
+
+        if (empresa.getFechaBajaEmpresa() == null) {
+            empresa.setFechaBajaEmpresa(LocalDateTime.now());
+        } else {
+            empresa.setFechaBajaEmpresa(null); // Reactivación
+        }
+
+        Empresa updated = empresaRepository.save(empresa);
+        return mapToDTO(updated);
+    }
+
+    // ========================================================
+    // GESTIÓN DE ADMINISTRADORES DE EMPRESA
+    // ========================================================
+
+    @Transactional(readOnly = true)
+    public List<UserResponseDTO> getCompanyAdmins(Long empresaId) {
+        empresaRepository.findById(empresaId)
+                .orElseThrow(() -> new RuntimeException("Empresa no encontrada con ID: " + empresaId));
+
+        return userRepository.findByEmpresaIdEmpresa(empresaId).stream()
+                .filter(u -> u.getRoles().stream().anyMatch(r -> "ROLE_COMPANY".equals(r.getName())))
+                .map(this::mapUserToDTO)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public UserResponseDTO createCompanyAdmin(Long empresaId, CreateCompanyAdminDTO dto, String currentUsername) {
+        Empresa empresa = empresaRepository.findById(empresaId)
+                .orElseThrow(() -> new RuntimeException("Empresa no encontrada con ID: " + empresaId));
+
+        validationService.validateUserUniqueness(dto.getUsername().trim(), dto.getEmail().trim(), null);
+
+        AppUser currentUser = currentUsername != null ? userRepository.findByUsername(currentUsername).orElse(null) : null;
+
+        Role roleCompany = roleRepository.findByName("ROLE_COMPANY")
+                .orElseGet(() -> roleRepository.save(Role.builder()
+                        .name("ROLE_COMPANY")
+                        .descripcion("Administrador de Empresa")
+                        .adminOnly(false)
+                        .build()));
+
+        AppUser newAdmin = new AppUser();
+        newAdmin.setUsername(dto.getUsername().trim());
+        newAdmin.setEmail(dto.getEmail().trim());
+        newAdmin.setPassword(passwordEncoder.encode(dto.getPassword()));
+        newAdmin.setEmpresa(empresa);
+        newAdmin.addRole(roleCompany, currentUser);
+
+        AppUser saved = userRepository.save(newAdmin);
+
+        return mapUserToDTO(saved);
+    }
+
+    @Transactional
+    public UserResponseDTO toggleCompanyAdminStatus(Long empresaId, Long userId) {
+        return toggleUserStatusInternal(empresaId, userId);
+    }
+
+    // ========================================================
+    // GESTIÓN DE USUARIOS / EMPLEADOS DE LA EMPRESA
+    // ========================================================
+
+    @Transactional(readOnly = true)
+    public List<UserResponseDTO> getCompanyUsers(Long empresaId) {
+        empresaRepository.findById(empresaId)
+                .orElseThrow(() -> new RuntimeException("Empresa no encontrada con ID: " + empresaId));
+
+        // Retorna los usuarios de la empresa que NO son administradores (ROLE_COMPANY o ROLE_ADMIN)
+        return userRepository.findByEmpresaIdEmpresa(empresaId).stream()
+                .filter(u -> u.getRoles().stream().noneMatch(r -> "ROLE_COMPANY".equals(r.getName()) || "ROLE_ADMIN".equals(r.getName())))
+                .map(this::mapUserToDTO)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public UserResponseDTO createCompanyUser(Long empresaId, CreateCompanyUserDTO dto, String currentUsername) {
+        Empresa empresa = empresaRepository.findById(empresaId)
+                .orElseThrow(() -> new RuntimeException("Empresa no encontrada con ID: " + empresaId));
+
+        validationService.validateUserUniqueness(dto.getUsername().trim(), dto.getEmail().trim(), null);
+
+        AppUser currentUser = currentUsername != null ? userRepository.findByUsername(currentUsername).orElse(null) : null;
+
+        AppUser newUser = new AppUser();
+        newUser.setUsername(dto.getUsername().trim());
+        newUser.setEmail(dto.getEmail().trim());
+        newUser.setPassword(passwordEncoder.encode(dto.getPassword()));
+        newUser.setEmpresa(empresa);
+
+        if (dto.getRoles() != null) {
+            for (String rName : dto.getRoles()) {
+                Role role = roleRepository.findByName(rName)
+                        .orElseThrow(() -> new RuntimeException("Rol no encontrado: " + rName));
+                newUser.addRole(role, currentUser);
+            }
+        }
+
+        AppUser saved = userRepository.save(newUser);
+        return mapUserToDTO(saved);
+    }
+
+    @Transactional
+    public UserResponseDTO toggleCompanyUserStatus(Long empresaId, Long userId) {
+        return toggleUserStatusInternal(empresaId, userId);
+    }
+
+    private UserResponseDTO toggleUserStatusInternal(Long empresaId, Long userId) {
+        AppUser user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + userId));
+
+        if (user.getEmpresa() == null || !user.getEmpresa().getIdEmpresa().equals(empresaId)) {
+            throw new IllegalArgumentException("El usuario no pertenece a esta empresa.");
+        }
+
+        user.setFechaHoraBaja(user.getFechaHoraBaja() == null ? LocalDateTime.now() : null);
+        AppUser saved = userRepository.save(user);
+
+        return mapUserToDTO(saved);
+    }
+
+    private UserResponseDTO mapUserToDTO(AppUser user) {
+        return UserResponseDTO.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .email(user.getEmail())
+                .roles(user.getRoles().stream().map(Role::getName).collect(Collectors.toList()))
+                .fechaHoraBaja(user.getFechaHoraBaja())
+                .idEmpresa(user.getEmpresa() != null ? user.getEmpresa().getIdEmpresa() : null)
+                .nombreEmpresa(user.getEmpresa() != null ? user.getEmpresa().getRazonSocialEmpresa() : null)
+                .build();
+    }
+
+    public EmpresaResponseDTO mapToDTO(Empresa empresa) {
+        if (empresa == null) return null;
+        return EmpresaResponseDTO.builder()
+                .idEmpresa(empresa.getIdEmpresa())
+                .razonSocialEmpresa(empresa.getRazonSocialEmpresa())
+                .mailEmpresa(empresa.getMailEmpresa())
+                .cuitEmpresa(empresa.getCuitEmpresa())
+                .fechaAltaEmpresa(empresa.getFechaAltaEmpresa())
+                .fechaBajaEmpresa(empresa.getFechaBajaEmpresa())
+                .activo(empresa.getFechaBajaEmpresa() == null)
+                .build();
+    }
+}

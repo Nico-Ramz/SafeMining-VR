@@ -14,14 +14,14 @@ public class SingleTenantEntityListener {
             if (readTenantId != null) {
                 // Forzar la empresa del contexto si no es ADMIN
                 org.example.entity.Empresa e = new org.example.entity.Empresa();
-                e.setId(readTenantId);
+                e.setIdEmpresa(readTenantId);
                 user.setEmpresa(e);
             } else {
                 // Es ADMIN: toma el primer target o nada (ya que AppUser solo tiene 1 empresaId)
                 List<Long> targets = TenantContext.getTargetTenants();
                 if (targets != null && !targets.isEmpty()) {
                     org.example.entity.Empresa e = new org.example.entity.Empresa();
-                    e.setId(targets.get(0));
+                    e.setIdEmpresa(targets.get(0));
                     user.setEmpresa(e);
                 }
             }

@@ -46,8 +46,8 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(auth -> auth
-                      // Rutas de Swagger / OpenAPI públicas
-                      .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                      // Rutas públicas de Swagger, Autenticación y Error
+                      .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
                       .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
                       .requestMatchers("/api/v1/auth/**").permitAll()
                       .anyRequest().authenticated()

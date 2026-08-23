@@ -83,7 +83,7 @@ public class AuthController {
                     return roleRepository.save(newRole);
                 });
 
-        user.setRoles(Set.of(adminRole));
+        user.addRole(adminRole, null);
         userRepository.save(user);
 
         UserDetails ud = userDetailsService.loadUserByUsername(user.getUsername());

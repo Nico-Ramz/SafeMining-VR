@@ -8,10 +8,12 @@ import org.example.security.repository.PermisoRepository;
 import org.example.security.repository.RolPermisoRepository;
 import org.example.security.repository.RoleRepository;
 import org.example.security.repository.UserRepository;
+import org.example.security.repository.UsuarioRolRepository;
 import org.example.security.dto.RoleResponseDTO;
 import org.example.security.dto.UserResponseDTO;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -29,12 +31,14 @@ public class AdminSecurityService {
     private final PermisoRepository permisoRepository;
     private final PermisoService permisoService;
     private final ValidationService validationService;
+    private final UsuarioRolRepository usuarioRolRepository;
     private final org.example.security.repository.FrontendPathRepository frontendPathRepository;
 
     // ==========================================
     // USUARIOS
     // ==========================================
 
+    @Transactional(readOnly = true)
     public List<UserResponseDTO> getAllUsers() {
         return userRepository.findAll().stream()
                 .map(user -> UserResponseDTO.builder()
@@ -43,30 +47,45 @@ public class AdminSecurityService {
                         .email(user.getEmail())
                         .roles(user.getRoles().stream().map(Role::getName).collect(Collectors.toList()))
                         .fechaHoraBaja(user.getFechaHoraBaja())
+                        .idEmpresa(user.getEmpresa() != null ? user.getEmpresa().getIdEmpresa() : null)
+                        .nombreEmpresa(user.getEmpresa() != null ? user.getEmpresa().getRazonSocialEmpresa() : null)
                         .build())
                 .collect(Collectors.toList());
     }
 
+    @Transactional
     public void createNewUser(String username, String email, String rawPassword, List<String> roleNames) {
+        createNewUser(username, email, rawPassword, roleNames, null);
+    }
+
+    @Transactional
+    public void createNewUser(String username, String email, String rawPassword, List<String> roleNames, String currentUsername) {
         validationService.validateUserUniqueness(username, email, null);
 
-        Set<Role> assignedRoles = roleNames.stream()
-                .map(name -> roleRepository.findByName(name).orElseThrow(() -> new RuntimeException("Rol no encontrado: " + name)))
-                .collect(Collectors.toSet());
+        AppUser currentUser = currentUsername != null ? userRepository.findByUsername(currentUsername).orElse(null) : null;
 
         AppUser newUser = new AppUser();
         newUser.setUsername(username);
         newUser.setEmail(email);
         newUser.setPassword(passwordEncoder.encode(rawPassword));
-        newUser.setRoles(assignedRoles);
+
+        if (roleNames != null) {
+            for (String name : roleNames) {
+                Role role = roleRepository.findByName(name)
+                        .orElseThrow(() -> new RuntimeException("Rol no encontrado: " + name));
+                newUser.addRole(role, currentUser);
+            }
+        }
+
         userRepository.save(newUser);
     }
 
+    @Transactional
     public void updateUser(Long userId, String username, String email, List<String> roleNames, String currentUsername) {
         AppUser user = userRepository.findById(userId).orElseThrow(() -> new RuntimeException("Usuario no encontrado."));
 
         // REGLA: El admin no puede quitarse su propio rol ROLE_ADMIN
-        if (user.getUsername().equals(currentUsername) && !roleNames.contains("ROLE_ADMIN")) {
+        if (user.getUsername().equals(currentUsername) && (roleNames == null || !roleNames.contains("ROLE_ADMIN"))) {
             throw new IllegalArgumentException("Seguridad: No puedes quitarte a ti mismo el privilegio de Administrador.");
         }
 
@@ -76,14 +95,29 @@ public class AdminSecurityService {
         user.setUsername(username);
         user.setEmail(email);
 
-        Set<Role> assignedRoles = roleNames.stream()
-                .map(name -> roleRepository.findByName(name).orElseThrow(() -> new RuntimeException("Rol no encontrado: " + name)))
-                .collect(Collectors.toSet());
+        AppUser currentUser = currentUsername != null ? userRepository.findByUsername(currentUsername).orElse(null) : null;
 
-        user.setRoles(assignedRoles);
+        if (roleNames != null) {
+            // Desasignar roles que ya no estén en la lista
+            Set<Role> currentActiveRoles = user.getRoles();
+            for (Role r : currentActiveRoles) {
+                if (!roleNames.contains(r.getName())) {
+                    user.removeRole(r);
+                }
+            }
+
+            // Asignar nuevos roles o reactivarlos
+            for (String rName : roleNames) {
+                Role role = roleRepository.findByName(rName)
+                        .orElseThrow(() -> new RuntimeException("Rol no encontrado: " + rName));
+                user.addRole(role, currentUser);
+            }
+        }
+
         userRepository.save(user);
     }
 
+    @Transactional
     public void logicallyDeleteUser(Long userId, String currentUsername) {
         AppUser user = userRepository.findById(userId).orElseThrow(() -> new RuntimeException("Usuario no encontrado."));
 
@@ -100,6 +134,7 @@ public class AdminSecurityService {
     // ROLES
     // ==========================================
 
+    @Transactional(readOnly = true)
     public List<RoleResponseDTO> getAllRoles() {
         org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         boolean isAdmin = auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
@@ -124,10 +159,12 @@ public class AdminSecurityService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional
     public void createRole(String roleName) {
         createRole(roleName, null, false, null);
     }
 
+    @Transactional
     public void createRole(String roleName, String descripcion, Boolean adminOnly, List<Long> permisoIds) {
         String formattedName = roleName.startsWith("ROLE_") ? roleName.toUpperCase() : "ROLE_" + roleName.toUpperCase();
         validationService.validateRoleUniqueness(formattedName, null);
@@ -154,10 +191,12 @@ public class AdminSecurityService {
         }
     }
 
+    @Transactional
     public void updateRole(Long roleId, String newName) {
         updateRole(roleId, newName, null, false, null);
     }
 
+    @Transactional
     public void updateRole(Long roleId, String newName, String descripcion, Boolean adminOnly, List<Long> permisoIds) {
         Role role = roleRepository.findById(roleId).orElseThrow(() -> new RuntimeException("Rol no encontrado."));
 
@@ -211,11 +250,12 @@ public class AdminSecurityService {
         }
     }
 
+    @Transactional
     public void logicallyDeleteRole(Long roleId) {
         Role role = roleRepository.findById(roleId).orElseThrow(() -> new RuntimeException("Rol no encontrado."));
 
-        // REGLA: No se puede dar de baja si está en uso
-        boolean isUsed = userRepository.findAll().stream().anyMatch(u -> u.getRoles().contains(role));
+        // REGLA: No se puede dar de baja si está en uso por usuarios activos
+        boolean isUsed = usuarioRolRepository.existsByRoleIdAndFechaBajaIsNull(roleId);
         if (isUsed && role.getFechaHoraBaja() == null) {
             throw new IllegalArgumentException("No se puede dar de baja este rol porque hay usuarios activos que lo poseen.");
         }
@@ -223,5 +263,4 @@ public class AdminSecurityService {
         role.setFechaHoraBaja(role.getFechaHoraBaja() == null ? LocalDateTime.now() : null);
         roleRepository.save(role);
     }
-
 }

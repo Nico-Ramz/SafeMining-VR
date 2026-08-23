@@ -20,6 +20,6 @@ public class TenantUserService {
         boolean isAdmin = user.getRoles().stream()
                 .anyMatch(role -> "ROLE_ADMIN".equals(role.getName()));
 
-        return new TenantInfo(username, user.getEmpresa() != null ? user.getEmpresa().getId() : null, isAdmin);
+        return new TenantInfo(username, user.getEmpresa() != null ? user.getEmpresa().getIdEmpresa() : null, isAdmin);
     }
 }
