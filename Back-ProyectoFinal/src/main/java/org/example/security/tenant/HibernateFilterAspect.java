@@ -9,6 +9,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.util.Set;
+
 @Aspect
 @Component
 public class HibernateFilterAspect {
@@ -19,14 +21,25 @@ public class HibernateFilterAspect {
 
     @Before("execution(* org.springframework.data.repository.Repository+.*(..)) || execution(* org.example.service..*.*(..))")
     public void enableTenantFilter() {
-        logger.debug("HibernateFilterAspect triggered.");
         Long tenantId = TenantContext.getReadTenant();
         if (tenantId != null) { // NO ES ADMIN
-            logger.debug("Enabling tenant filters for tenantId: {}", tenantId);
-            Session session = entityManager.unwrap(Session.class);
-            session.enableFilter("tenantFilter").setParameter("tenantId", tenantId);
-            session.enableFilter("empresaFilter").setParameter("tenantId", tenantId);
-            session.enableFilter("tenantColumnFilter").setParameter("tenantId", tenantId);
+            try {
+                Session session = entityManager.unwrap(Session.class);
+                Set<String> definedFilters = session.getSessionFactory().getDefinedFilterNames();
+                if (definedFilters != null) {
+                    if (definedFilters.contains("tenantColumnFilter")) {
+                        session.enableFilter("tenantColumnFilter").setParameter("tenantId", tenantId);
+                    }
+                    if (definedFilters.contains("empresaFilter")) {
+                        session.enableFilter("empresaFilter").setParameter("tenantId", tenantId);
+                    }
+                    if (definedFilters.contains("tenantFilter")) {
+                        session.enableFilter("tenantFilter").setParameter("tenantId", tenantId);
+                    }
+                }
+            } catch (Exception e) {
+                logger.warn("No se pudieron habilitar los filtros de tenencia en la sesión: {}", e.getMessage());
+            }
         }
     }
 }

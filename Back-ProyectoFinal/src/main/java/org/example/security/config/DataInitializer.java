@@ -46,11 +46,13 @@ public class DataInitializer implements CommandLineRunner {
         FrontendPath compUsuarios = createPath("Usuarios", "/company/users", "Users", 2);
         FrontendPath compRoles = createPath("Roles", "/company/roles", "Shield", 3);
         FrontendPath compProgramas = createPath("Programas", "/company/programs", "Briefcase", 4);
+        FrontendPath compExamenes = createPath("Exámenes", "/company/exams", "FileText", 5);
 
         // COORDINATOR PATHS
         FrontendPath coordPanel = createPath("Panel Coordinador", "/coordinator", "LayoutDashboard", 1);
         FrontendPath coordProgramas = createPath("Mis Programas", "/coordinator/programs", "Briefcase", 2);
         FrontendPath coordEmpleados = createPath("Empleados", "/coordinator/employees", "Users", 3);
+        FrontendPath coordExamenes = createPath("Exámenes", "/coordinator/exams", "FileText", 4);
 
         // USER PATHS
         FrontendPath userEntrenamiento = createPath("Mi Entrenamiento", "/employee", "GraduationCap", 1);
@@ -62,8 +64,8 @@ public class DataInitializer implements CommandLineRunner {
 
         // Asignar a Roles
         assignPathsToRole("ROLE_ADMIN", Arrays.asList(adminPanel, adminEmpresas, adminSimulaciones, adminSeguridad, adminRoles, adminReportes, profile, help));
-        assignPathsToRole("ROLE_COMPANY", Arrays.asList(compPanel, compUsuarios, compRoles, compProgramas, profile, help));
-        assignPathsToRole("ROLE_COORDINATOR", Arrays.asList(coordPanel, coordProgramas, coordEmpleados, profile, help));
+        assignPathsToRole("ROLE_COMPANY", Arrays.asList(compPanel, compUsuarios, compRoles, compProgramas, compExamenes, profile, help));
+        assignPathsToRole("ROLE_COORDINATOR", Arrays.asList(coordPanel, coordProgramas, coordEmpleados, coordExamenes, profile, help));
         assignPathsToRole("ROLE_USER", Arrays.asList(userEntrenamiento, userCertificados, profile, help));
     }
 

@@ -1,17 +1,46 @@
 package org.example.entity;
 
 import jakarta.persistence.*;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
+import lombok.*;
+
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "programa_examen")
-@Data
-@EqualsAndHashCode(callSuper = true)
-public class ProgramaExamen extends BaseTenantEntity {
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class ProgramaExamen {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    
-    private String titulo;
+    @Column(name = "id_programa_examen")
+    private Long idProgramaExamen;
+
+    @Column(name = "ponderacion_examen")
+    private Float ponderacionExamen;
+
+    @Column(name = "max_intentos_programa_examen")
+    private Integer maxIntentosProgramaExamen;
+
+    @Column(name = "nota_minima_programa_examen")
+    private Float notaMinimaProgramaExamen;
+
+    @Column(name = "obligatorio_programa_examen")
+    private Boolean obligatorioProgramaExamen;
+
+    @Column(name = "orden_programa_examen")
+    private Integer ordenProgramaExamen;
+
+    @Column(name = "fecha_alta_pe")
+    private LocalDateTime fechaAltaPE;
+
+    @Column(name = "fecha_baja_pe")
+    private LocalDateTime fechaBajaPE;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "examen_id")
+    private Examen examen;
 }

@@ -4,14 +4,15 @@ import lombok.RequiredArgsConstructor;
 import org.example.security.dto.FrontendPathDto;
 import org.example.security.entity.FrontendPath;
 import org.example.security.entity.Role;
+import org.example.security.repository.FrontendPathRepository;
 import org.example.security.repository.RoleRepository;
+import org.example.security.repository.RolPermisoRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
-
-import org.example.security.repository.FrontendPathRepository;
 
 @Service
 @RequiredArgsConstructor
@@ -19,8 +20,9 @@ public class FrontendPathService {
 
     private final RoleRepository roleRepository;
     private final FrontendPathRepository frontendPathRepository;
-    private final org.example.security.repository.RolPermisoRepository rolPermisoRepository;
+    private final RolPermisoRepository rolPermisoRepository;
 
+    @Transactional(readOnly = true)
     public List<FrontendPathDto> getPathsByRole(String roleName) {
         Role role = roleRepository.findByName(roleName)
                 .orElseThrow(() -> new RuntimeException("Role not found: " + roleName));
@@ -29,7 +31,7 @@ public class FrontendPathService {
 
         return rolPermisos.stream()
                 .map(org.example.security.entity.RolPermiso::getPermiso)
-                .filter(p -> p.getFechaBajaPermiso() == null)
+                .filter(p -> p != null && p.getFechaBajaPermiso() == null)
                 .flatMap(p -> p.getFrontendPaths().stream())
                 .distinct()
                 .sorted(Comparator.comparingInt(FrontendPath::getOrden))
@@ -37,6 +39,7 @@ public class FrontendPathService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<FrontendPathDto> getAllPaths() {
         return frontendPathRepository.findAll().stream()
                 .sorted(Comparator.comparingInt(FrontendPath::getOrden))
@@ -44,6 +47,7 @@ public class FrontendPathService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional
     public void syncPaths(List<String> urls) {
         int nextOrden = 100;
         for (String url : urls) {

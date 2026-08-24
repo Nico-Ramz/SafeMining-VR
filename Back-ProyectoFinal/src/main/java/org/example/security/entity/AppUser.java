@@ -7,6 +7,7 @@ import lombok.ToString;
 import org.hibernate.annotations.Filter;
 import org.hibernate.annotations.FilterDef;
 import org.hibernate.annotations.ParamDef;
+import org.example.security.tenant.SingleTenant;
 import org.example.security.tenant.SingleTenantEntityListener;
 
 import java.time.LocalDateTime;
@@ -24,7 +25,7 @@ import java.util.stream.Collectors;
 @FilterDef(name = "tenantColumnFilter", parameters = @ParamDef(name = "tenantId", type = Long.class))
 @Filter(name = "tenantColumnFilter", condition = "empresa_id = :tenantId")
 @EntityListeners(SingleTenantEntityListener.class)
-public class AppUser {
+public class AppUser implements SingleTenant {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
