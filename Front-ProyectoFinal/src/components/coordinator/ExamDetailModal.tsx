@@ -1,0 +1,179 @@
+// @ts-nocheck
+import { useState, useEffect } from "react";
+import { X, FileText, CheckCircle2, HelpCircle, Shuffle, ArrowRight, Loader2 } from "lucide-react";
+import { StatusBadge, PrimaryBtn, colors } from "../shared";
+import { ExamenService } from "../../services/ExamenService";
+import type { IExamenListItem } from "../../types";
+
+interface ExamDetailModalProps {
+  examId: number | null;
+  onClose: () => void;
+  onEdit?: (examId: number) => void;
+}
+
+export function ExamDetailModal({ examId, onClose, onEdit }: ExamDetailModalProps) {
+  const [exam, setExam] = useState<IExamenListItem | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (examId) {
+      setLoading(true);
+      ExamenService.getById(examId)
+        .then(data => {
+          setExam(data);
+        })
+        .catch(err => {
+          console.error("Error al cargar detalle del examen:", err);
+        })
+        .finally(() => {
+          setLoading(false);
+        });
+    }
+  }, [examId]);
+
+  if (!examId) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="relative bg-card rounded-2xl shadow-2xl border w-full max-w-3xl max-h-[90vh] flex flex-col z-10 overflow-hidden" style={{ borderColor: colors.border }}>
+        
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b" style={{ borderColor: colors.border }}>
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ backgroundColor: `color-mix(in srgb, ${colors.primary} 10%, transparent)` }}>
+              <FileText size={20} style={{ color: colors.primary }} />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold" style={{ color: colors.textPrimary }}>
+                {loading ? "Cargando Examen..." : exam?.nombreExamen}
+              </h3>
+              {!loading && exam && (
+                <div className="flex items-center gap-2 mt-0.5">
+                  <StatusBadge status={exam.estado} />
+                  <span className="text-xs text-gray-400">•</span>
+                  <span className="text-xs text-gray-500">Versión {exam.versionExamen || 1}</span>
+                </div>
+              )}
+            </div>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors">
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-16 text-gray-500">
+              <Loader2 className="animate-spin mb-3" size={32} style={{ color: colors.primary }} />
+              <p className="text-sm">Cargando detalles del examen...</p>
+            </div>
+          ) : !exam ? (
+            <div className="text-center py-12 text-gray-500">No se pudo cargar la información del examen.</div>
+          ) : (
+            <>
+              {/* Info grid */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="bg-gray-50 p-4 rounded-xl border" style={{ borderColor: colors.border }}>
+                  <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">Preguntas Vinculadas</p>
+                  <p className="text-xl font-bold" style={{ color: colors.textPrimary }}>{exam.preguntas || 0}</p>
+                </div>
+                <div className="bg-gray-50 p-4 rounded-xl border" style={{ borderColor: colors.border }}>
+                  <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">Orden de Preguntas</p>
+                  <div className="flex items-center gap-1.5 font-bold" style={{ color: colors.textPrimary }}>
+                    {exam.ordenAleatorio ? <Shuffle size={16} className="text-blue-600" /> : <ArrowRight size={16} className="text-gray-600" />}
+                    <span>{exam.ordenAleatorio ? "Aleatorio" : "Fijo"}</span>
+                  </div>
+                </div>
+                <div className="bg-gray-50 p-4 rounded-xl border" style={{ borderColor: colors.border }}>
+                  <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">Usado en Programas</p>
+                  <p className="text-xl font-bold" style={{ color: colors.textPrimary }}>{exam.usedIn || 0} programa(s)</p>
+                </div>
+              </div>
+
+              {/* Description */}
+              {exam.descripcionExamen && (
+                <div>
+                  <h4 className="text-sm font-semibold mb-1" style={{ color: colors.textPrimary }}>Descripción</h4>
+                  <p className="text-sm text-gray-600 bg-gray-50 p-3.5 rounded-xl border" style={{ borderColor: colors.border }}>
+                    {exam.descripcionExamen}
+                  </p>
+                </div>
+              )}
+
+              {/* Questions List */}
+              <div>
+                <h4 className="text-sm font-semibold mb-3 flex items-center justify-between" style={{ color: colors.textPrimary }}>
+                  <span>Preguntas del Examen</span>
+                  <span className="text-xs font-normal text-gray-500">Total: {exam.preguntasDetalle?.length || exam.preguntas || 0}</span>
+                </h4>
+
+                {(!exam.preguntasDetalle || exam.preguntasDetalle.length === 0) ? (
+                  <div className="text-center py-8 text-sm text-gray-500 bg-gray-50 rounded-xl border" style={{ borderColor: colors.border }}>
+                    Este examen no tiene preguntas vinculadas actualmente.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {exam.preguntasDetalle.map((q, qIndex) => (
+                      <div key={q.idPregunta || qIndex} className="p-4 bg-gray-50/70 border rounded-xl" style={{ borderColor: colors.border }}>
+                        <div className="flex items-start gap-3">
+                          <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                            {qIndex + 1}
+                          </span>
+                          <div className="flex-1">
+                            <p className="text-sm font-medium" style={{ color: colors.textPrimary }}>{q.enunciadoPregunta}</p>
+                            {q.categoria && (
+                              <span className="inline-block mt-1 text-[11px] px-2 py-0.5 rounded font-medium bg-gray-200/80 text-gray-700">
+                                {q.categoria}
+                              </span>
+                            )}
+
+                            {/* Options */}
+                            {q.opciones && q.opciones.length > 0 && (
+                              <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">
+                                {q.opciones.map((opt, optIndex) => (
+                                  <div
+                                    key={opt.idOpcionPregunta || optIndex}
+                                    className={`px-3 py-2 rounded-lg text-xs flex items-center gap-2 border ${
+                                      opt.esCorrecta
+                                        ? "bg-green-50/80 border-green-300 text-green-800 font-medium"
+                                        : "bg-white border-gray-200 text-gray-600"
+                                    }`}
+                                  >
+                                    {opt.esCorrecta ? (
+                                      <CheckCircle2 size={14} className="text-green-600 shrink-0" />
+                                    ) : (
+                                      <div className="w-3.5 h-3.5 rounded-full border border-gray-300 shrink-0" />
+                                    )}
+                                    <span className="truncate">{opt.textoOpcionPregunta}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-4 border-t flex justify-end gap-3" style={{ borderColor: colors.border }}>
+          <button onClick={onClose} className="px-4 py-2 rounded-lg border text-sm font-medium hover:bg-gray-50" style={{ borderColor: colors.border, color: colors.textSecondary }}>
+            Cerrar
+          </button>
+          {onEdit && exam && (
+            <PrimaryBtn onClick={() => onEdit(exam.idExamen)}>
+              Editar Examen
+            </PrimaryBtn>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

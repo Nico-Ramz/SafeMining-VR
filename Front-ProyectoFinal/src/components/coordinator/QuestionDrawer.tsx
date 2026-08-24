@@ -1,0 +1,259 @@
+// @ts-nocheck
+import { useState, useEffect } from "react";
+import { Plus, X, Minus, Info } from "lucide-react";
+import { PrimaryBtn, colors } from "../shared";
+import { toast } from "sonner";
+import { PreguntaService } from "../../services/PreguntaService";
+import type { IPreguntaListItem, IPreguntaRequest } from "../../types";
+
+interface QuestionForm {
+  text: string;
+  options: string[];
+  correct: number;
+  category: string;
+}
+
+interface QuestionDrawerProps {
+  onClose: () => void;
+  onSuccess?: (savedQuestion?: IPreguntaListItem) => void;
+  questionToEdit?: IPreguntaListItem;
+  viewOnly?: boolean;
+}
+
+export function QuestionDrawer({
+  onClose,
+  onSuccess,
+  questionToEdit,
+  viewOnly = false,
+}: QuestionDrawerProps) {
+  const isReadOnly = viewOnly || (questionToEdit ? questionToEdit.hasAttempts : false);
+  const [saving, setSaving] = useState(false);
+
+  const [form, setForm] = useState<QuestionForm>({
+    text: "",
+    options: ["", "", "", ""],
+    correct: 0,
+    category: "",
+  });
+
+  useEffect(() => {
+    if (questionToEdit) {
+      const opts = questionToEdit.opciones && questionToEdit.opciones.length > 0
+        ? questionToEdit.opciones.map(o => o.textoOpcionPregunta)
+        : ["", "", "", ""];
+      
+      const correctIdx = questionToEdit.opciones
+        ? Math.max(0, questionToEdit.opciones.findIndex(o => o.esCorrecta))
+        : 0;
+
+      setForm({
+        text: questionToEdit.enunciadoPregunta || "",
+        options: opts,
+        correct: correctIdx,
+        category: questionToEdit.categoria || "",
+      });
+    } else {
+      setForm({
+        text: "",
+        options: ["", "", "", ""],
+        correct: 0,
+        category: "",
+      });
+    }
+  }, [questionToEdit]);
+
+  const addOption = () => {
+    if (form.options.length < 5) {
+      setForm(p => ({ ...p, options: [...p.options, ""] }));
+    }
+  };
+
+  const removeOption = (i: number) => {
+    if (form.options.length > 2) {
+      setForm(p => {
+        const newOptions = p.options.filter((_, idx) => idx !== i);
+        const newCorrect = p.correct >= newOptions.length ? 0 : p.correct;
+        return { ...p, options: newOptions, correct: newCorrect };
+      });
+    }
+  };
+
+  const updateOption = (i: number, v: string) => {
+    setForm(p => ({
+      ...p,
+      options: p.options.map((o, idx) => (idx === i ? v : o)),
+    }));
+  };
+
+  const handleSubmit = async () => {
+    if (!form.text.trim()) {
+      toast.error("El texto de la pregunta es obligatorio");
+      return;
+    }
+
+    const validOptions = form.options.map(o => o.trim());
+    if (validOptions.some(o => !o)) {
+      toast.error("Todas las opciones de respuesta deben tener texto");
+      return;
+    }
+
+    if (validOptions.length < 2 || validOptions.length > 5) {
+      toast.error("Debe ingresar entre 2 y 5 opciones de respuesta");
+      return;
+    }
+
+    try {
+      setSaving(true);
+      const payload: IPreguntaRequest = {
+        enunciadoPregunta: form.text.trim(),
+        categoria: form.category.trim() || undefined,
+        opciones: form.options.map((opt, index) => ({
+          textoOpcionPregunta: opt.trim(),
+          esCorrecta: index === form.correct,
+          ordenOpcionPregunta: index + 1,
+        })),
+      };
+
+      let result: IPreguntaListItem;
+      if (questionToEdit && questionToEdit.idPregunta) {
+        result = await PreguntaService.update(questionToEdit.idPregunta, payload);
+        toast.success("Pregunta actualizada correctamente");
+      } else {
+        result = await PreguntaService.create(payload);
+        toast.success("Pregunta creada correctamente en el banco");
+      }
+
+      if (onSuccess) onSuccess(result);
+      onClose();
+    } catch (error: any) {
+      console.error("Error al guardar la pregunta:", error);
+      toast.error(error.message || "Error al guardar la pregunta");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex">
+      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="absolute right-0 top-0 bottom-0 w-[520px] bg-card shadow-2xl flex flex-col z-10">
+        <div className="flex items-center justify-between px-6 py-5 border-b" style={{ borderColor: colors.border }}>
+          <h3 className="font-semibold" style={{ color: colors.textPrimary }}>
+            {viewOnly ? "Ver Pregunta" : (questionToEdit ? "Editar Pregunta" : "Nueva Pregunta")}
+          </h3>
+          <button onClick={onClose} className="p-1 rounded-lg hover:bg-gray-100">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          {!viewOnly && isReadOnly && (
+            <div className="bg-blue-50 border border-blue-200 p-3 rounded-lg flex gap-3 text-sm text-blue-800">
+              <Info size={18} className="shrink-0 mt-0.5" />
+              <p>Esta pregunta tiene intentos de examen registrados. Para preservar la integridad de los registros, no se puede modificar el enunciado ni las opciones de respuesta.</p>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-sm font-medium mb-1" style={{ color: colors.textPrimary }}>
+              Texto de la Pregunta *
+            </label>
+            <textarea
+              value={form.text}
+              onChange={e => setForm(p => ({ ...p, text: e.target.value }))}
+              rows={3}
+              placeholder="Ingresa la pregunta aquí..."
+              disabled={isReadOnly}
+              className={`w-full px-3 py-2.5 rounded-lg border text-sm outline-none resize-none ${isReadOnly ? 'bg-gray-50 text-gray-500 cursor-not-allowed' : ''}`}
+              style={{ borderColor: colors.border }}
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-1" style={{ color: colors.textPrimary }}>
+              Categoría
+            </label>
+            <input
+              value={form.category}
+              onChange={e => setForm(p => ({ ...p, category: e.target.value }))}
+              placeholder="ej. Seguridad Incendios, EPP, Energía"
+              disabled={viewOnly}
+              className={`w-full px-3 py-2.5 rounded-lg border text-sm outline-none ${viewOnly ? 'bg-gray-50 text-gray-500 cursor-not-allowed' : ''}`}
+              style={{ borderColor: colors.border }}
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-sm font-medium" style={{ color: colors.textPrimary }}>
+                Opciones de Respuesta *
+              </label>
+              {!isReadOnly && form.options.length < 5 && (
+                <button onClick={addOption} className="text-xs font-medium flex items-center gap-1" style={{ color: colors.primary }}>
+                  <Plus size={12} /> Añadir opción
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              {form.options.map((opt, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <input
+                    type="radio"
+                    name="correctOption"
+                    checked={form.correct === i}
+                    onChange={() => setForm(p => ({ ...p, correct: i }))}
+                    disabled={isReadOnly}
+                    style={{ accentColor: colors.success }}
+                    title="Marcar como respuesta correcta"
+                  />
+                  <input
+                    value={opt}
+                    onChange={e => updateOption(i, e.target.value)}
+                    placeholder={`Opción ${i + 1}`}
+                    disabled={isReadOnly}
+                    className={`flex-1 px-3 py-2 rounded-lg border text-sm outline-none ${isReadOnly ? 'bg-gray-50 text-gray-500 cursor-not-allowed' : ''}`}
+                    style={{
+                      borderColor: form.correct === i ? colors.success : colors.border,
+                      borderWidth: form.correct === i ? "2px" : "1px",
+                    }}
+                  />
+                  {!isReadOnly && form.options.length > 2 && (
+                    <button onClick={() => removeOption(i)} className="p-1 rounded hover:bg-red-50">
+                      <Minus size={14} style={{ color: colors.error }} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            {!isReadOnly && (
+              <p className="text-xs mt-2" style={{ color: colors.textSecondary }}>
+                Selecciona el botón circular junto a la respuesta correcta (se resaltará en verde)
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="px-6 py-4 border-t flex justify-end gap-3" style={{ borderColor: colors.border }}>
+          {viewOnly ? (
+            <PrimaryBtn onClick={onClose}>Cerrar</PrimaryBtn>
+          ) : (
+            <>
+              <button
+                onClick={onClose}
+                disabled={saving}
+                className="px-4 py-2 rounded-lg border text-sm font-medium"
+                style={{ borderColor: colors.border, color: colors.textSecondary }}
+              >
+                Cancelar
+              </button>
+              <PrimaryBtn onClick={handleSubmit} disabled={saving}>
+                {saving ? "Guardando..." : (questionToEdit ? "Guardar Cambios" : "Guardar Pregunta")}
+              </PrimaryBtn>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

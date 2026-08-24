@@ -9,6 +9,49 @@ const roleLabels: Record<string, string> = {
   ROLE_USER: "Empleado",
 };
 
+const DEFAULT_PATHS_BY_ROLE: Record<string, { label: string; url: string; iconName: string; orden: number }[]> = {
+  ROLE_ADMIN: [
+    { label: "Panel Principal", url: "/admin", iconName: "LayoutDashboard", orden: 1 },
+    { label: "Empresas", url: "/admin/companies", iconName: "Building2", orden: 2 },
+    { label: "Simulaciones", url: "/admin/simulations", iconName: "Play", orden: 3 },
+    { label: "Seguridad & Accesos", url: "/seguridad", iconName: "Shield", orden: 4 },
+    { label: "Gestión de Cuentas", url: "/admin/role-management", iconName: "UsersRound", orden: 5 },
+    { label: "Reportes Globales", url: "/admin/reports", iconName: "BarChart2", orden: 6 },
+    { label: "Configuración", url: "/admin/config", iconName: "Settings", orden: 7 },
+    { label: "Auditoría", url: "/admin/audit", iconName: "FileText", orden: 8 },
+    { label: "Gestión de Ayuda", url: "/admin/help", iconName: "HelpCircle", orden: 9 },
+    { label: "Mi Perfil", url: "/profile", iconName: "UserCircle", orden: 98 },
+  ],
+  ROLE_COMPANY: [
+    { label: "Panel Empresa", url: "/company", iconName: "LayoutDashboard", orden: 1 },
+    { label: "Usuarios", url: "/company/users", iconName: "Users", orden: 2 },
+    { label: "Roles y Permisos", url: "/company/roles", iconName: "Shield", orden: 3 },
+    { label: "Programas", url: "/company/programs", iconName: "Briefcase", orden: 4 },
+    { label: "Simulaciones", url: "/company/simulations", iconName: "Play", orden: 5 },
+    { label: "Exámenes", url: "/company/exams", iconName: "FileText", orden: 6 },
+    { label: "Reportes de Empresa", url: "/company/reports", iconName: "BarChart2", orden: 7 },
+    { label: "Auditoría", url: "/company/audit", iconName: "FileText", orden: 8 },
+    { label: "Centro de Ayuda", url: "/company/help", iconName: "HelpCircle", orden: 9 },
+    { label: "Mi Perfil", url: "/profile", iconName: "UserCircle", orden: 98 },
+  ],
+  ROLE_COORDINATOR: [
+    { label: "Panel Coordinador", url: "/coordinator", iconName: "LayoutDashboard", orden: 1 },
+    { label: "Mis Programas", url: "/coordinator/programs", iconName: "Briefcase", orden: 2 },
+    { label: "Progreso Empleados", url: "/coordinator/employees", iconName: "Users", orden: 3 },
+    { label: "Simulaciones", url: "/coordinator/simulations", iconName: "Play", orden: 4 },
+    { label: "Exámenes", url: "/coordinator/exams", iconName: "FileText", orden: 5 },
+    { label: "Reportes", url: "/coordinator/reports", iconName: "BarChart2", orden: 6 },
+    { label: "Centro de Ayuda", url: "/coordinator/help", iconName: "HelpCircle", orden: 7 },
+    { label: "Mi Perfil", url: "/profile", iconName: "UserCircle", orden: 98 },
+  ],
+  ROLE_USER: [
+    { label: "Mi Entrenamiento", url: "/employee", iconName: "GraduationCap", orden: 1 },
+    { label: "Mis Certificados", url: "/employee/certificates", iconName: "Award", orden: 2 },
+    { label: "Centro de Ayuda", url: "/employee/help", iconName: "HelpCircle", orden: 3 },
+    { label: "Mi Perfil", url: "/profile", iconName: "UserCircle", orden: 98 },
+  ],
+};
+
 export function Sidebar() {
   const { user, currentRole, logout, clearRole, allowedPaths } = useAuth();
   const navigate = useNavigate();
@@ -25,13 +68,15 @@ export function Sidebar() {
 
   const displayRoleLabel = formatRole(currentRole);
 
-  // Determina el path activo (el más largo que coincida con la ruta actual)
-  const activePath = allowedPaths
+  const effectivePaths = (allowedPaths && allowedPaths.length > 0)
     ? allowedPaths
-        .map(p => p.url)
-        .filter(url => location.pathname === url || location.pathname.startsWith(url + '/'))
-        .sort((a, b) => b.length - a.length)[0]
-    : null;
+    : (currentRole && DEFAULT_PATHS_BY_ROLE[currentRole] ? DEFAULT_PATHS_BY_ROLE[currentRole] : []);
+
+  // Determina el path activo (el más largo que coincida con la ruta actual)
+  const activePath = effectivePaths
+    .map(p => p.url)
+    .filter(url => location.pathname === url || location.pathname.startsWith(url + '/'))
+    .sort((a, b) => b.length - a.length)[0] || null;
 
   const isActive = (path: string) => {
     return path === activePath;
@@ -67,7 +112,7 @@ export function Sidebar() {
       {/* Nav items */}
       <nav className="flex-1 px-3 py-4 overflow-y-auto">
         <div className="space-y-1">
-          {allowedPaths && allowedPaths.map(item => (
+          {effectivePaths.map(item => (
             <button
               key={item.url}
               onClick={() => navigate(item.url)}

@@ -6,3 +6,5 @@ export * from './ProfileService';
 export * from './SecurityAdminService';
 export * from './CompanyService';
 export * from './PathService';
+export * from './ExamenService';
+export * from './PreguntaService';

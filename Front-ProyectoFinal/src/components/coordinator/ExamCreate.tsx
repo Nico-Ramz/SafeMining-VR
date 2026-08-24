@@ -1,30 +1,16 @@
 // @ts-nocheck
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Search, Plus, Trash2, GripVertical, ChevronUp, ChevronDown } from "lucide-react";
-import { PageHeader, PrimaryBtn, colors } from "../shared";
+import { useState, useEffect, useCallback } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Search, Plus, Trash2, GripVertical, ChevronUp, ChevronDown, Loader2 } from "lucide-react";
+import { PrimaryBtn, colors } from "../shared";
 import { Switch, FormControlLabel } from "@mui/material";
 import { toast } from "sonner";
 import { DndProvider, useDrag, useDrop } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
-
-// Mock data for Question Bank
-const AVAILABLE_QUESTIONS = [
-  { id: 1, text: "¿Cuál es la primera acción a tomar cuando suena una alarma de incendio bajo tierra?", category: "Seguridad Incendios", options: 4 },
-  { id: 2, text: "¿Qué EPP es obligatorio al entrar en un espacio confinado?", category: "EPP", options: 4 },
-  { id: 3, text: "¿Cuántos pasos hay en el procedimiento estándar LOTO?", category: "Energía", options: 4 },
-  { id: 4, text: "¿Qué significa IDLH en las regulaciones de espacios confinados?", category: "Espacios Confinados", options: 4 },
-  { id: 5, text: "¿Cuándo se debe inspeccionar el EPP antes de su uso?", category: "EPP", options: 4 },
-  { id: 6, text: "¿Cuál es el límite de oxígeno seguro en espacios confinados?", category: "Espacios Confinados", options: 4 },
-  { id: 7, text: "¿Qué extintor se utiliza para fuegos eléctricos?", category: "Seguridad Incendios", options: 4 },
-];
-
-interface Question {
-  id: number;
-  text: string;
-  category: string;
-  options: number;
-}
+import { PreguntaService } from "../../services/PreguntaService";
+import { ExamenService } from "../../services/ExamenService";
+import { QuestionDrawer } from "./QuestionDrawer";
+import type { IPreguntaListItem, IExamenCreateRequest } from "../../types";
 
 const ItemType = "QUESTION";
 
@@ -37,7 +23,7 @@ const DraggableQuestion = ({
   moveDown, 
   total 
 }: { 
-  question: Question; 
+  question: IPreguntaListItem; 
   index: number; 
   moveQuestion: (dragIndex: number, hoverIndex: number) => void;
   removeQuestion: (id: number) => void;
@@ -73,11 +59,13 @@ const DraggableQuestion = ({
         <GripVertical size={20} />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium line-clamp-2" style={{ color: colors.textPrimary }}>{question.text}</p>
+        <p className="text-sm font-medium line-clamp-2" style={{ color: colors.textPrimary }}>{question.enunciadoPregunta}</p>
         <div className="flex gap-2 mt-1">
-          <span className="text-xs px-2 py-0.5 rounded-md font-medium" style={{ backgroundColor: `color-mix(in srgb, ${colors.primary} 8%, transparent)`, color: colors.primary }}>
-            {question.category}
-          </span>
+          {question.categoria && (
+            <span className="text-xs px-2 py-0.5 rounded-md font-medium" style={{ backgroundColor: `color-mix(in srgb, ${colors.primary} 8%, transparent)`, color: colors.primary }}>
+              {question.categoria}
+            </span>
+          )}
         </div>
       </div>
       <div className="flex items-center gap-1">
@@ -89,7 +77,7 @@ const DraggableQuestion = ({
             <ChevronDown size={16} />
           </button>
         </div>
-        <button onClick={() => removeQuestion(question.id)} className="p-2 rounded-lg hover:bg-red-50 text-gray-500 hover:text-red-500 transition-colors">
+        <button onClick={() => removeQuestion(question.idPregunta)} className="p-2 rounded-lg hover:bg-red-50 text-gray-500 hover:text-red-500 transition-colors">
           <Trash2 size={16} />
         </button>
       </div>
@@ -99,13 +87,68 @@ const DraggableQuestion = ({
 
 export function ExamCreate() {
   const navigate = useNavigate();
+  const { id } = useParams<{ id: string }>();
+  const isEditing = Boolean(id);
+
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [isRandom, setIsRandom] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedQuestions, setSelectedQuestions] = useState<Question[]>([]);
+  
+  const [availableQuestions, setAvailableQuestions] = useState<IPreguntaListItem[]>([]);
+  const [loadingQuestions, setLoadingQuestions] = useState<boolean>(true);
+  const [selectedQuestions, setSelectedQuestions] = useState<IPreguntaListItem[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [loadingExam, setLoadingExam] = useState<boolean>(isEditing);
 
-  const handleSave = () => {
+  // Drawer para crear pregunta directamente desde esta pantalla
+  const [showQuestionDrawer, setShowQuestionDrawer] = useState(false);
+
+  const loadQuestions = useCallback(async () => {
+    try {
+      setLoadingQuestions(true);
+      const data = await PreguntaService.getAll();
+      setAvailableQuestions(data || []);
+      return data || [];
+    } catch (error: any) {
+      console.error("Error al cargar preguntas del banco:", error);
+      toast.error("No se pudieron cargar las preguntas del banco.");
+      return [];
+    } finally {
+      setLoadingQuestions(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadQuestions();
+  }, [loadQuestions]);
+
+  // Si estamos en modo edición, cargar datos del examen existente
+  useEffect(() => {
+    if (isEditing && id) {
+      setLoadingExam(true);
+      ExamenService.getById(id)
+        .then(exam => {
+          if (exam) {
+            setName(exam.nombreExamen || "");
+            setDescription(exam.descripcionExamen || "");
+            setIsRandom(Boolean(exam.ordenAleatorio));
+            if (exam.preguntasDetalle && exam.preguntasDetalle.length > 0) {
+              setSelectedQuestions(exam.preguntasDetalle);
+            }
+          }
+        })
+        .catch(err => {
+          console.error("Error al cargar examen para editar:", err);
+          toast.error("No se pudo cargar la información del examen.");
+        })
+        .finally(() => {
+          setLoadingExam(false);
+        });
+    }
+  }, [isEditing, id]);
+
+  const handleSave = async () => {
     if (!name.trim()) {
       toast.error("El nombre del examen es obligatorio");
       return;
@@ -119,15 +162,49 @@ export function ExamCreate() {
       return;
     }
 
-    toast.success("Examen creado correctamente en estado Borrador");
-    navigate("..");
+    try {
+      setSaving(true);
+      const payload: IExamenCreateRequest = {
+        nombreExamen: name.trim(),
+        descripcionExamen: description.trim(),
+        ordenAleatorio: isRandom,
+        preguntasIds: selectedQuestions.map(q => q.idPregunta)
+      };
+
+      if (isEditing && id) {
+        await ExamenService.update(id, payload);
+        toast.success("Examen actualizado correctamente");
+      } else {
+        await ExamenService.create(payload);
+        toast.success("Examen creado correctamente en estado Borrador");
+      }
+
+      navigate("..");
+    } catch (error: any) {
+      console.error("Error al guardar examen:", error);
+      toast.error(error.message || "Error al guardar el examen.");
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleToggleQuestion = (question: Question) => {
-    if (selectedQuestions.find(q => q.id === question.id)) {
-      setSelectedQuestions(prev => prev.filter(q => q.id !== question.id));
+  const handleToggleQuestion = (question: IPreguntaListItem) => {
+    if (selectedQuestions.find(q => q.idPregunta === question.idPregunta)) {
+      setSelectedQuestions(prev => prev.filter(q => q.idPregunta !== question.idPregunta));
     } else {
       setSelectedQuestions(prev => [...prev, question]);
+    }
+  };
+
+  const handleQuestionCreated = async (newQuestion?: IPreguntaListItem) => {
+    const updatedQuestions = await loadQuestions();
+    if (newQuestion) {
+      const found = updatedQuestions.find(q => q.idPregunta === newQuestion.idPregunta) || newQuestion;
+      setSelectedQuestions(prev => {
+        if (prev.some(q => q.idPregunta === found.idPregunta)) return prev;
+        return [...prev, found];
+      });
+      toast.success("Pregunta agregada a las seleccionadas.");
     }
   };
 
@@ -149,10 +226,19 @@ export function ExamCreate() {
     moveQuestion(index, index + 1);
   };
 
-  const filteredBank = AVAILABLE_QUESTIONS.filter(q => 
-    q.text.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    q.category.toLowerCase().includes(searchQuery.toLowerCase())
+  const filteredBank = availableQuestions.filter(q => 
+    q.enunciadoPregunta.toLowerCase().includes(searchQuery.toLowerCase()) || 
+    (q.categoria && q.categoria.toLowerCase().includes(searchQuery.toLowerCase()))
   );
+
+  if (loadingExam) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 text-gray-500">
+        <Loader2 className="animate-spin mb-3" size={36} style={{ color: colors.primary }} />
+        <p className="text-sm font-medium">Cargando información del examen...</p>
+      </div>
+    );
+  }
 
   return (
     <DndProvider backend={HTML5Backend}>
@@ -162,8 +248,12 @@ export function ExamCreate() {
             <ArrowLeft size={20} style={{ color: colors.textSecondary }} />
           </button>
           <div>
-            <h1 className="text-2xl font-bold" style={{ color: colors.textPrimary }}>Nuevo Examen Teórico</h1>
-            <p className="text-sm mt-1" style={{ color: colors.textSecondary }}>Crea un examen a partir del banco de preguntas</p>
+            <h1 className="text-2xl font-bold" style={{ color: colors.textPrimary }}>
+              {isEditing ? "Editar Examen Teórico" : "Nuevo Examen Teórico"}
+            </h1>
+            <p className="text-sm mt-1" style={{ color: colors.textSecondary }}>
+              {isEditing ? "Modifica los datos y preguntas del examen" : "Crea un examen a partir del banco de preguntas"}
+            </p>
           </div>
         </div>
 
@@ -201,7 +291,7 @@ export function ExamCreate() {
                     label={
                       <div>
                         <span className="text-sm font-medium block" style={{ color: colors.textPrimary }}>Orden Aleatorio de Preguntas</span>
-                        <span className="text-xs text-gray-500">Si se activa, el orden definido aquí será ignorado y cada empleado verá las preguntas en distinto orden.</span>
+                        <span className="text-xs text-gray-500">Si se activa, las preguntas se mostrarán en orden aleatorio en cada intento del empleado.</span>
                       </div>
                     }
                   />
@@ -213,10 +303,21 @@ export function ExamCreate() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Question Bank (Left) */}
               <div className="bg-card p-5 rounded-2xl border flex flex-col h-[600px]" style={{ borderColor: colors.border }}>
-                <h3 className="font-semibold mb-4 flex items-center gap-2" style={{ color: colors.textPrimary }}>
-                  Banco de Preguntas
-                  <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">{AVAILABLE_QUESTIONS.length}</span>
-                </h3>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="font-semibold flex items-center gap-2" style={{ color: colors.textPrimary }}>
+                    Banco de Preguntas
+                    <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">{availableQuestions.length}</span>
+                  </h3>
+                  {/* Botón para crear nueva pregunta desde aquí mismo */}
+                  <button
+                    onClick={() => setShowQuestionDrawer(true)}
+                    className="text-xs font-semibold px-2.5 py-1.5 rounded-lg flex items-center gap-1 border hover:bg-gray-50 transition-colors"
+                    style={{ borderColor: colors.primary, color: colors.primary }}
+                    title="Crear nueva pregunta y agregarla a este examen"
+                  >
+                    <Plus size={13} /> Nueva Pregunta
+                  </button>
+                </div>
                 
                 <div className="relative mb-4">
                   <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -231,14 +332,27 @@ export function ExamCreate() {
                 </div>
 
                 <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-                  {filteredBank.length === 0 ? (
-                    <div className="text-center py-10 text-gray-500 text-sm">No se encontraron preguntas</div>
+                  {loadingQuestions ? (
+                    <div className="flex flex-col items-center justify-center h-48 text-gray-400">
+                      <Loader2 className="animate-spin mb-2" size={24} style={{ color: colors.primary }} />
+                      <span className="text-xs">Cargando preguntas...</span>
+                    </div>
+                  ) : filteredBank.length === 0 ? (
+                    <div className="text-center py-10 text-gray-500 text-sm">
+                      <p>No se encontraron preguntas</p>
+                      <button 
+                        onClick={() => setShowQuestionDrawer(true)}
+                        className="mt-2 text-xs font-semibold text-blue-600 hover:underline"
+                      >
+                        Crear una pregunta ahora
+                      </button>
+                    </div>
                   ) : (
                     filteredBank.map(q => {
-                      const isSelected = selectedQuestions.some(sq => sq.id === q.id);
+                      const isSelected = selectedQuestions.some(sq => sq.idPregunta === q.idPregunta);
                       return (
                         <div 
-                          key={q.id}
+                          key={q.idPregunta}
                           onClick={() => handleToggleQuestion(q)}
                           className={`p-3 border rounded-xl cursor-pointer transition-colors ${isSelected ? 'bg-blue-50/50 border-blue-200' : 'bg-card hover:bg-gray-50'}`}
                           style={{ borderColor: isSelected ? colors.primary : colors.border }}
@@ -250,10 +364,12 @@ export function ExamCreate() {
                               </div>
                             </div>
                             <div>
-                              <p className="text-sm font-medium line-clamp-2" style={{ color: colors.textPrimary }}>{q.text}</p>
-                              <span className="inline-block mt-1.5 text-[11px] px-2 py-0.5 rounded font-medium bg-gray-100 text-gray-600">
-                                {q.category}
-                              </span>
+                              <p className="text-sm font-medium line-clamp-2" style={{ color: colors.textPrimary }}>{q.enunciadoPregunta}</p>
+                              {q.categoria && (
+                                <span className="inline-block mt-1.5 text-[11px] px-2 py-0.5 rounded font-medium bg-gray-100 text-gray-600">
+                                  {q.categoria}
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -277,17 +393,17 @@ export function ExamCreate() {
                         <Plus size={24} className="text-gray-400" />
                       </div>
                       <p className="text-sm font-medium text-gray-700 mb-1">Ninguna pregunta seleccionada</p>
-                      <p className="text-xs">Selecciona preguntas del panel izquierdo para añadirlas a tu examen.</p>
+                      <p className="text-xs">Selecciona preguntas del panel izquierdo o crea una nueva para añadirla.</p>
                     </div>
                   ) : (
                     <div>
                       {selectedQuestions.map((q, index) => (
                         <DraggableQuestion
-                          key={q.id}
+                          key={q.idPregunta}
                           index={index}
                           question={q}
                           moveQuestion={moveQuestion}
-                          removeQuestion={(id) => setSelectedQuestions(prev => prev.filter(x => x.id !== id))}
+                          removeQuestion={(id) => setSelectedQuestions(prev => prev.filter(x => x.idPregunta !== id))}
                           moveUp={moveUp}
                           moveDown={moveDown}
                           total={selectedQuestions.length}
@@ -315,15 +431,20 @@ export function ExamCreate() {
                   <span className="font-medium" style={{ color: colors.textPrimary }}>{isRandom ? "Aleatorio" : "Fijo"}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span style={{ color: colors.textSecondary }}>Estado inicial:</span>
-                  <span className="font-medium text-orange-600 bg-orange-50 px-2 py-0.5 rounded-md">Borrador</span>
+                  <span style={{ color: colors.textSecondary }}>Estado:</span>
+                  <span className="font-medium text-orange-600 bg-orange-50 px-2 py-0.5 rounded-md">
+                    {isEditing ? "Edición" : "Borrador"}
+                  </span>
                 </div>
               </div>
 
               <div className="flex flex-col gap-3">
-                <PrimaryBtn onClick={handleSave} className="w-full justify-center">Guardar Examen</PrimaryBtn>
+                <PrimaryBtn onClick={handleSave} disabled={saving} className="w-full justify-center">
+                  {saving ? "Guardando..." : (isEditing ? "Guardar Cambios" : "Guardar Examen")}
+                </PrimaryBtn>
                 <button 
                   onClick={() => navigate("..")} 
+                  disabled={saving}
                   className="w-full py-2.5 px-4 rounded-xl text-sm font-semibold border transition-colors hover:bg-gray-50"
                   style={{ borderColor: colors.border, color: colors.textPrimary }}
                 >
@@ -334,6 +455,14 @@ export function ExamCreate() {
           </div>
         </div>
       </div>
+
+      {/* Drawer para crear pregunta inline */}
+      {showQuestionDrawer && (
+        <QuestionDrawer
+          onClose={() => setShowQuestionDrawer(false)}
+          onSuccess={handleQuestionCreated}
+        />
+      )}
     </DndProvider>
   );
 }
