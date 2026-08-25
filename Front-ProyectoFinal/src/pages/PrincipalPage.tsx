@@ -1,29 +1,37 @@
 import { useAuth } from "../contexts/AuthContext";
+import { useLocation } from "react-router-dom";
 import { AdminDashboard } from "../components/admin/AdminDashboard";
 import { CompanyDashboard } from "../components/company/CompanyDashboard";
 import { CoordinatorDashboard } from "../components/coordinator/CoordinatorDashboard";
 import { EmployeeDashboard } from "../components/employee/EmployeeDashboard";
 
 export default function PrincipalPage() {
-  const { currentRole } = useAuth();
+  const { currentRole, allowedPaths } = useAuth();
+  const location = useLocation();
 
   // Si no hay un rol actualmente (caso borde, porque el enrutador fuerza a seleccionar),
   // mostramos un placeholder o retornamos null.
   if (!currentRole) return null;
 
-  // Renderizar el Dashboard correspondiente según el rol
-  if (currentRole === "ROLE_ADMIN") {
-    return <AdminDashboard />;
+  // 1. Determinar por URL actual
+  if (location.pathname === '/admin') return <AdminDashboard />;
+  if (location.pathname === '/company') return <CompanyDashboard />;
+  if (location.pathname === '/coordinator') return <CoordinatorDashboard />;
+  if (location.pathname === '/employee') return <EmployeeDashboard />;
+
+  // 2. Si estamos en '/' (o ruta genérica), inferir el dashboard basado en los allowedPaths
+  if (allowedPaths && allowedPaths.length > 0) {
+    if (allowedPaths.some(p => p.url === '/admin')) return <AdminDashboard />;
+    if (allowedPaths.some(p => p.url === '/company')) return <CompanyDashboard />;
+    if (allowedPaths.some(p => p.url === '/coordinator')) return <CoordinatorDashboard />;
+    if (allowedPaths.some(p => p.url === '/employee')) return <EmployeeDashboard />;
   }
 
-  if (currentRole === "ROLE_COMPANY") {
-    return <CompanyDashboard />;
-  }
+  // 3. Fallback a los roles por defecto
+  if (currentRole === "ROLE_ADMIN") return <AdminDashboard />;
+  if (currentRole === "ROLE_COMPANY") return <CompanyDashboard />;
+  if (currentRole === "ROLE_COORDINATOR") return <CoordinatorDashboard />;
 
-  if (currentRole === "ROLE_COORDINATOR") {
-    return <CoordinatorDashboard />;
-  }
-
-  // Fallback a Empleado para usuarios normales o roles desconocidos
+  // Fallback final a Empleado
   return <EmployeeDashboard />;
 }
