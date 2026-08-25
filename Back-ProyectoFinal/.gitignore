@@ -3,6 +3,7 @@
 # -----------------------------
 /build/
 .gradle/**
+.scannerwork/
 
 # -----------------------------
 # Archivos de Java
