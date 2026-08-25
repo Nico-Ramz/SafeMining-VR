@@ -14,6 +14,5 @@ public class EndpointResponseDTO {
     private Long id;
     private String metodo;
     private String path;
-    private Boolean adminOnly;
     private String descripcion;
 }

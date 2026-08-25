@@ -32,7 +32,6 @@ public class EndpointService {
         Endpoint endpoint = Endpoint.builder()
                 .metodo(metodo)
                 .path(path)
-                .adminOnly(request.getAdminOnly() != null ? request.getAdminOnly() : false)
                 .descripcion(request.getDescripcion())
                 .build();
 
@@ -51,7 +50,6 @@ public class EndpointService {
                 Endpoint endpoint = Endpoint.builder()
                         .metodo(metodo)
                         .path(path)
-                        .adminOnly(req.getAdminOnly() != null ? req.getAdminOnly() : false)
                         .descripcion(req.getDescripcion())
                         .build();
                 createdList.add(mapToDTO(endpointRepository.save(endpoint)));
@@ -90,7 +88,6 @@ public class EndpointService {
 
         endpoint.setMetodo(metodo);
         endpoint.setPath(path);
-        endpoint.setAdminOnly(request.getAdminOnly() != null ? request.getAdminOnly() : endpoint.getAdminOnly());
         endpoint.setDescripcion(request.getDescripcion());
 
         Endpoint updated = endpointRepository.save(endpoint);
@@ -117,7 +114,6 @@ public class EndpointService {
                 .id(endpoint.getId())
                 .metodo(endpoint.getMetodo())
                 .path(endpoint.getPath())
-                .adminOnly(endpoint.getAdminOnly())
                 .descripcion(endpoint.getDescripcion())
                 .build();
     }

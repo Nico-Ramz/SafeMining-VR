@@ -76,7 +76,6 @@ public class EndpointAutoDiscoveryService {
                     EndpointRequestDTO dto = EndpointRequestDTO.builder()
                             .metodo(method)
                             .path(pattern)
-                            .adminOnly(false) // Por defecto
                             .descripcion(description)
                             .build();
                             

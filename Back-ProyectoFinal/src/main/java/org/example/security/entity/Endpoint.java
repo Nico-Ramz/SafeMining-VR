@@ -24,9 +24,6 @@ public class Endpoint {
     @Column(name = "path", nullable = false)
     private String path;
 
-    @Column(name = "admin_only")
-    private Boolean adminOnly;
-
     @Column(name = "descripcion")
     private String descripcion;
 }

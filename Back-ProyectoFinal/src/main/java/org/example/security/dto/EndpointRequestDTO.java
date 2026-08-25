@@ -18,7 +18,5 @@ public class EndpointRequestDTO {
     @NotBlank(message = "El path es obligatorio")
     private String path;
 
-    private Boolean adminOnly;
-
     private String descripcion;
 }

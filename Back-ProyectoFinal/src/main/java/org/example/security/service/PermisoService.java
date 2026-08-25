@@ -78,7 +78,6 @@ public class PermisoService {
                         .id(endpoint.getId())
                         .metodo(endpoint.getMetodo())
                         .path(endpoint.getPath())
-                        .adminOnly(endpoint.getAdminOnly())
                         .descripcion(endpoint.getDescripcion())
                         .build());
             }
@@ -213,7 +212,6 @@ public class PermisoService {
                         .id(pe.getEndpoint().getId())
                         .metodo(pe.getEndpoint().getMetodo())
                         .path(pe.getEndpoint().getPath())
-                        .adminOnly(pe.getEndpoint().getAdminOnly())
                         .descripcion(pe.getEndpoint().getDescripcion())
                         .build())
                 .collect(Collectors.toList());
