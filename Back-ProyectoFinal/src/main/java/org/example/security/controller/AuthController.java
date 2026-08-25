@@ -99,15 +99,33 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody AuthRequest request) {
-        try {
-            authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword())
-            );
-        } catch (BadCredentialsException ex) {
-            return ResponseEntity.status(401).body("Credenciales inválidas");
+        if (request.getUsername() == null || request.getPassword() == null) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Usuario y contraseña requeridos"));
         }
 
-        UserDetails ud = userDetailsService.loadUserByUsername(request.getUsername());
+        AppUser user = userRepository.findByUsername(request.getUsername().trim()).orElse(null);
+        if (user != null) {
+            if (user.getFechaHoraBaja() != null) {
+                return ResponseEntity.status(403).body(Map.of("message", "Tu cuenta de usuario ha sido desactivada. Contacta al administrador."));
+            }
+            if (user.getEmpresa() != null && user.getEmpresa().getFechaBajaEmpresa() != null) {
+                return ResponseEntity.status(403).body(Map.of("message", "La empresa (" + user.getEmpresa().getRazonSocialEmpresa() + ") asociada a esta cuenta se encuentra desactivada."));
+            }
+        }
+
+        try {
+            authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(request.getUsername().trim(), request.getPassword())
+            );
+        } catch (org.springframework.security.authentication.DisabledException ex) {
+            return ResponseEntity.status(403).body(Map.of("message", "La cuenta o su empresa asociada se encuentra desactivada."));
+        } catch (BadCredentialsException ex) {
+            return ResponseEntity.status(401).body(Map.of("message", "Credenciales inválidas. Verifica tu usuario y contraseña."));
+        } catch (Exception ex) {
+            return ResponseEntity.status(401).body(Map.of("message", "Error al iniciar sesión: " + ex.getMessage()));
+        }
+
+        UserDetails ud = userDetailsService.loadUserByUsername(request.getUsername().trim());
         String token = jwtService.generateToken(ud);
 
         List<String> roles = ud.getAuthorities().stream().map(auth -> auth.getAuthority()).toList();

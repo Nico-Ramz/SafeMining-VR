@@ -101,4 +101,38 @@ public class EmpresaController {
     ) {
         return ResponseEntity.ok(empresaService.toggleCompanyUserStatus(id, userId));
     }
+
+    // ========================================================
+    // ENDPOINTS CONTEXTUALES DE LA EMPRESA DEL USUARIO AUTENTICADO
+    // ========================================================
+
+    @GetMapping("/my-company")
+    public ResponseEntity<EmpresaResponseDTO> getMyCompany(Authentication auth) {
+        String currentUsername = auth != null ? auth.getName() : null;
+        return ResponseEntity.ok(empresaService.getMyCompany(currentUsername));
+    }
+
+    @GetMapping("/my-company/users")
+    public ResponseEntity<List<UserResponseDTO>> getMyCompanyUsers(Authentication auth) {
+        String currentUsername = auth != null ? auth.getName() : null;
+        return ResponseEntity.ok(empresaService.getMyCompanyUsers(currentUsername));
+    }
+
+    @PostMapping("/my-company/users")
+    public ResponseEntity<UserResponseDTO> createMyCompanyUser(
+            @Valid @RequestBody CreateCompanyUserDTO dto,
+            Authentication auth
+    ) {
+        String currentUsername = auth != null ? auth.getName() : null;
+        return ResponseEntity.status(HttpStatus.CREATED).body(empresaService.createMyCompanyUser(dto, currentUsername));
+    }
+
+    @DeleteMapping("/my-company/users/{userId}")
+    public ResponseEntity<UserResponseDTO> toggleMyCompanyUserStatus(
+            @PathVariable Long userId,
+            Authentication auth
+    ) {
+        String currentUsername = auth != null ? auth.getName() : null;
+        return ResponseEntity.ok(empresaService.toggleMyCompanyUserStatus(userId, currentUsername));
+    }
 }

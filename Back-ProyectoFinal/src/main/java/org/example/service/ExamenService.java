@@ -154,11 +154,16 @@ public class ExamenService {
 
         List<PreguntaResponseDTO> preguntasDetalle = new ArrayList<>();
         if (examen.getExamenPreguntas() != null) {
-            preguntasDetalle = examen.getExamenPreguntas().stream()
-                    .filter(ep -> ep.getFechaBajaExamenPregunta() == null && ep.getPregunta() != null)
+            Map<Long, PreguntaResponseDTO> uniquePreguntas = new java.util.LinkedHashMap<>();
+            examen.getExamenPreguntas().stream()
+                    .filter(ep -> ep.getFechaBajaExamenPregunta() == null && ep.getPregunta() != null && ep.getPregunta().getFechaBajaPregunta() == null)
                     .sorted(Comparator.comparingInt(ep -> ep.getOrdenExamenPregunta() != null ? ep.getOrdenExamenPregunta() : 0))
-                    .map(ep -> preguntaService.mapToDTO(ep.getPregunta()))
-                    .collect(Collectors.toList());
+                    .forEach(ep -> {
+                        if (!uniquePreguntas.containsKey(ep.getPregunta().getIdPregunta())) {
+                            uniquePreguntas.put(ep.getPregunta().getIdPregunta(), preguntaService.mapToDTO(ep.getPregunta()));
+                        }
+                    });
+            preguntasDetalle = new ArrayList<>(uniquePreguntas.values());
         }
 
         return ExamenResponseDTO.builder()
@@ -192,7 +197,9 @@ public class ExamenService {
     private int calculatePreguntasCount(Examen examen) {
         if (examen.getExamenPreguntas() == null) return 0;
         return (int) examen.getExamenPreguntas().stream()
-                .filter(ep -> ep.getFechaBajaExamenPregunta() == null)
+                .filter(ep -> ep.getFechaBajaExamenPregunta() == null && ep.getPregunta() != null && ep.getPregunta().getFechaBajaPregunta() == null)
+                .map(ep -> ep.getPregunta().getIdPregunta())
+                .distinct()
                 .count();
     }
 

@@ -2,6 +2,8 @@ package org.example.security.service;
 
 import lombok.RequiredArgsConstructor;
 
+import org.example.entity.Empresa;
+import org.example.repository.EmpresaRepository;
 import org.example.security.entity.AppUser;
 import org.example.security.entity.Role;
 import org.example.security.repository.PermisoRepository;
@@ -26,6 +28,7 @@ public class AdminSecurityService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final EmpresaRepository empresaRepository;
     private final PasswordEncoder passwordEncoder;
     private final RolPermisoRepository rolPermisoRepository;
     private final PermisoRepository permisoRepository;
@@ -55,24 +58,44 @@ public class AdminSecurityService {
 
     @Transactional
     public void createNewUser(String username, String email, String rawPassword, List<String> roleNames) {
-        createNewUser(username, email, rawPassword, roleNames, null);
+        createNewUser(username, email, rawPassword, roleNames, null, null);
     }
 
     @Transactional
-    public void createNewUser(String username, String email, String rawPassword, List<String> roleNames, String currentUsername) {
+    public void createNewUser(String username, String email, String rawPassword, List<String> roleNames, Long idEmpresa, String currentUsername) {
         validationService.validateUserUniqueness(username, email, null);
 
         AppUser currentUser = currentUsername != null ? userRepository.findByUsername(currentUsername).orElse(null) : null;
+        boolean isCreatorAdmin = currentUser != null && currentUser.getRoles().stream().anyMatch(r -> "ROLE_ADMIN".equals(r.getName()));
 
         AppUser newUser = new AppUser();
         newUser.setUsername(username);
         newUser.setEmail(email);
         newUser.setPassword(passwordEncoder.encode(rawPassword));
 
+        // Asignación de empresa según el rol del creador
+        if (isCreatorAdmin) {
+            if (idEmpresa != null) {
+                Empresa empresa = empresaRepository.findById(idEmpresa)
+                        .orElseThrow(() -> new RuntimeException("Empresa no encontrada con ID: " + idEmpresa));
+                newUser.setEmpresa(empresa);
+            } else {
+                newUser.setEmpresa(null); // Sin empresa para Administradores Globales
+            }
+        } else {
+            // Si el creador no es admin (ej: ROLE_COMPANY), asigna forzosamente su propia empresa
+            if (currentUser != null && currentUser.getEmpresa() != null) {
+                newUser.setEmpresa(currentUser.getEmpresa());
+            }
+        }
+
         if (roleNames != null) {
             for (String name : roleNames) {
                 Role role = roleRepository.findByName(name)
                         .orElseThrow(() -> new RuntimeException("Rol no encontrado: " + name));
+                if (!isCreatorAdmin && Boolean.TRUE.equals(role.getAdminOnly())) {
+                    throw new IllegalArgumentException("No tienes permisos para asignar el rol exclusivo de administrador: " + name);
+                }
                 newUser.addRole(role, currentUser);
             }
         }
@@ -81,8 +104,28 @@ public class AdminSecurityService {
     }
 
     @Transactional
-    public void updateUser(Long userId, String username, String email, List<String> roleNames, String currentUsername) {
+    public void updateUser(Long userId, String username, String email, List<String> roleNames, Long idEmpresa, String currentUsername) {
         AppUser user = userRepository.findById(userId).orElseThrow(() -> new RuntimeException("Usuario no encontrado."));
+
+        AppUser currentUser = currentUsername != null ? userRepository.findByUsername(currentUsername).orElse(null) : null;
+        boolean isCreatorAdmin = currentUser != null && currentUser.getRoles().stream().anyMatch(r -> "ROLE_ADMIN".equals(r.getName()));
+
+        if (!isCreatorAdmin && currentUser != null && currentUser.getEmpresa() != null) {
+            if (user.getEmpresa() == null || !user.getEmpresa().getIdEmpresa().equals(currentUser.getEmpresa().getIdEmpresa())) {
+                throw new IllegalArgumentException("No puedes editar un usuario de otra empresa.");
+            }
+        }
+
+        // Si es ADMIN, permitir actualizar o remover la empresa asignada
+        if (isCreatorAdmin) {
+            if (idEmpresa != null) {
+                Empresa empresa = empresaRepository.findById(idEmpresa)
+                        .orElseThrow(() -> new RuntimeException("Empresa no encontrada con ID: " + idEmpresa));
+                user.setEmpresa(empresa);
+            } else {
+                user.setEmpresa(null);
+            }
+        }
 
         // REGLA: El admin no puede quitarse su propio rol ROLE_ADMIN
         if (user.getUsername().equals(currentUsername) && (roleNames == null || !roleNames.contains("ROLE_ADMIN"))) {
@@ -94,8 +137,6 @@ public class AdminSecurityService {
 
         user.setUsername(username);
         user.setEmail(email);
-
-        AppUser currentUser = currentUsername != null ? userRepository.findByUsername(currentUsername).orElse(null) : null;
 
         if (roleNames != null) {
             // Desasignar roles que ya no estén en la lista
@@ -110,6 +151,9 @@ public class AdminSecurityService {
             for (String rName : roleNames) {
                 Role role = roleRepository.findByName(rName)
                         .orElseThrow(() -> new RuntimeException("Rol no encontrado: " + rName));
+                if (!isCreatorAdmin && Boolean.TRUE.equals(role.getAdminOnly())) {
+                    throw new IllegalArgumentException("No tienes permisos para asignar el rol exclusivo de administrador: " + rName);
+                }
                 user.addRole(role, currentUser);
             }
         }
@@ -120,8 +164,16 @@ public class AdminSecurityService {
     @Transactional
     public void logicallyDeleteUser(Long userId, String currentUsername) {
         AppUser user = userRepository.findById(userId).orElseThrow(() -> new RuntimeException("Usuario no encontrado."));
+        AppUser currentUser = currentUsername != null ? userRepository.findByUsername(currentUsername).orElse(null) : null;
+        boolean isCreatorAdmin = currentUser != null && currentUser.getRoles().stream().anyMatch(r -> "ROLE_ADMIN".equals(r.getName()));
 
-        // REGLA: El admin no puede darse de baja a sí mismo
+        if (!isCreatorAdmin && currentUser != null && currentUser.getEmpresa() != null) {
+            if (user.getEmpresa() == null || !user.getEmpresa().getIdEmpresa().equals(currentUser.getEmpresa().getIdEmpresa())) {
+                throw new IllegalArgumentException("No puedes modificar un usuario de otra empresa.");
+            }
+        }
+
+        // REGLA: El usuario no puede darse de baja a sí mismo
         if (user.getUsername().equals(currentUsername) && user.getFechaHoraBaja() == null) {
             throw new IllegalArgumentException("Seguridad: No puedes dar de baja tu propia cuenta.");
         }

@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("api/v1/admin/security")
+@RequestMapping("/api/v1/admin/security")
 @RequiredArgsConstructor
 @CrossOrigin(origins = "*")
 public class AdminSecurityController {
@@ -24,16 +24,16 @@ public class AdminSecurityController {
     // --- ENDPOINTS DE USUARIOS ---
 
     @GetMapping("/users")
-    @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('COMPANY') or @securityAccessService.hasAccess(authentication)")
     public ResponseEntity<?> getAllUsers() {
         return ResponseEntity.ok(adminSecurityService.getAllUsers());
     }
 
     @PostMapping("/users")
-    @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('COMPANY') or @securityAccessService.hasAccess(authentication)")
     public ResponseEntity<?> createUser(@RequestBody CreateUserRequest request, Authentication auth) {
         try {
-            adminSecurityService.createNewUser(request.getUsername(), request.getEmail(), request.getPassword(), request.getRoles(), auth != null ? auth.getName() : null);
+            adminSecurityService.createNewUser(request.getUsername(), request.getEmail(), request.getPassword(), request.getRoles(), request.getIdEmpresa(), auth != null ? auth.getName() : null);
             return ResponseEntity.ok(Map.of("message", "Usuario creado correctamente."));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
@@ -41,11 +41,11 @@ public class AdminSecurityController {
     }
 
     @PutMapping("/users/{id}")
-    @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('COMPANY') or @securityAccessService.hasAccess(authentication)")
     public ResponseEntity<?> updateUser(@PathVariable Long id, @RequestBody UpdateUserRequest request, Authentication auth) {
         try {
             // Pasamos el username del que ejecuta la acción (auth.getName())
-            adminSecurityService.updateUser(id, request.getUsername(), request.getEmail(), request.getRoles(), auth.getName());
+            adminSecurityService.updateUser(id, request.getUsername(), request.getEmail(), request.getRoles(), request.getIdEmpresa(), auth != null ? auth.getName() : null);
             return ResponseEntity.ok(Map.of("message", "Usuario actualizado correctamente."));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
@@ -53,7 +53,7 @@ public class AdminSecurityController {
     }
 
     @DeleteMapping("/users/{id}")
-    @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('COMPANY') or @securityAccessService.hasAccess(authentication)")
     public ResponseEntity<?> toggleUserStatus(@PathVariable Long id, Authentication auth) {
         try {
             adminSecurityService.logicallyDeleteUser(id, auth.getName());
@@ -66,7 +66,7 @@ public class AdminSecurityController {
     // --- ENDPOINTS DE ROLES ---
 
     @GetMapping("/roles")
-    @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
+    @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication) or isAuthenticated()")
     public ResponseEntity<?> getAllRoles() {
         return ResponseEntity.ok(adminSecurityService.getAllRoles());
     }

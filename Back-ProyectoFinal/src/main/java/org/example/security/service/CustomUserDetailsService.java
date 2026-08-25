@@ -22,6 +22,10 @@ public class CustomUserDetailsService implements UserDetailsService {
         AppUser appUser = userRepository.findByUsername(username)
                 .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado: " + username));
 
+        // ⚡ El usuario está habilitado si no tiene fecha de baja y su empresa tampoco tiene fecha de baja
+        boolean isEnabled = appUser.getFechaHoraBaja() == null &&
+                (appUser.getEmpresa() == null || appUser.getEmpresa().getFechaBajaEmpresa() == null);
+
         // ⚡ Convertimos el Set de roles en GrantedAuthorities
         var authorities = appUser.getRoles().stream()
                 .map(role -> new SimpleGrantedAuthority(role.getName()))
@@ -30,6 +34,10 @@ public class CustomUserDetailsService implements UserDetailsService {
         return new org.springframework.security.core.userdetails.User(
                 appUser.getUsername(),
                 appUser.getPassword(),
+                isEnabled,
+                true,
+                true,
+                true,
                 authorities
         );
     }

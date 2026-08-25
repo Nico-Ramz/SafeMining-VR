@@ -94,10 +94,30 @@ public class EmpresaService {
         Empresa empresa = empresaRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Empresa no encontrada con ID: " + id));
 
-        if (empresa.getFechaBajaEmpresa() == null) {
-            empresa.setFechaBajaEmpresa(LocalDateTime.now());
+        boolean isDeactivating = (empresa.getFechaBajaEmpresa() == null);
+        LocalDateTime now = LocalDateTime.now();
+
+        if (isDeactivating) {
+            empresa.setFechaBajaEmpresa(now);
+
+            // Desactivar en cascada todas las cuentas asociadas a esta empresa
+            List<AppUser> users = userRepository.findByEmpresaIdEmpresa(id);
+            for (AppUser u : users) {
+                if (u.getFechaHoraBaja() == null) {
+                    u.setFechaHoraBaja(now);
+                    userRepository.save(u);
+                }
+            }
         } else {
-            empresa.setFechaBajaEmpresa(null); // Reactivación
+            // Reactivación de la empresa
+            empresa.setFechaBajaEmpresa(null);
+
+            // Reactivar en cascada todas las cuentas asociadas a esta empresa
+            List<AppUser> users = userRepository.findByEmpresaIdEmpresa(id);
+            for (AppUser u : users) {
+                u.setFechaHoraBaja(null);
+                userRepository.save(u);
+            }
         }
 
         Empresa updated = empresaRepository.save(empresa);
@@ -253,6 +273,46 @@ public class EmpresaService {
                 .idEmpresa(user.getEmpresa() != null ? user.getEmpresa().getIdEmpresa() : null)
                 .nombreEmpresa(user.getEmpresa() != null ? user.getEmpresa().getRazonSocialEmpresa() : null)
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public EmpresaResponseDTO getMyCompany(String currentUsername) {
+        AppUser user = userRepository.findByUsername(currentUsername)
+                .orElseThrow(() -> new RuntimeException("Usuario autenticado no encontrado: " + currentUsername));
+        if (user.getEmpresa() == null) {
+            throw new RuntimeException("El usuario no tiene una empresa asignada.");
+        }
+        return mapToDTO(user.getEmpresa());
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserResponseDTO> getMyCompanyUsers(String currentUsername) {
+        AppUser user = userRepository.findByUsername(currentUsername)
+                .orElseThrow(() -> new RuntimeException("Usuario autenticado no encontrado: " + currentUsername));
+        if (user.getEmpresa() == null) {
+            throw new RuntimeException("El usuario no tiene una empresa asignada.");
+        }
+        return getCompanyUsers(user.getEmpresa().getIdEmpresa());
+    }
+
+    @Transactional
+    public UserResponseDTO createMyCompanyUser(CreateCompanyUserDTO dto, String currentUsername) {
+        AppUser user = userRepository.findByUsername(currentUsername)
+                .orElseThrow(() -> new RuntimeException("Usuario autenticado no encontrado: " + currentUsername));
+        if (user.getEmpresa() == null) {
+            throw new RuntimeException("El usuario no tiene una empresa asignada.");
+        }
+        return createCompanyUser(user.getEmpresa().getIdEmpresa(), dto, currentUsername);
+    }
+
+    @Transactional
+    public UserResponseDTO toggleMyCompanyUserStatus(Long userId, String currentUsername) {
+        AppUser user = userRepository.findByUsername(currentUsername)
+                .orElseThrow(() -> new RuntimeException("Usuario autenticado no encontrado: " + currentUsername));
+        if (user.getEmpresa() == null) {
+            throw new RuntimeException("El usuario no tiene una empresa asignada.");
+        }
+        return toggleCompanyUserStatus(user.getEmpresa().getIdEmpresa(), userId);
     }
 
     public EmpresaResponseDTO mapToDTO(Empresa empresa) {
