@@ -243,7 +243,6 @@ export function PermissionsScreen() {
                           <div className="flex items-center gap-2">
                             <span className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-[10px] font-bold">{ep.metodo}</span>
                             <span className="font-mono text-sm truncate">{ep.path}</span>
-                            {ep.adminOnly && <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded">Admin</span>}
                           </div>
                           <div className="text-xs mt-0.5" style={{ color: colors.textSecondary }}>{ep.descripcion}</div>
                         </div>

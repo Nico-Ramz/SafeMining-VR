@@ -2,7 +2,6 @@ export interface IEndpoint {
   id?: number;
   metodo: string;
   path: string;
-  adminOnly: boolean;
   descripcion: string;
 }
 
