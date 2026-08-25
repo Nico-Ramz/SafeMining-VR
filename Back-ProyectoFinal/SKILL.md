@@ -93,3 +93,13 @@ public class NuevaEntidadGenerica extends BaseTenantEntity {
 
 ### Regla 4: Verificación de Transacciones
 Al crear métodos personalizados en servicios que no usen los métodos por defecto de Spring Data (como `findAll`), asegúrate de que el método tenga `@Transactional` para garantizar que el aspecto inyecte los filtros correctamente en la sesión.
+
+### Regla 5: Inicialización de Seguridad Dinámica (`DataInitializer`)
+El control de acceso a los endpoints en controladores **jamás debe estar hardcodeado** con roles específicos (ej. `@PreAuthorize("hasRole('ADMIN')")`). Todo acceso debe validarse exclusivamente mediante:
+`@PreAuthorize("@securityAccessService.hasAccess(authentication)")` a nivel de clase del `@RestController`.
+
+Para hacer esto posible, el `DataInitializer.java` es el encargado de:
+1. Asegurar que los endpoints sean descubiertos y registrados en la base de datos de manera dinámica (`EndpointAutoDiscoveryService`).
+2. Vincular automáticamente dichos endpoints a los roles predeterminados (Ej. `ROLE_ADMIN` recibe todo el set de endpoints por defecto) usando la tabla intermedia de permisos.
+
+**Si modificas o creas un nuevo Controlador:** Simplemente añade la validación de `securityAccessService` y deja que el `DataInitializer` (o la configuración desde Frontend) dictamine el acceso en base de datos.

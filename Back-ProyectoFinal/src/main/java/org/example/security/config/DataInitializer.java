@@ -36,13 +36,8 @@ public class DataInitializer implements CommandLineRunner {
         // Ejecutar el autodescubrimiento primero para asegurar que los endpoints existan en BD.
         endpointAutoDiscoveryService.discoverEndpoints();
 
-        // Inicializar rutas y roles si la tabla está vacía o faltan los permisos base
-        boolean needsInit = frontendPathRepository.count() == 0 || 
-                            permisoRepository.findByModulo("ACCESOS_BASE_ROLE_ADMIN").isEmpty() ||
-                            permisoEndpointRepository.count() < 50; // Force assignment if endpoints are missing
-        if (needsInit) {
-            initPathsAndRoles();
-        }
+        // Inicializar rutas y roles
+        initPathsAndRoles();
     }
 
     private void initPathsAndRoles() {
@@ -85,12 +80,13 @@ public class DataInitializer implements CommandLineRunner {
         );
 
         assignPathsAndEndpointsToRole("ROLE_COMPANY", 
-            Arrays.asList(compPanel, compUsuarios, compRoles, compProgramas, compExamenes, profile, help),
+            Arrays.asList(compPanel, compUsuarios, compRoles, compProgramas, compExamenes, adminRoles, profile, help),
             allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/empresa") || 
                                              e.getPath().startsWith("/api/v1/examenes") || 
                                              e.getPath().startsWith("/api/v1/programa-examen") || 
                                              e.getPath().startsWith("/api/v1/preguntas") || 
                                              e.getPath().startsWith("/api/v1/auth") || 
+                                             e.getPath().startsWith("/api/v1/admin/security") ||
                                              e.getPath().startsWith("/api/v1/profile")).collect(Collectors.toList())
         );
 
