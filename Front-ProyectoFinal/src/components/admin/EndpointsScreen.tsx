@@ -11,10 +11,8 @@ export function EndpointsScreen() {
   const [showModal, setShowModal] = useState(false);
   const [editingEndpoint, setEditingEndpoint] = useState<IEndpoint | null>(null);
 
-  // Form state
   const [metodo, setMetodo] = useState("GET");
   const [path, setPath] = useState("");
-  const [adminOnly, setAdminOnly] = useState(false);
   const [descripcion, setDescripcion] = useState("");
 
   const loadEndpoints = async () => {
@@ -38,13 +36,11 @@ export function EndpointsScreen() {
       setEditingEndpoint(endpoint);
       setMetodo(endpoint.metodo);
       setPath(endpoint.path);
-      setAdminOnly(endpoint.adminOnly);
       setDescripcion(endpoint.descripcion);
     } else {
       setEditingEndpoint(null);
       setMetodo("GET");
       setPath("");
-      setAdminOnly(false);
       setDescripcion("");
     }
     setShowModal(true);
@@ -60,7 +56,6 @@ export function EndpointsScreen() {
       const data: IEndpoint = {
         metodo,
         path: path.trim(),
-        adminOnly,
         descripcion: descripcion.trim()
       };
 
@@ -106,7 +101,6 @@ export function EndpointsScreen() {
                 <tr style={{ borderBottom: `1px solid ${colors.border}`, color: colors.textSecondary }}>
                   <th className="pb-3 font-medium px-4">Método</th>
                   <th className="pb-3 font-medium px-4">Path</th>
-                  <th className="pb-3 font-medium px-4">Admin Only</th>
                   <th className="pb-3 font-medium px-4">Descripción</th>
                   <th className="pb-3 font-medium px-4 text-right">Acciones</th>
                 </tr>
@@ -114,7 +108,7 @@ export function EndpointsScreen() {
               <tbody>
                 {endpoints.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center" style={{ color: colors.textSecondary }}>No hay endpoints registrados.</td>
+                    <td colSpan={4} className="py-8 text-center" style={{ color: colors.textSecondary }}>No hay endpoints registrados.</td>
                   </tr>
                 ) : (
                   endpoints.map((ep) => (
@@ -125,13 +119,6 @@ export function EndpointsScreen() {
                         </span>
                       </td>
                       <td className="py-3 px-4 font-mono text-xs">{ep.path}</td>
-                      <td className="py-3 px-4">
-                        {ep.adminOnly ? (
-                          <span className="text-xs text-red-600 bg-red-50 px-2 py-1 rounded">Sí</span>
-                        ) : (
-                          <span className="text-xs text-green-600 bg-green-50 px-2 py-1 rounded">No</span>
-                        )}
-                      </td>
                       <td className="py-3 px-4" style={{ color: colors.textSecondary }}>{ep.descripcion}</td>
                       <td className="py-3 px-4 flex justify-end gap-2">
                         <button onClick={() => handleOpenModal(ep)} className="p-1.5 rounded hover:bg-gray-100" style={{ color: colors.textSecondary }}>
@@ -179,17 +166,6 @@ export function EndpointsScreen() {
                 placeholder="/api/recurso"
                 className="w-full px-3 py-2 border rounded-lg outline-none text-sm font-mono"
               />
-            </div>
-
-            <div className="flex items-center gap-2 mt-2">
-              <input 
-                type="checkbox" 
-                id="adminOnly"
-                checked={adminOnly}
-                onChange={e => setAdminOnly(e.target.checked)}
-                className="rounded"
-              />
-              <label htmlFor="adminOnly" className="text-sm cursor-pointer">Solo Administradores (Admin Only)</label>
             </div>
 
             <div className="flex flex-col gap-1 mt-2">
