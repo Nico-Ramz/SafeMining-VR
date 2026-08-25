@@ -13,7 +13,7 @@ export const SecurityAdminService = {
     return apiService.post<{ message: string }>('/admin/security/users', data);
   },
 
-  updateUser: async (id: number, data: { username: string; email: string; roles: string[] }): Promise<{ message: string }> => {
+  updateUser: async (id: number, data: { username: string; email: string; roles: string[]; idEmpresa?: number | null }): Promise<{ message: string }> => {
     return apiService.put<{ message: string }>(`/admin/security/users/${id}`, data);
   },
 

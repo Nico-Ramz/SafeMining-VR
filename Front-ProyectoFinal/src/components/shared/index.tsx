@@ -191,16 +191,17 @@ export function SecondaryBtn({ children, onClick, className = "", disabled = fal
 }
 
 // ─── Outlined Button ──────────────────────────────────────────────────────────
-export function OutlinedBtn({ children, onClick, className = "" }: {
-  children: ReactNode; onClick?: () => void; className?: string;
+export function OutlinedBtn({ children, onClick, className = "", disabled = false }: {
+  children: ReactNode; onClick?: () => void; className?: string; disabled?: boolean;
 }) {
   return (
     <button
       onClick={onClick}
-      className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors border ${className}`}
+      disabled={disabled}
+      className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors border disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
       style={{ borderColor: colors.border, color: colors.slate, backgroundColor: "transparent" }}
-      onMouseEnter={e => (e.currentTarget as HTMLButtonElement).style.backgroundColor = colors.bg}
-      onMouseLeave={e => (e.currentTarget as HTMLButtonElement).style.backgroundColor = "transparent"}
+      onMouseEnter={e => { if (!disabled) (e.currentTarget as HTMLButtonElement).style.backgroundColor = colors.bg; }}
+      onMouseLeave={e => { if (!disabled) (e.currentTarget as HTMLButtonElement).style.backgroundColor = "transparent"; }}
     >
       {children}
     </button>

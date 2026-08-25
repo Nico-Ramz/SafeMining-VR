@@ -137,7 +137,14 @@ export function CompaniesScreen() {
                         <Building2 size={16} style={{ color: colors.primary }} />
                       </div>
                       <div>
-                        <div className="font-medium" style={{ color: colors.textPrimary }}>{c.razonSocialEmpresa}</div>
+                        <div 
+                          onClick={() => navigate(`/admin/companies/${c.idEmpresa}/view`)}
+                          className="font-medium hover:underline cursor-pointer transition-colors"
+                          style={{ color: colors.textPrimary }}
+                          title="Visualizar empresa"
+                        >
+                          {c.razonSocialEmpresa}
+                        </div>
                         <div className="text-xs" style={{ color: colors.textSecondary }}>
                           {c.nombreComercial ? `${c.nombreComercial} • ` : ""}ID: #{c.idEmpresa}
                         </div>
@@ -153,17 +160,24 @@ export function CompaniesScreen() {
                     {c.fechaAltaEmpresa ? new Date(c.fechaAltaEmpresa).toLocaleDateString("es-ES", { year: "numeric", month: "short", day: "numeric" }) : "-"}
                   </td>
                   <td className="px-5 py-3.5">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => navigate(`/admin/companies/${c.idEmpresa}/view`)}
+                        className="p-1.5 rounded-lg hover:bg-blue-50 text-gray-500 hover:text-blue-600 transition-colors cursor-pointer"
+                        title="Visualizar Empresa"
+                      >
+                        <Eye size={16} />
+                      </button>
                       <button
                         onClick={() => navigate(`/admin/companies/${c.idEmpresa}`)}
-                        className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
-                        title="Ver / Editar"
+                        className="p-1.5 rounded-lg hover:bg-orange-50 text-gray-500 hover:text-orange-600 transition-colors cursor-pointer"
+                        title="Editar Empresa"
                       >
-                        <Pencil size={16} style={{ color: colors.textSecondary }} />
+                        <Pencil size={16} />
                       </button>
                       <button
                         onClick={() => handleToggleStatus(c.idEmpresa)}
-                        className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
+                        className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer"
                         title={c.activo ? "Dar de baja" : "Reactivar"}
                       >
                         {c.activo ? (

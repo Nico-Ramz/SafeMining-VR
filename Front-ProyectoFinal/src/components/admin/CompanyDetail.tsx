@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Loader2, UserPlus, X, ToggleLeft, ToggleRight, ChevronDown, UserCheck } from "lucide-react";
+import { Loader2, UserPlus, X, ToggleLeft, ToggleRight, ChevronDown, UserCheck, Eye } from "lucide-react";
 import { PageHeader, PrimaryBtn, OutlinedBtn, InputField, SectionLabel, Avatar, colors, Card, Breadcrumb, Toast, StatusBadge } from "../shared";
 import { CompanyService, SecurityAdminService } from "../../services";
 import type { IUser, IRole } from "../../types";
@@ -308,12 +308,15 @@ export function CompanyDetail() {
         title={form.razonSocialEmpresa || "Detalle de Empresa"}
         subtitle="Editar detalles de la empresa, administradores y personal asignado"
         actions={
-          <>
+          <div className="flex items-center gap-3">
+            <OutlinedBtn onClick={() => navigate(`/admin/companies/${id}/view`)} className="flex items-center gap-1.5" disabled={saving}>
+              <Eye size={16} /> Ver Empresa
+            </OutlinedBtn>
             <OutlinedBtn onClick={() => navigate("/admin/companies")} disabled={saving}>Cancelar</OutlinedBtn>
             <PrimaryBtn onClick={handleSave} disabled={saving}>
               {saving ? "Guardando..." : "Guardar Cambios"}
             </PrimaryBtn>
-          </>
+          </div>
         }
       />
 

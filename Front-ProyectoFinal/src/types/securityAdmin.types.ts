@@ -47,4 +47,5 @@ export interface ICreateUserRequest {
   email: string;
   password?: string;
   roles: string[]; // Ahora es un arreglo estricto
+  idEmpresa?: number | null;
 }

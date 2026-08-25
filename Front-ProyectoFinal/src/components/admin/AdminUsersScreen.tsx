@@ -9,18 +9,51 @@ import { toast } from "sonner";
 interface DrawerProps {
   user?: IUser | null;
   rolesDisponibles: IRole[];
+  empresasDisponibles?: IEmpresa[];
+  showCompanySelect?: boolean;
   onClose: () => void;
   onSave: (data: any) => void;
 }
 
-function UserDrawer({ user, rolesDisponibles, onClose, onSave }: DrawerProps) {
+function UserDrawer({ user, rolesDisponibles, empresasDisponibles = [], showCompanySelect = false, onClose, onSave }: DrawerProps) {
+  const isAdminRole = (role: IRole) => role.adminOnly === true || role.name === "ROLE_ADMIN";
+
   const [form, setForm] = useState({
     username: user?.username ?? "",
     email: user?.email ?? "",
     password: "",
-    roles: user?.roles ?? [],
+    roles: user?.roles ?? (showCompanySelect && !user?.idEmpresa ? ["ROLE_ADMIN"] : []),
+    idEmpresa: user?.idEmpresa ? String(user.idEmpresa) : "",
     status: !user?.fechaHoraBaja,
   });
+
+  const handleEmpresaChange = (newEmpresaId: string) => {
+    setForm(prev => {
+      if (!newEmpresaId) {
+        // Pasa a "Sin empresa" (Usuario del Sistema / Global)
+        const validRoles = prev.roles.filter(rName => {
+          const rObj = rolesDisponibles.find(r => r.name === rName);
+          return rObj ? isAdminRole(rObj) : rName === "ROLE_ADMIN";
+        });
+        return {
+          ...prev,
+          idEmpresa: newEmpresaId,
+          roles: validRoles.length > 0 ? validRoles : ["ROLE_ADMIN"]
+        };
+      } else {
+        // Pasa a una Empresa seleccionada
+        const validRoles = prev.roles.filter(rName => {
+          const rObj = rolesDisponibles.find(r => r.name === rName);
+          return rObj ? !isAdminRole(rObj) : rName !== "ROLE_ADMIN";
+        });
+        return {
+          ...prev,
+          idEmpresa: newEmpresaId,
+          roles: validRoles
+        };
+      }
+    });
+  };
 
   const toggleRole = (roleName: string) => {
     setForm(prev => ({
@@ -31,10 +64,12 @@ function UserDrawer({ user, rolesDisponibles, onClose, onSave }: DrawerProps) {
     }));
   };
 
+  const hasEmpresaSelected = Boolean(form.idEmpresa);
+
   return (
     <div className="fixed inset-0 z-50 flex">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="absolute right-0 top-0 bottom-0 w-[480px] bg-white shadow-2xl flex flex-col">
+      <div className="absolute right-0 top-0 bottom-0 w-[490px] bg-white shadow-2xl flex flex-col">
         <div className="flex items-center justify-between px-6 py-5 border-b" style={{ borderColor: colors.border }}>
           <h3 className="font-semibold text-base" style={{ color: colors.textPrimary }}>
             {user ? "Editar Cuenta" : "Nueva Cuenta"}
@@ -68,24 +103,96 @@ function UserDrawer({ user, rolesDisponibles, onClose, onSave }: DrawerProps) {
             />
           )}
 
+          {/* Selector de Empresa para Administrador del Sistema */}
+          {showCompanySelect && (
+            <div>
+              <label className="block text-sm font-medium mb-1.5" style={{ color: colors.textPrimary }}>
+                Empresa Asignada
+              </label>
+              <select
+                value={form.idEmpresa}
+                onChange={(e) => handleEmpresaChange(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-lg border text-sm outline-none bg-white transition-colors cursor-pointer"
+                style={{ borderColor: colors.border, color: colors.textPrimary }}
+              >
+                <option value="">Sin empresa (Usuario Administrador Global / Sistema)</option>
+                {empresasDisponibles.map((emp) => (
+                  <option key={emp.idEmpresa} value={String(emp.idEmpresa)}>
+                    {emp.razonSocialEmpresa} {emp.nombreComercial ? `(${emp.nombreComercial})` : ""}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-gray-500 mt-1">
+                {hasEmpresaSelected
+                  ? "El usuario pertenecerá exclusivamente a la empresa seleccionada y solo accederá a sus recursos."
+                  : "El usuario será un Administrador del Sistema con acceso global."}
+              </p>
+            </div>
+          )}
+
           <div>
-            <label className="block text-sm font-medium mb-3" style={{ color: colors.textPrimary }}>Roles Asignados</label>
+            <div className="flex items-center justify-between mb-2">
+              <label className="block text-sm font-medium" style={{ color: colors.textPrimary }}>
+                Roles Asignados
+              </label>
+              <span className="text-xs text-gray-400">
+                {showCompanySelect && !hasEmpresaSelected ? "Modo Administrador Global" : "Modo Empresa"}
+              </span>
+            </div>
+
             <div className="flex flex-col gap-2">
-              {rolesDisponibles.map(role => (
-                <label key={role.id} className="flex items-center gap-3 p-3 border rounded-lg hover:bg-gray-50 cursor-pointer" style={{ borderColor: colors.border }}>
-                  <input 
-                    type="checkbox" 
-                    className="rounded"
-                    style={{ accentColor: colors.primary }}
-                    checked={form.roles.includes(role.name)}
-                    onChange={() => toggleRole(role.name)}
-                  />
-                  <div>
-                    <div className="text-sm font-medium">{role.name}</div>
-                    <div className="text-xs text-gray-500">{role.descripcion || "Sin descripción"}</div>
-                  </div>
-                </label>
-              ))}
+              {rolesDisponibles.map(role => {
+                const isRoleAdmin = isAdminRole(role);
+                const isBlocked = showCompanySelect
+                  ? (hasEmpresaSelected ? isRoleAdmin : !isRoleAdmin)
+                  : isRoleAdmin;
+                const isChecked = form.roles.includes(role.name);
+
+                return (
+                  <label
+                    key={role.id}
+                    className={`flex items-start gap-3 p-3 border rounded-lg transition-all ${
+                      isBlocked
+                        ? "opacity-50 bg-gray-50/80 cursor-not-allowed border-gray-200"
+                        : "hover:bg-gray-50 cursor-pointer"
+                    }`}
+                    style={{ borderColor: isBlocked ? "#E5E7EB" : colors.border }}
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 rounded disabled:cursor-not-allowed"
+                      style={{ accentColor: colors.primary }}
+                      checked={isChecked}
+                      disabled={isBlocked}
+                      onChange={() => !isBlocked && toggleRole(role.name)}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className={`text-sm font-medium ${isBlocked ? "text-gray-400" : "text-gray-900"}`}>
+                          {role.name}
+                        </span>
+                        {isRoleAdmin ? (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                            Admin Sistema
+                          </span>
+                        ) : (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                            Rol Empresa
+                          </span>
+                        )}
+                        {isBlocked && (
+                          <span className="text-[10px] text-gray-400 italic ml-auto">
+                            {hasEmpresaSelected ? "Solo cuentas sin empresa" : "Requiere elegir empresa"}
+                          </span>
+                        )}
+                      </div>
+                      <div className={`text-xs mt-0.5 ${isBlocked ? "text-gray-400" : "text-gray-500"}`}>
+                        {role.descripcion || "Sin descripción"}
+                      </div>
+                    </div>
+                  </label>
+                );
+              })}
               {rolesDisponibles.length === 0 && (
                 <div className="text-sm italic text-gray-500">No hay roles disponibles en el sistema.</div>
               )}
@@ -184,11 +291,13 @@ export function AdminUsersScreen({ showCompanyFilter = true }: AdminUsersScreenP
 
   const handleSave = async (formData: any) => {
     try {
+      const empresaId = formData.idEmpresa ? Number(formData.idEmpresa) : null;
       if (editUser) {
         await SecurityAdminService.updateUser(editUser.id, {
           username: formData.username,
           email: formData.email,
-          roles: formData.roles
+          roles: formData.roles,
+          idEmpresa: empresaId
         });
         toast.success("Cuenta actualizada correctamente");
       } else {
@@ -196,7 +305,8 @@ export function AdminUsersScreen({ showCompanyFilter = true }: AdminUsersScreenP
           username: formData.username,
           email: formData.email,
           password: formData.password,
-          roles: formData.roles
+          roles: formData.roles,
+          idEmpresa: empresaId
         });
         toast.success("Cuenta creada correctamente");
       }
@@ -378,6 +488,8 @@ export function AdminUsersScreen({ showCompanyFilter = true }: AdminUsersScreenP
         <UserDrawer
           user={editUser}
           rolesDisponibles={roles}
+          empresasDisponibles={empresas}
+          showCompanySelect={showCompanyFilter}
           onClose={() => { setShowDrawer(false); setEditUser(null); }}
           onSave={handleSave}
         />

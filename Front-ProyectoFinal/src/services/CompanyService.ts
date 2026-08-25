@@ -63,4 +63,27 @@ export const CompanyService = {
   ): Promise<IUser> => {
     return apiService.delete<IUser>(`/empresa/${empresaId}/users/${userId}`);
   },
+
+  // ==========================================
+  // AUTOGESTIÓN DE LA EMPRESA AUTENTICADA
+  // ==========================================
+  getMyCompany: async (): Promise<IEmpresa> => {
+    return apiService.get<IEmpresa>('/empresa/my-company');
+  },
+
+  getMyCompanyUsers: async (): Promise<IUser[]> => {
+    return apiService.get<IUser[]>('/empresa/my-company/users');
+  },
+
+  createMyCompanyUser: async (
+    data: { username: string; email: string; password: string; roles: string[] }
+  ): Promise<IUser> => {
+    return apiService.post<IUser>('/empresa/my-company/users', data);
+  },
+
+  toggleMyCompanyUserStatus: async (
+    userId: number | string
+  ): Promise<IUser> => {
+    return apiService.delete<IUser>(`/empresa/my-company/users/${userId}`);
+  },
 };

@@ -108,8 +108,9 @@ export function ExamCreate() {
     try {
       setLoadingQuestions(true);
       const data = await PreguntaService.getAll();
-      setAvailableQuestions(data || []);
-      return data || [];
+      const uniqueBank = Array.from(new Map((data || []).map(q => [q.idPregunta, q])).values());
+      setAvailableQuestions(uniqueBank);
+      return uniqueBank;
     } catch (error: any) {
       console.error("Error al cargar preguntas del banco:", error);
       toast.error("No se pudieron cargar las preguntas del banco.");
@@ -134,7 +135,8 @@ export function ExamCreate() {
             setDescription(exam.descripcionExamen || "");
             setIsRandom(Boolean(exam.ordenAleatorio));
             if (exam.preguntasDetalle && exam.preguntasDetalle.length > 0) {
-              setSelectedQuestions(exam.preguntasDetalle);
+              const unique = Array.from(new Map(exam.preguntasDetalle.map(q => [q.idPregunta, q])).values());
+              setSelectedQuestions(unique);
             }
           }
         })
@@ -399,7 +401,7 @@ export function ExamCreate() {
                     <div>
                       {selectedQuestions.map((q, index) => (
                         <DraggableQuestion
-                          key={q.idPregunta}
+                          key={`${q.idPregunta}-${index}`}
                           index={index}
                           question={q}
                           moveQuestion={moveQuestion}

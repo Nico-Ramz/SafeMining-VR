@@ -1,158 +1,127 @@
-// @ts-nocheck
-import { useState } from "react";
-import { Plus, Pencil, Eye, X } from "lucide-react";
-import { PageHeader, PrimaryBtn, StatusBadge, colors, Card, SectionLabel, permissionTranslations } from "../shared";
+import { useState, useEffect, useCallback } from "react";
+import { PageHeader, StatusBadge, colors, Card } from "../shared";
+import { SecurityAdminService } from "../../services/SecurityAdminService";
+import type { IRole } from "../../types";
+import { Loader2, Shield, ChevronDown, ChevronUp } from "lucide-react";
+import { toast } from "sonner";
 
-const STANDARD_ROLES = [
-  { id: 1, name: "Administrador de Empresa", description: "Acceso total a la gestión de la empresa", permissions: 14 },
-  { id: 2, name: "Coordinador", description: "Gestiona programas y empleados", permissions: 8 },
-  { id: 3, name: "Empleado", description: "Acceso al contenido de entrenamiento asignado", permissions: 3 },
-];
-
-const CUSTOM_ROLES = [
-  { id: 10, name: "Inspector de Seguridad", description: "Ver reportes y exportar datos", users: 3, status: "activo" },
-  { id: 11, name: "Asistente RRHH", description: "Solo gestión de cuentas de empleados", users: 7, status: "activo" },
-];
-
-const PERMISSIONS_BY_MODULE = {
-  Entrenamiento: ["view_programs", "assign_programs", "create_programs"],
-  Usuarios: ["view_users", "create_user_employee", "edit_users"],
-  Reportes: ["view_reports", "export_reports"],
-  Ajustes: ["view_settings"],
-};
-
-function CreateRoleModal({ onClose }: { onClose: () => void }) {
-  const [name, setName] = useState("");
-  const [desc, setDesc] = useState("");
-  const [perms, setPerms] = useState<string[]>([]);
-
-  const toggle = (p: string) => setPerms(prev => prev.includes(p) ? prev.filter(x => x !== p) : [...prev, p]);
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative bg-card rounded-xl shadow-2xl w-[560px] flex flex-col max-h-[80vh]">
-        <div className="flex items-center justify-between px-6 py-5 border-b" style={{ borderColor: colors.border }}>
-          <h3 className="font-semibold" style={{ color: colors.textPrimary }}>Nuevo Rol Personalizado</h3>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100"><X size={18} /></button>
-        </div>
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
-          <div>
-            <label className="block text-sm font-medium mb-1" style={{ color: colors.textPrimary }}>Nombre del Rol *</label>
-            <input value={name} onChange={e => setName(e.target.value)} placeholder="ej. Coordinador Senior"
-              className="w-full px-3 py-2.5 rounded-lg border text-sm outline-none" style={{ borderColor: colors.border }} />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1" style={{ color: colors.textPrimary }}>Descripción</label>
-            <textarea value={desc} onChange={e => setDesc(e.target.value)} rows={2}
-              className="w-full px-3 py-2.5 rounded-lg border text-sm outline-none resize-none" style={{ borderColor: colors.border }} />
-          </div>
-          <div>
-            <SectionLabel>Permisos</SectionLabel>
-            <div className="grid grid-cols-2 gap-4">
-              {Object.entries(PERMISSIONS_BY_MODULE).map(([module, ps]) => (
-                <div key={module}>
-                  <p className="text-xs font-semibold mb-2" style={{ color: colors.textSecondary }}>{module}</p>
-                  <div className="space-y-1.5">
-                    {ps.map(p => (
-                      <label key={p} className="flex items-center gap-2 cursor-pointer">
-                        <input type="checkbox" checked={perms.includes(p)} onChange={() => toggle(p)} style={{ accentColor: colors.primary }} />
-                        <span className="text-xs" style={{ color: colors.textPrimary }}>
-                          {permissionTranslations[p] ?? p.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className="px-6 py-4 border-t flex justify-end gap-3" style={{ borderColor: colors.border }}>
-          <button onClick={onClose} className="px-4 py-2 rounded-lg border text-sm font-medium" style={{ borderColor: colors.border, color: colors.textSecondary }}>Cancelar</button>
-          <PrimaryBtn onClick={onClose}>Crear Rol</PrimaryBtn>
-        </div>
-      </div>
-    </div>
-  );
+function formatRoleTitle(name: string): string {
+  if (name === "ROLE_COMPANY") return "Administrador de Empresa";
+  if (name === "ROLE_COORDINATOR") return "Coordinador";
+  if (name === "ROLE_USER") return "Empleado / Usuario";
+  return name.replace(/^ROLE_/, "");
 }
 
 export function CompanyRoles() {
-  const [showCreate, setShowCreate] = useState(false);
+  const [roles, setRoles] = useState<IRole[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [expandedRole, setExpandedRole] = useState<number | null>(null);
+
+  const loadRoles = useCallback(async () => {
+    try {
+      setLoading(true);
+      const data = await SecurityAdminService.getRoles();
+      // Filtrar para mostrar roles aplicables a la empresa (no exclusivo de admin global)
+      setRoles((data || []).filter(r => r.name !== "ROLE_ADMIN"));
+    } catch (err: any) {
+      console.error("Error al cargar roles:", err);
+      toast.error("No se pudieron cargar los roles de la empresa");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadRoles();
+  }, [loadRoles]);
 
   return (
     <div>
       <PageHeader
-        title="Roles de Empresa"
-        actions={<PrimaryBtn onClick={() => setShowCreate(true)}><Plus size={16} /> Nuevo Rol Personalizado</PrimaryBtn>}
+        title="Roles de la Organización"
+        subtitle="Visualiza los roles activos configurados en el sistema y los permisos asignados a cada uno"
       />
 
-      {/* Standard Roles */}
-      <div className="mb-6">
-        <h3 className="font-semibold text-base mb-4" style={{ color: colors.textPrimary }}>Roles Estándar</h3>
-        <div className="bg-card rounded-xl border shadow-sm overflow-hidden" style={{ borderColor: colors.border }}>
-          {STANDARD_ROLES.map((role, i) => (
-            <div
-              key={role.id}
-              className="flex items-center justify-between px-6 py-4"
-              style={{ borderBottom: i < STANDARD_ROLES.length - 1 ? `1px solid ${colors.border}` : "none" }}
-            >
-              <div>
-                <div className="font-medium" style={{ color: colors.textPrimary }}>{role.name}</div>
-                <div className="text-xs mt-0.5" style={{ color: colors.textSecondary }}>{role.description}</div>
-              </div>
-              <div className="flex items-center gap-5">
-                <span className="text-sm" style={{ color: colors.textSecondary }}>{role.permissions} permisos</span>
-                <button className="flex items-center gap-1.5 p-1.5 rounded-lg hover:bg-gray-100 transition-colors" style={{ color: colors.textSecondary }}>
-                  <Eye size={15} />
-                </button>
-              </div>
-            </div>
-          ))}
+      {loading ? (
+        <div className="flex flex-col items-center justify-center py-16 text-gray-500">
+          <Loader2 className="animate-spin mb-3" size={32} style={{ color: colors.primary }} />
+          <p className="text-sm">Cargando roles del sistema...</p>
         </div>
-      </div>
-
-      {/* Custom Roles */}
-      <div>
-        <h3 className="font-semibold text-base mb-4" style={{ color: colors.textPrimary }}>Roles Personalizados</h3>
-        {CUSTOM_ROLES.length === 0 ? (
-          <Card className="text-center py-8">
-            <p className="text-sm" style={{ color: colors.textSecondary }}>Aún no se han creado roles personalizados.</p>
-            <PrimaryBtn onClick={() => setShowCreate(true)} className="mx-auto mt-3"><Plus size={16} /> Crear Primer Rol</PrimaryBtn>
-          </Card>
-        ) : (
-          <div className="grid grid-cols-2 gap-4">
-            {CUSTOM_ROLES.map(role => (
-              <Card key={role.id}>
-                <div className="flex items-start justify-between mb-3">
-                  <div>
-                    <h4 className="font-semibold" style={{ color: colors.textPrimary }}>{role.name}</h4>
-                    <p className="text-xs mt-0.5" style={{ color: colors.textSecondary }}>{role.description}</p>
+      ) : roles.length === 0 ? (
+        <Card className="text-center py-10">
+          <p className="text-sm" style={{ color: colors.textSecondary }}>No hay roles configurados actualmente.</p>
+        </Card>
+      ) : (
+        <div className="bg-white rounded-xl border overflow-hidden shadow-sm" style={{ borderColor: colors.border }}>
+          {roles.map((role, i) => {
+            const isExpanded = expandedRole === role.id;
+            const permisosCount = role.permisos?.length || 0;
+            return (
+              <div
+                key={role.id}
+                style={{ borderBottom: i < roles.length - 1 ? `1px solid ${colors.border}` : "none" }}
+              >
+                <div
+                  className="flex items-center justify-between px-6 py-4 cursor-pointer hover:bg-gray-50 transition-colors"
+                  onClick={() => setExpandedRole(isExpanded ? null : role.id!)}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-lg bg-blue-50 text-blue-600">
+                      <Shield size={18} />
+                    </div>
+                    <div>
+                      <div className="font-semibold text-sm" style={{ color: colors.textPrimary }}>
+                        {formatRoleTitle(role.name)} <span className="text-xs font-normal text-gray-400 font-mono">({role.name})</span>
+                      </div>
+                      <div className="text-xs mt-0.5" style={{ color: colors.textSecondary }}>
+                        {role.descripcion || "Sin descripción"}
+                      </div>
+                    </div>
                   </div>
-                  <StatusBadge status={role.status} />
+                  <div className="flex items-center gap-4">
+                    <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+                      {permisosCount} módulo{permisosCount !== 1 ? "s" : ""} / permiso{permisosCount !== 1 ? "s" : ""}
+                    </span>
+                    <StatusBadge status={role.fechaHoraBaja ? "inactive" : "active"} />
+                    {isExpanded ? (
+                      <ChevronUp size={16} style={{ color: colors.textSecondary }} />
+                    ) : (
+                      <ChevronDown size={16} style={{ color: colors.textSecondary }} />
+                    )}
+                  </div>
                 </div>
-                <div className="text-sm mb-4" style={{ color: colors.textSecondary }}>
-                  <span className="font-semibold" style={{ color: colors.textPrimary }}>{role.users}</span> usuarios asignados
-                </div>
-                <div className="flex gap-2">
-                  <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium" style={{ borderColor: colors.border, color: colors.textSecondary }}>
-                    <Pencil size={12} /> Editar
-                  </button>
-                  <button
-                    className="px-3 py-1.5 rounded-lg border text-xs font-medium"
-                    style={{ borderColor: role.users > 0 ? colors.border : colors.error, color: role.users > 0 ? colors.textSecondary : colors.error }}
-                    title={role.users > 0 ? `No se puede desactivar: ${role.users} usuarios asignados` : "Desactivar rol"}
-                  >
-                    {role.users > 0 ? `${role.users} usuarios activos` : "Desactivar"}
-                  </button>
-                </div>
-              </Card>
-            ))}
-          </div>
-        )}
-      </div>
 
-      {showCreate && <CreateRoleModal onClose={() => setShowCreate(false)} />}
+                {isExpanded && (
+                  <div className="px-6 pb-5 border-t pt-4 bg-slate-50/50" style={{ borderColor: colors.border }}>
+                    <div className="text-xs font-semibold mb-3 uppercase tracking-wide text-gray-500">
+                      Módulos y Permisos Habilitados
+                    </div>
+                    {role.permisos && role.permisos.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {role.permisos.map(p => (
+                          <div
+                            key={p.id}
+                            className="bg-white border rounded-lg px-3 py-1.5 text-xs font-medium shadow-2xs flex items-center gap-2"
+                            style={{ borderColor: colors.border, color: colors.textPrimary }}
+                          >
+                            <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
+                            <span>{p.modulo}</span>
+                            {p.endpoints && (
+                              <span className="text-[10px] text-gray-400">({p.endpoints.length} endpoints)</span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs italic text-gray-400">Ningún permiso específico asignado.</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
