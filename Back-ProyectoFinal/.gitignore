@@ -2,7 +2,7 @@
 # Compilación de Gradle
 # -----------------------------
 /build/
-.gradle/
+.gradle/**
 
 # -----------------------------
 # Archivos de Java
