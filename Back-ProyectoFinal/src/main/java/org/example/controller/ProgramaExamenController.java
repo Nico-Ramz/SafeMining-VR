@@ -11,6 +11,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/programa-examen")
 @RequiredArgsConstructor
+@org.springframework.security.access.prepost.PreAuthorize("@securityAccessService.hasAccess(authentication)")
 public class ProgramaExamenController {
 
     private final ProgramaExamenService service;

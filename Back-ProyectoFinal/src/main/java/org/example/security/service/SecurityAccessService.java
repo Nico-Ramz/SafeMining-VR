@@ -29,11 +29,7 @@ public class SecurityAccessService {
         AppUser user = userRepository.findByUsername(authentication.getName()).orElse(null);
         if (user == null) return false;
 
-        // El rol ADMIN ya pasa la primera validación hasRole('ADMIN'), pero lo agregamos
-        // como precaución adicional.
-        if (user.getRoles().stream().anyMatch(r -> r.getName().equals("ROLE_ADMIN"))) {
-            return true;
-        }
+        // El acceso es completamente dinámico mediante los permisos de DB
 
         // Obtener IDs de roles del usuario
         List<Long> roleIds = user.getRoles().stream().map(Role::getId).toList();

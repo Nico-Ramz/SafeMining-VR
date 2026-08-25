@@ -1,16 +1,22 @@
 package org.example.security.config;
 
 import lombok.RequiredArgsConstructor;
+import org.example.security.entity.Endpoint;
 import org.example.security.entity.FrontendPath;
+import org.example.security.entity.PermisoEndpoint;
 import org.example.security.entity.Role;
+import org.example.security.repository.EndpointRepository;
 import org.example.security.repository.FrontendPathRepository;
+import org.example.security.repository.PermisoEndpointRepository;
 import org.example.security.repository.RoleRepository;
+import org.example.security.service.EndpointAutoDiscoveryService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
@@ -20,13 +26,20 @@ public class DataInitializer implements CommandLineRunner {
     private final FrontendPathRepository frontendPathRepository;
     private final org.example.security.repository.PermisoRepository permisoRepository;
     private final org.example.security.repository.RolPermisoRepository rolPermisoRepository;
+    private final EndpointAutoDiscoveryService endpointAutoDiscoveryService;
+    private final EndpointRepository endpointRepository;
+    private final PermisoEndpointRepository permisoEndpointRepository;
 
     @Override
     @Transactional
     public void run(String... args) throws Exception {
+        // Ejecutar el autodescubrimiento primero para asegurar que los endpoints existan en BD.
+        endpointAutoDiscoveryService.discoverEndpoints();
+
         // Inicializar rutas y roles si la tabla está vacía o faltan los permisos base
         boolean needsInit = frontendPathRepository.count() == 0 || 
-                            permisoRepository.findByModulo("ACCESOS_BASE_ROLE_ADMIN").isEmpty();
+                            permisoRepository.findByModulo("ACCESOS_BASE_ROLE_ADMIN").isEmpty() ||
+                            permisoEndpointRepository.count() < 50; // Force assignment if endpoints are missing
         if (needsInit) {
             initPathsAndRoles();
         }
@@ -62,11 +75,41 @@ public class DataInitializer implements CommandLineRunner {
         FrontendPath profile = createPath("Mi Perfil", "/profile", "UserCircle", 98);
         FrontendPath help = createPath("Ayuda", "/help", "HelpCircle", 99);
 
-        // Asignar a Roles
-        assignPathsToRole("ROLE_ADMIN", Arrays.asList(adminPanel, adminEmpresas, adminSimulaciones, adminSeguridad, adminRoles, adminReportes, profile, help));
-        assignPathsToRole("ROLE_COMPANY", Arrays.asList(compPanel, compUsuarios, compRoles, compProgramas, compExamenes, profile, help));
-        assignPathsToRole("ROLE_COORDINATOR", Arrays.asList(coordPanel, coordProgramas, coordEmpleados, coordExamenes, profile, help));
-        assignPathsToRole("ROLE_USER", Arrays.asList(userEntrenamiento, userCertificados, profile, help));
+        // Fetch all endpoints from DB
+        List<Endpoint> allEndpoints = endpointRepository.findAll();
+
+        // Assign to Roles (paths + endpoints)
+        assignPathsAndEndpointsToRole("ROLE_ADMIN", 
+            Arrays.asList(adminPanel, adminEmpresas, adminSimulaciones, adminSeguridad, adminRoles, adminReportes, profile, help),
+            allEndpoints // Admin gets ALL endpoints
+        );
+
+        assignPathsAndEndpointsToRole("ROLE_COMPANY", 
+            Arrays.asList(compPanel, compUsuarios, compRoles, compProgramas, compExamenes, profile, help),
+            allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/empresa") || 
+                                             e.getPath().startsWith("/api/v1/examenes") || 
+                                             e.getPath().startsWith("/api/v1/programa-examen") || 
+                                             e.getPath().startsWith("/api/v1/preguntas") || 
+                                             e.getPath().startsWith("/api/v1/auth") || 
+                                             e.getPath().startsWith("/api/v1/profile")).collect(Collectors.toList())
+        );
+
+        assignPathsAndEndpointsToRole("ROLE_COORDINATOR", 
+            Arrays.asList(coordPanel, coordProgramas, coordEmpleados, coordExamenes, profile, help),
+            allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/coordinator") || 
+                                             e.getPath().startsWith("/api/v1/examenes") || 
+                                             e.getPath().startsWith("/api/v1/programa-examen") || 
+                                             e.getPath().startsWith("/api/v1/preguntas") || 
+                                             e.getPath().startsWith("/api/v1/auth") || 
+                                             e.getPath().startsWith("/api/v1/profile")).collect(Collectors.toList())
+        );
+
+        assignPathsAndEndpointsToRole("ROLE_USER", 
+            Arrays.asList(userEntrenamiento, userCertificados, profile, help),
+            allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/employee") || 
+                                             e.getPath().startsWith("/api/v1/auth") || 
+                                             e.getPath().startsWith("/api/v1/profile")).collect(Collectors.toList())
+        );
     }
 
     private FrontendPath createPath(String label, String url, String icon, int orden) {
@@ -79,7 +122,7 @@ public class DataInitializer implements CommandLineRunner {
                         .build()));
     }
 
-    private void assignPathsToRole(String roleName, List<FrontendPath> paths) {
+    private void assignPathsAndEndpointsToRole(String roleName, List<FrontendPath> paths, List<Endpoint> endpoints) {
         boolean isAdmin = "ROLE_ADMIN".equals(roleName);
         
         Role role = roleRepository.findByName(roleName).orElse(null);
@@ -106,9 +149,11 @@ public class DataInitializer implements CommandLineRunner {
             perm.setAdminOnly(true);
         }
 
+        // Asignar Frontend Paths
         perm.getFrontendPaths().addAll(paths);
         permisoRepository.save(perm);
 
+        // Asignar Rol -> Permiso
         boolean hasPermiso = rolPermisoRepository.findByRoleIdAndPermisoId(role.getId(), perm.getId()).isPresent();
         if (!hasPermiso) {
             org.example.security.entity.RolPermiso rp = org.example.security.entity.RolPermiso.builder()
@@ -117,6 +162,19 @@ public class DataInitializer implements CommandLineRunner {
                     .fechaAltaRolPermiso(java.time.LocalDateTime.now())
                     .build();
             rolPermisoRepository.save(rp);
+        }
+
+        // Asignar Endpoints a Permiso (si no están asignados)
+        for (Endpoint endpoint : endpoints) {
+            boolean hasEndpoint = permisoEndpointRepository.findByPermisoIdAndEndpointId(perm.getId(), endpoint.getId()).isPresent();
+            if (!hasEndpoint) {
+                PermisoEndpoint pe = PermisoEndpoint.builder()
+                        .permiso(perm)
+                        .endpoint(endpoint)
+                        .fechaAsignacion(java.time.LocalDateTime.now())
+                        .build();
+                permisoEndpointRepository.save(pe);
+            }
         }
     }
 }

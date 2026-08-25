@@ -17,7 +17,7 @@ import java.util.Map;
 @RequestMapping("/api/v1/admin/security/rol-permisos")
 @RequiredArgsConstructor
 @CrossOrigin(origins = "*")
-@PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
+@PreAuthorize("@securityAccessService.hasAccess(authentication)")
 public class RolPermisoController {
 
     private final RolPermisoService rolPermisoService;

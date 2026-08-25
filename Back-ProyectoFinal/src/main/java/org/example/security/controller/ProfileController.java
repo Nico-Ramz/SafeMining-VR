@@ -15,6 +15,7 @@ import java.util.Map;
 @RequestMapping("api/v1/profile")
 @RequiredArgsConstructor
 @CrossOrigin(origins = "*")
+@org.springframework.security.access.prepost.PreAuthorize("@securityAccessService.hasAccess(authentication)")
 public class ProfileController {
 
     private final UserRepository userRepository;

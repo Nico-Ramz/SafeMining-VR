@@ -19,6 +19,7 @@ import java.util.List;
 @RequestMapping("/api/v1/empresa")
 @RequiredArgsConstructor
 @CrossOrigin(origins = "*")
+@org.springframework.security.access.prepost.PreAuthorize("@securityAccessService.hasAccess(authentication)")
 public class EmpresaController {
 
     private final EmpresaService empresaService;

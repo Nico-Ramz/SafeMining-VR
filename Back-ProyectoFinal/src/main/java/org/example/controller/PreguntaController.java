@@ -15,6 +15,7 @@ import java.util.List;
 @RequestMapping("/api/v1/preguntas")
 @RequiredArgsConstructor
 @CrossOrigin(origins = "*")
+@org.springframework.security.access.prepost.PreAuthorize("@securityAccessService.hasAccess(authentication)")
 public class PreguntaController {
 
     private final PreguntaService preguntaService;
