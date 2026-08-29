@@ -1,6 +1,7 @@
 package org.example.security.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.envers.Audited;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -14,6 +15,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@Audited
 public class UsuarioRol {
 
     @Id

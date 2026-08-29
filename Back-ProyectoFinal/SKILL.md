@@ -103,3 +103,34 @@ Para hacer esto posible, el `DataInitializer.java` es el encargado de:
 2. Vincular automáticamente dichos endpoints a los roles predeterminados (Ej. `ROLE_ADMIN` recibe todo el set de endpoints por defecto) usando la tabla intermedia de permisos.
 
 **Si modificas o creas un nuevo Controlador:** Simplemente añade la validación de `securityAccessService` y deja que el `DataInitializer` (o la configuración desde Frontend) dictamine el acceso en base de datos.
+
+### Regla 6: Módulo de Auditoría Integral (Hibernate Envers)
+Para garantizar la trazabilidad de todos los movimientos en el sistema sin importar quién los realice, se ha implementado un módulo integrador con Hibernate Envers. 
+
+Cuando crees una nueva entidad o módulo que deba ser auditado, sigue estos **2 pasos OBLIGATORIOS**:
+
+1. **Anotar la Entidad (`@Audited`)**:
+   En la nueva clase `@Entity`, agrega siempre la anotación a nivel de clase:
+   ```java
+   import org.hibernate.envers.Audited;
+
+   @Entity
+   @Audited
+   public class MiNuevaEntidad extends BaseTenantEntity { ... }
+   ```
+   Esto generará automáticamente en base de datos la tabla `mi_nueva_entidad_AUD` y registrará quién hizo qué, cuándo, y los valores exactos, gracias a `UserRevisionListener`.
+
+2. **Registrar la Entidad en `AuditoriaService`**:
+   Para que el frontend pueda visualizar los cambios de esta nueva entidad en las pantallas de auditoría globales y de empresa, debes decirle al servicio integrador que la escanee.
+   Abre `src/main/java/org/example/service/AuditoriaService.java` y en el método `obtenerHistorial()`, agrega la línea de agregación apuntando a tu nueva clase:
+   ```java
+   public List<AuditRecordResponse> obtenerHistorial() {
+       // ...
+       aggregateEntityAudits(reader, AppUser.class, "Usuario", records);
+       aggregateEntityAudits(reader, Role.class, "Rol", records);
+       // --> TU NUEVA ENTIDAD AQUI:
+       aggregateEntityAudits(reader, MiNuevaEntidad.class, "Mi Nueva Entidad", records); 
+       // ...
+   }
+   ```
+   *Nota técnica sobre Multi-Tenancy:* Dado que Hibernate Envers genera sus propias consultas nativas (`AuditQuery`), los filtros AOP (`@Filter`) no se aplican automáticamente a las tablas `_AUD`. Por esto, el `AuditoriaService` aplica la condición de multitenencia de forma programática usando `AuditEntity.relatedId("empresa").eq(tenantId)`. Esto cumple perfectamente la arquitectura: los administradores ven todo (tenant nulo) y las empresas solo ven su propia información.

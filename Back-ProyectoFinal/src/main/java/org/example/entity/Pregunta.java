@@ -1,6 +1,7 @@
 package org.example.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.envers.Audited;
 import lombok.*;
 import org.hibernate.annotations.Filter;
 import org.hibernate.annotations.FilterDef;
@@ -19,6 +20,7 @@ import java.time.LocalDateTime;
 @Builder
 @Filter(name = "tenantColumnFilter", condition = "empresa_id = :tenantId")
 @EntityListeners(SingleTenantEntityListener.class)
+@Audited
 public class Pregunta implements SingleTenant {
 
     @Id

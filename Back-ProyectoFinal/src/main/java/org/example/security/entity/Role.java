@@ -1,6 +1,7 @@
 package org.example.security.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.envers.Audited;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -16,6 +17,7 @@ import java.util.Set;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@Audited
 public class Role {
 
     @Id

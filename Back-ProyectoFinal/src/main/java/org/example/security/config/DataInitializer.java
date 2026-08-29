@@ -48,6 +48,7 @@ public class DataInitializer implements CommandLineRunner {
         FrontendPath adminSeguridad = createPath("Seguridad", "/seguridad", "Shield", 4);
         FrontendPath adminRoles = createPath("Gestión de Cuentas", "/admin/role-management", "UsersRound", 5);
         FrontendPath adminReportes = createPath("Reportes", "/admin/reports", "BarChart2", 6);
+        FrontendPath adminAuditoria = createPath("Auditoría", "/admin/audit", "FileText", 8);
 
         // COMPANY PATHS
         FrontendPath compPanel = createPath("Panel Empresa", "/company", "LayoutDashboard", 1);
@@ -55,6 +56,7 @@ public class DataInitializer implements CommandLineRunner {
         FrontendPath compRoles = createPath("Roles", "/company/roles", "Shield", 3);
         FrontendPath compProgramas = createPath("Programas", "/company/programs", "Briefcase", 4);
         FrontendPath compExamenes = createPath("Exámenes", "/company/exams", "FileText", 5);
+        FrontendPath compAuditoria = createPath("Auditoría", "/company/audit", "FileText", 8);
 
         // COORDINATOR PATHS
         FrontendPath coordPanel = createPath("Panel Coordinador", "/coordinator", "LayoutDashboard", 1);
@@ -75,18 +77,19 @@ public class DataInitializer implements CommandLineRunner {
 
         // Assign to Roles (paths + endpoints)
         assignPathsAndEndpointsToRole("ROLE_ADMIN", 
-            Arrays.asList(adminPanel, adminEmpresas, adminSimulaciones, adminSeguridad, adminRoles, adminReportes, profile, help),
+            Arrays.asList(adminPanel, adminEmpresas, adminSimulaciones, adminSeguridad, adminRoles, adminReportes, adminAuditoria, profile, help),
             allEndpoints // Admin gets ALL endpoints
         );
 
         assignPathsAndEndpointsToRole("ROLE_COMPANY", 
-            Arrays.asList(compPanel, compUsuarios, compRoles, compProgramas, compExamenes, adminRoles, profile, help),
+            Arrays.asList(compPanel, compUsuarios, compRoles, compProgramas, compExamenes, compAuditoria, adminRoles, profile, help),
             allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/empresa") || 
                                              e.getPath().startsWith("/api/v1/examenes") || 
                                              e.getPath().startsWith("/api/v1/programa-examen") || 
                                              e.getPath().startsWith("/api/v1/preguntas") || 
                                              e.getPath().startsWith("/api/v1/auth") || 
                                              e.getPath().startsWith("/api/v1/admin/security") ||
+                                             e.getPath().startsWith("/api/v1/auditoria") ||
                                              e.getPath().startsWith("/api/v1/profile")).collect(Collectors.toList())
         );
 

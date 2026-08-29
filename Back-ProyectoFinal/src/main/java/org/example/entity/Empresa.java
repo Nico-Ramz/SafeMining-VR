@@ -1,6 +1,7 @@
 package org.example.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.envers.Audited;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -19,6 +20,7 @@ import java.time.LocalDateTime;
 @Builder
 @FilterDef(name = "empresaFilter", parameters = @ParamDef(name = "tenantId", type = Long.class))
 @Filter(name = "empresaFilter", condition = "id_empresa = :tenantId")
+@Audited
 public class Empresa {
 
     @Id

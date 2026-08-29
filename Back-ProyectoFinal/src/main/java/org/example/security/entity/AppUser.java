@@ -1,6 +1,7 @@
 package org.example.security.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.envers.Audited;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
@@ -25,6 +26,7 @@ import java.util.stream.Collectors;
 @FilterDef(name = "tenantColumnFilter", parameters = @ParamDef(name = "tenantId", type = Long.class))
 @Filter(name = "tenantColumnFilter", condition = "empresa_id = :tenantId")
 @EntityListeners(SingleTenantEntityListener.class)
+@Audited
 public class AppUser implements SingleTenant {
 
     @Id

@@ -1,0 +1,157 @@
+package org.example.service;
+
+import jakarta.persistence.EntityManager;
+import org.example.security.entity.AppUser;
+import org.example.entity.Empresa;
+import org.example.security.audit.CustomRevisionEntity;
+import org.hibernate.envers.AuditReader;
+import org.hibernate.envers.AuditReaderFactory;
+import org.hibernate.envers.RevisionType;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+@Service
+public class AuditoriaService {
+
+    private final EntityManager entityManager;
+
+    public AuditoriaService(EntityManager entityManager) {
+        this.entityManager = entityManager;
+    }
+
+    public static class AuditRecordResponse {
+        public String id;
+        public String date;
+        public String eventType;
+        public String entityType;
+        public String entityName;
+        public String company;
+        public String responsible;
+        public String detail;
+        
+        public AuditRecordResponse(String id, String date, String eventType, String entityType, String entityName, String company, String responsible, String detail) {
+            this.id = id;
+            this.date = date;
+            this.eventType = eventType;
+            this.entityType = entityType;
+            this.entityName = entityName;
+            this.company = company;
+            this.responsible = responsible;
+            this.detail = detail;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<AuditRecordResponse> obtenerHistorial() {
+        AuditReader reader = AuditReaderFactory.get(entityManager);
+        List<AuditRecordResponse> records = new ArrayList<>();
+
+        aggregateEntityAudits(reader, AppUser.class, "Usuario", records);
+        aggregateEntityAudits(reader, org.example.security.entity.Role.class, "Rol", records);
+        aggregateEntityAudits(reader, org.example.security.entity.Permiso.class, "Permiso", records);
+        aggregateEntityAudits(reader, Empresa.class, "Empresa", records);
+        aggregateEntityAudits(reader, org.example.entity.Examen.class, "Examen", records);
+        aggregateEntityAudits(reader, org.example.entity.Pregunta.class, "Pregunta", records);
+        aggregateEntityAudits(reader, org.example.entity.ProgramaExamen.class, "Programa", records);
+
+        records.sort(Comparator.comparing((AuditRecordResponse a) -> a.date).reversed());
+        return records;
+    }
+    
+    private void aggregateEntityAudits(AuditReader reader, Class<?> entityClass, String entityType, List<AuditRecordResponse> records) {
+        org.hibernate.envers.query.AuditQuery query = reader.createQuery().forRevisionsOfEntity(entityClass, false, true);
+        
+        // Envers requiere construir la consulta usando su propia API para relaciones
+        Long tenantId = org.example.security.tenant.TenantContext.getReadTenant();
+        if (tenantId != null) {
+            if (entityClass == Empresa.class) {
+                query.add(org.hibernate.envers.query.AuditEntity.property("idEmpresa").eq(tenantId));
+            } else {
+                boolean hasEmpresa = false;
+                try {
+                    entityClass.getDeclaredField("empresa");
+                    hasEmpresa = true;
+                } catch (NoSuchFieldException e) {
+                    try {
+                        entityClass.getMethod("getEmpresa");
+                        hasEmpresa = true;
+                    } catch (NoSuchMethodException ignored) {}
+                }
+                
+                if (hasEmpresa) {
+                    // En Hibernate 6 / Envers, usar .relatedId() puede dar error de Map. 
+                    // Lo más seguro es pasar una referencia de la entidad al .property().eq()
+                    Empresa empresaRef = new Empresa();
+                    empresaRef.setIdEmpresa(tenantId);
+                    query.add(org.hibernate.envers.query.AuditEntity.property("empresa").eq(empresaRef));
+                } else {
+                    return; 
+                }
+            }
+        }
+
+        List<?> results = query.getResultList();
+        
+        for (Object row : results) {
+            Object[] array = (Object[]) row;
+            Object entity = array[0];
+            CustomRevisionEntity revision = (CustomRevisionEntity) array[1];
+            RevisionType type = (RevisionType) array[2];
+
+            // Mapeo de tipos de Envers a Frontend
+            String eventTypeStr = "MODIFICACION";
+            if (type == RevisionType.ADD) eventTypeStr = "ALTA";
+            else if (type == RevisionType.DEL) eventTypeStr = "BAJA_LOGICA";
+
+            // Extracción segura del nombre de la entidad (evita imprimir contraseñas)
+            String entityName = "Desconocido";
+            if (entity instanceof AppUser) {
+                entityName = ((AppUser) entity).getUsername();
+            } else {
+                try {
+                    // Try getting 'name' or 'nombre' generic properties
+                    java.lang.reflect.Method getName = entityClass.getMethod("getName");
+                    entityName = (String) getName.invoke(entity);
+                } catch (Exception e1) {
+                    try {
+                        java.lang.reflect.Method getNombre = entityClass.getMethod("getNombre");
+                        entityName = (String) getNombre.invoke(entity);
+                    } catch (Exception e2) {
+                        entityName = entityType + " #" + revision.getId(); // Fallback genérico seguro
+                    }
+                }
+            }
+            
+            String companyName = "Global"; 
+            if (entity instanceof Empresa) {
+                companyName = ((Empresa) entity).getRazonSocialEmpresa();
+            } else {
+                try {
+                    java.lang.reflect.Method getEmpresa = entityClass.getMethod("getEmpresa");
+                    Empresa empresa = (Empresa) getEmpresa.invoke(entity);
+                    if (empresa != null) {
+                        companyName = empresa.getRazonSocialEmpresa();
+                    }
+                } catch (Exception ignored) { }
+            }
+
+            // Fecha en formato ISO para el frontend
+            String isoDate = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss").format(new java.util.Date(revision.getTimestamp()));
+
+            records.add(new AuditRecordResponse(
+                "REV-" + revision.getId(),
+                isoDate,
+                eventTypeStr,
+                entityType,
+                entityName,
+                companyName,
+                revision.getUsername(),
+                (type == RevisionType.ADD ? "Creación de " : type == RevisionType.DEL ? "Eliminación de " : "Modificación en ") + entityType
+            ));
+        }
+    }
+}
