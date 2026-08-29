@@ -16,9 +16,9 @@ import { SimulationDetail } from "../components/admin/SimulationDetail";
 import { GlobalReports } from "../components/admin/GlobalReports";
 import { Configuration } from "../components/admin/Configuration";
 import { HelpManagement } from "../components/admin/HelpManagement";
+import { AdminAuditTrail } from "../components/admin/AdminAuditTrail";
 
 // -- COMPONENTES COMPARTIDOS --
-import { AuditTrail } from "../components/shared/AuditTrail";
 import { HelpCenter } from "../components/shared/HelpCenter";
 import { SimulationView } from "../components/shared/SimulationView";
 
@@ -30,6 +30,7 @@ import { ProgramCreate } from "../components/company/ProgramCreate";
 import { AssignProgram } from "../components/company/AssignProgram";
 import { EmployeeProgress } from "../components/company/EmployeeProgress";
 import { CompanyReports } from "../components/company/CompanyReports";
+import { CompanyAuditTrail } from "../components/company/CompanyAuditTrail";
 
 // -- COMPONENTES DE COORDINATOR --
 import { ExamManagement } from "../components/coordinator/ExamManagement";
@@ -72,7 +73,7 @@ export const RUTAS_SISTEMA: AppRoute[] = [
     { path: '/admin/reports', component: GlobalReports, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/config', component: Configuration, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/help', component: HelpManagement, isProtected: true, roles: ['ROLE_ADMIN'] },
-    { path: '/admin/audit', component: AuditTrail, isProtected: true, roles: ['ROLE_ADMIN'] },
+    { path: '/admin/audit', component: AdminAuditTrail, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/profile', component: MyProfile, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/role-management', component: DelegatedAccessPage, isProtected: true, roles: ['ROLE_ADMIN', 'ROLE_COMPANY'] },
 
@@ -90,7 +91,7 @@ export const RUTAS_SISTEMA: AppRoute[] = [
     { path: '/company/exams/new', component: ExamCreate, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/exams/:id/edit', component: ExamCreate, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/reports', component: CompanyReports, isProtected: true, roles: ['ROLE_COMPANY'] },
-    { path: '/company/audit', component: AuditTrail, isProtected: true, roles: ['ROLE_COMPANY'] },
+    { path: '/company/audit', component: CompanyAuditTrail, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/profile', component: MyProfile, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/help', component: HelpCenter, isProtected: true, roles: ['ROLE_COMPANY'] },
 

@@ -6,12 +6,22 @@ import { CoordinatorDashboard } from "../components/coordinator/CoordinatorDashb
 import { EmployeeDashboard } from "../components/employee/EmployeeDashboard";
 
 export default function PrincipalPage() {
-  const { currentRole, allowedPaths } = useAuth();
+  const { currentRole, allowedPaths, pathsLoading } = useAuth();
   const location = useLocation();
 
   // Si no hay un rol actualmente (caso borde, porque el enrutador fuerza a seleccionar),
   // mostramos un placeholder o retornamos null.
   if (!currentRole) return null;
+
+  // Si estamos en '/' y los paths aún están cargando, mostrar loader para evitar
+  // el parpadeo entre el dashboard de fallback y el dashboard final.
+  if (location.pathname === '/' && pathsLoading) {
+    return (
+      <div className="flex items-center justify-center h-full min-h-[50vh]">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#1A365D]"></div>
+      </div>
+    );
+  }
 
   // 1. Determinar por URL actual
   if (location.pathname === '/admin') return <AdminDashboard />;

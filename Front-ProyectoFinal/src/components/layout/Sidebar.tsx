@@ -53,7 +53,7 @@ const DEFAULT_PATHS_BY_ROLE: Record<string, { label: string; url: string; iconNa
 };
 
 export function Sidebar() {
-  const { user, currentRole, logout, clearRole, allowedPaths } = useAuth();
+  const { user, currentRole, logout, clearRole, allowedPaths, pathsLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -68,9 +68,13 @@ export function Sidebar() {
 
   const displayRoleLabel = formatRole(currentRole);
 
-  const effectivePaths = (allowedPaths && allowedPaths.length > 0)
-    ? allowedPaths
-    : (currentRole && DEFAULT_PATHS_BY_ROLE[currentRole] ? DEFAULT_PATHS_BY_ROLE[currentRole] : []);
+  // Solo usar defaults si los paths ya terminaron de cargar y vinieron vacíos.
+  // Mientras pathsLoading es true, NO caer al fallback para evitar el parpadeo.
+  const effectivePaths = pathsLoading
+    ? [] // no mostrar nada hasta que cargue
+    : (allowedPaths && allowedPaths.length > 0)
+      ? allowedPaths
+      : (currentRole && DEFAULT_PATHS_BY_ROLE[currentRole] ? DEFAULT_PATHS_BY_ROLE[currentRole] : []);
 
   // Determina el path activo (el más largo que coincida con la ruta actual)
   const activePath = effectivePaths
@@ -112,7 +116,16 @@ export function Sidebar() {
       {/* Nav items */}
       <nav className="flex-1 px-3 py-4 overflow-y-auto">
         <div className="space-y-1">
-          {effectivePaths.map(item => (
+          {pathsLoading ? (
+            // Skeleton mientras cargan los paths del backend
+            Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-3 px-3 py-2.5 rounded-lg">
+                <div className="w-[18px] h-[18px] rounded bg-current opacity-10 animate-pulse" />
+                <div className="h-3.5 rounded bg-current opacity-10 animate-pulse" style={{ width: `${60 + Math.random() * 60}px` }} />
+              </div>
+            ))
+          ) : (
+            effectivePaths.map(item => (
             <button
               key={item.url}
               onClick={() => navigate(item.url)}
@@ -132,7 +145,8 @@ export function Sidebar() {
               {renderIcon(item.iconName)}
               <span>{item.label}</span>
             </button>
-          ))}
+          ))
+          )}
         </div>
       </nav>
 
