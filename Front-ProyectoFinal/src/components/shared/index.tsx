@@ -5,9 +5,9 @@ import { TrendingUp, TrendingDown, Eye, EyeOff } from "lucide-react";
 // ─── Color Tokens ───────────────────────────────────────────────────────────
 export const colors = {
   primary: "var(--primary)",
-  primaryHover: "color-mix(in srgb, var(--primary) 85%, black)",
+  primaryHover: "var(--primary-hover, color-mix(in srgb, var(--primary) 85%, black))",
   secondary: "var(--accent)",
-  secondaryHover: "color-mix(in srgb, var(--accent) 85%, black)",
+  secondaryHover: "var(--accent-hover, color-mix(in srgb, var(--accent) 85%, black))",
   slate: "var(--muted-foreground)",
   bg: "var(--background)",
   white: "var(--card)",
@@ -66,35 +66,35 @@ export const permissionTranslations: Record<string, string> = {
 
 // ─── Status Badge ────────────────────────────────────────────────────────────
 const statusStyles: Record<string, { bg: string; text: string }> = {
-  activo: { bg: "#DCFCE7", text: "#166534" },
-  inactivo: { bg: "#F1F5F9", text: "#475569" },
-  pendiente: { bg: "#FEF9C3", text: "#854D0E" },
-  aprobado: { bg: "#D1FAE5", text: "#065F46" },
-  rechazado: { bg: "#FEE2E2", text: "#991B1B" },
-  borrador: { bg: "#F1F5F9", text: "#475569" },
-  cerrado: { bg: "#E5E7EB", text: "#374151" },
-  completado: { bg: "#D1FAE5", text: "#065F46" },
-  fallido: { bg: "#FEE2E2", text: "#991B1B" },
-  "en progreso": { bg: "#DBEAFE", text: "#1E40AF" },
-  "no iniciado": { bg: "#F1F5F9", text: "#475569" },
-  bloqueado: { bg: "#E5E7EB", text: "#6B7280" },
-  active: { bg: "#DCFCE7", text: "#166534" },
-  inactive: { bg: "#F1F5F9", text: "#475569" },
-  pending: { bg: "#FEF9C3", text: "#854D0E" },
-  approved: { bg: "#D1FAE5", text: "#065F46" },
-  rejected: { bg: "#FEE2E2", text: "#991B1B" },
-  draft: { bg: "#F1F5F9", text: "#475569" },
-  closed: { bg: "#E5E7EB", text: "#374151" },
-  completed: { bg: "#D1FAE5", text: "#065F46" },
-  failed: { bg: "#FEE2E2", text: "#991B1B" },
-  "in progress": { bg: "#DBEAFE", text: "#1E40AF" },
-  "not started": { bg: "#F1F5F9", text: "#475569" },
-  locked: { bg: "#E5E7EB", text: "#6B7280" },
+  activo: { bg: "rgba(34, 197, 94, 0.15)", text: "#22C55E" },
+  inactivo: { bg: "rgba(148, 163, 184, 0.15)", text: "#94A3B8" },
+  pendiente: { bg: "rgba(234, 179, 8, 0.15)", text: "#EAB308" },
+  aprobado: { bg: "rgba(34, 197, 94, 0.15)", text: "#22C55E" },
+  rechazado: { bg: "rgba(239, 68, 68, 0.15)", text: "#EF4444" },
+  borrador: { bg: "rgba(148, 163, 184, 0.15)", text: "#94A3B8" },
+  cerrado: { bg: "rgba(100, 116, 139, 0.15)", text: "#94A3B8" },
+  completado: { bg: "rgba(34, 197, 94, 0.15)", text: "#22C55E" },
+  fallido: { bg: "rgba(239, 68, 68, 0.15)", text: "#EF4444" },
+  "en progreso": { bg: "rgba(59, 130, 246, 0.15)", text: "#60A5FA" },
+  "no iniciado": { bg: "rgba(148, 163, 184, 0.15)", text: "#94A3B8" },
+  bloqueado: { bg: "rgba(100, 116, 139, 0.15)", text: "#94A3B8" },
+  active: { bg: "rgba(34, 197, 94, 0.15)", text: "#22C55E" },
+  inactive: { bg: "rgba(148, 163, 184, 0.15)", text: "#94A3B8" },
+  pending: { bg: "rgba(234, 179, 8, 0.15)", text: "#EAB308" },
+  approved: { bg: "rgba(34, 197, 94, 0.15)", text: "#22C55E" },
+  rejected: { bg: "rgba(239, 68, 68, 0.15)", text: "#EF4444" },
+  draft: { bg: "rgba(148, 163, 184, 0.15)", text: "#94A3B8" },
+  closed: { bg: "rgba(100, 116, 139, 0.15)", text: "#94A3B8" },
+  completed: { bg: "rgba(34, 197, 94, 0.15)", text: "#22C55E" },
+  failed: { bg: "rgba(239, 68, 68, 0.15)", text: "#EF4444" },
+  "in progress": { bg: "rgba(59, 130, 246, 0.15)", text: "#60A5FA" },
+  "not started": { bg: "rgba(148, 163, 184, 0.15)", text: "#94A3B8" },
+  locked: { bg: "rgba(100, 116, 139, 0.15)", text: "#94A3B8" },
 };
 
 export function StatusBadge({ status }: { status: string }) {
   const translatedStatus = statusTranslations[status.toLowerCase()] || status;
-  const s = statusStyles[status.toLowerCase()] ?? { bg: "#F1F5F9", text: "#475569" };
+  const s = statusStyles[status.toLowerCase()] ?? { bg: "rgba(148, 163, 184, 0.15)", text: "#94A3B8" };
   return (
     <span
       style={{ backgroundColor: s.bg, color: s.text }}
@@ -332,7 +332,7 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
 export function ProgressBar({ value, max = 100, color = colors.secondary }: { value: number; max?: number; color?: string }) {
   const pct = Math.min(100, Math.round((value / max) * 100));
   return (
-    <div className="w-full h-2 rounded-full" style={{ backgroundColor: "#E2E8F0" }}>
+    <div className="w-full h-2 rounded-full overflow-hidden" style={{ backgroundColor: "var(--muted)" }}>
       <div className="h-2 rounded-full transition-all" style={{ width: `${pct}%`, backgroundColor: color }} />
     </div>
   );
@@ -433,7 +433,7 @@ export function ConfirmModal({ title, description, onConfirm, onCancel, confirmL
 export function Toast({ message, type = "success", onClose }: { message: string; type?: "success" | "error"; onClose: () => void }) {
   return (
     <div
-      className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-white text-sm font-medium"
+      className="fixed top-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-white text-sm font-medium animate-fade-in"
       style={{ backgroundColor: type === "success" ? colors.success : colors.error }}
     >
       <span>{type === "success" ? "✓" : "✕"}</span>

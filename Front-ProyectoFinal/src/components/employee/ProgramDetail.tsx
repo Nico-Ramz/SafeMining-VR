@@ -47,9 +47,9 @@ const PROGRAM = {
       locked: false,
     },
     {
-      id: 3,
+      id: 7,
       type: "exam",
-      name: "Examen Teórico de Seguridad contra Incendios",
+      name: "Examen Teórico de Seguridad Minera 1",
       status: "pendiente",
       attempts: 0,
       maxAttempts: 3,

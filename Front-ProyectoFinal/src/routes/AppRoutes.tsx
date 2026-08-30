@@ -75,11 +75,11 @@ function AppRoutes() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#F9FAFB]">
+    <div className="flex h-screen overflow-hidden" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
       <Sidebar />
-      <div className="flex flex-col flex-1 min-w-0">
+      <div className="flex flex-col flex-1 min-w-0" style={{ backgroundColor: "var(--background)" }}>
         <Header />
-        <main className="flex-1 overflow-y-auto p-8">
+        <main className="flex-1 overflow-y-auto p-8" style={{ backgroundColor: "var(--background)" }}>
           <Routes>
             {RUTAS_SISTEMA.map((ruta) => {
               const Componente = ruta.component;

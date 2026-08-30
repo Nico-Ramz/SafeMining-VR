@@ -4,6 +4,8 @@ import { Eye, EyeOff, Mail, KeyRound } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { colors } from "../components/shared";
 import { LoginService } from "../services/index";
+import { getPasswordErrorMessage } from "../shared/utils/passwordPolicy";
+import { PasswordRequirements } from "../components/shared/PasswordRequirements";
 
 export default function LoginPage() {
   const { login, user } = useAuth();
@@ -93,6 +95,11 @@ export default function LoginPage() {
     e.preventDefault();
     if (!setupAdminUser || !password || !setupCode) {
       setError("Completá todos los campos.");
+      return;
+    }
+    const passErr = getPasswordErrorMessage(password);
+    if (passErr) {
+      setError(passErr);
       return;
     }
     setLoading(true); setError(null);
@@ -285,6 +292,7 @@ export default function LoginPage() {
                       onFocus={e => { e.currentTarget.style.borderColor = colors.primary; e.currentTarget.style.boxShadow = `0 0 0 2px color-mix(in srgb, ${colors.primary} 19%, transparent)`; }}
                       onBlur={e => { e.currentTarget.style.borderColor = colors.border; e.currentTarget.style.boxShadow = "none"; }}
                     />
+                    <PasswordRequirements password={password} />
                   </div>
                   <div>
                     <label className="block text-sm font-medium mb-1" style={{ color: colors.textPrimary }}>Código de 6 dígitos</label>

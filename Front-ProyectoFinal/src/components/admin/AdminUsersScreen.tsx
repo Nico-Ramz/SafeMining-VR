@@ -5,6 +5,8 @@ import { SecurityAdminService } from "../../services/SecurityAdminService";
 import { CompanyService } from "../../services/CompanyService";
 import type { IUser, IRole, IEmpresa } from "../../types";
 import { toast } from "sonner";
+import { validateEmail, getPasswordErrorMessage } from "../../shared/utils/passwordPolicy";
+import { PasswordRequirements } from "../shared/PasswordRequirements";
 
 interface DrawerProps {
   user?: IUser | null;
@@ -26,6 +28,24 @@ function UserDrawer({ user, rolesDisponibles, empresasDisponibles = [], showComp
     idEmpresa: user?.idEmpresa ? String(user.idEmpresa) : "",
     status: !user?.fechaHoraBaja,
   });
+
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const validate = () => {
+    const errs: Record<string, string> = {};
+    if (!form.username.trim()) errs.username = "El nombre de usuario es obligatorio";
+    if (!form.email.trim()) errs.email = "El correo electrónico es obligatorio";
+    else if (!validateEmail(form.email.trim())) errs.email = "El formato de correo es inválido (ej: usuario@empresa.com)";
+    
+    if (!user) {
+      const passErr = getPasswordErrorMessage(form.password);
+      if (passErr) errs.password = passErr;
+    }
+
+    if (!form.roles || form.roles.length === 0) errs.roles = "Debe seleccionar al menos un rol";
+    setErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
 
   const handleEmpresaChange = (newEmpresaId: string) => {
     setForm(prev => {
@@ -83,24 +103,40 @@ function UserDrawer({ user, rolesDisponibles, empresasDisponibles = [], showComp
           <InputField
             label="Nombre de Usuario (Username)"
             value={form.username}
-            onChange={(v) => setForm((p) => ({ ...p, username: v }))}
+            onChange={(v) => {
+              setForm((p) => ({ ...p, username: v }));
+              if (errors.username) setErrors(p => ({ ...p, username: "" }));
+            }}
             required
+            error={errors.username}
           />
           <InputField
             label="Correo Electrónico"
             type="email"
             value={form.email}
-            onChange={(v) => setForm((p) => ({ ...p, email: v }))}
+            onChange={(v) => {
+              setForm((p) => ({ ...p, email: v }));
+              if (errors.email) setErrors(p => ({ ...p, email: "" }));
+            }}
             required
+            error={errors.email}
           />
           {!user && (
-            <InputField
-              label="Contraseña Temporal"
-              type="password"
-              value={form.password}
-              onChange={(v) => setForm((p) => ({ ...p, password: v }))}
-              required
-            />
+            <div>
+              <InputField
+                label="Contraseña Temporal"
+                type="password"
+                value={form.password}
+                onChange={(v) => {
+                  setForm((p) => ({ ...p, password: v }));
+                  if (errors.password) setErrors(p => ({ ...p, password: "" }));
+                }}
+                required
+                placeholder="Mínimo 8 caracteres, mayúscula, minúscula, número y especial"
+                error={errors.password}
+              />
+              <PasswordRequirements password={form.password} />
+            </div>
           )}
 
           {/* Selector de Empresa para Administrador del Sistema */}
@@ -202,7 +238,7 @@ function UserDrawer({ user, rolesDisponibles, empresasDisponibles = [], showComp
 
         <div className="px-6 py-4 border-t flex justify-end gap-3" style={{ borderColor: colors.border }}>
           <OutlinedBtn onClick={onClose}>Cancelar</OutlinedBtn>
-          <PrimaryBtn onClick={() => onSave(form)}>
+          <PrimaryBtn onClick={() => { if (validate()) onSave(form); }}>
             {user ? "Guardar Cambios" : "Crear Cuenta"}
           </PrimaryBtn>
         </div>

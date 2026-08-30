@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Plus, Pencil } from "lucide-react";
+import { Plus, Pencil, Search } from "lucide-react";
 import { PageHeader, PrimaryBtn, Card, colors } from "../shared";
 import { SecurityAdminService } from "../../services/SecurityAdminService";
 import type { IPermiso, IEndpoint } from "../../types";
@@ -18,8 +18,29 @@ export function PermissionsScreen() {
   const [adminOnly, setAdminOnly] = useState(false);
   const [selectedEndpoints, setSelectedEndpoints] = useState<number[]>([]);
   const [selectedPaths, setSelectedPaths] = useState<number[]>([]);
+  const [endpointSearch, setEndpointSearch] = useState("");
+  const [pathSearch, setPathSearch] = useState("");
 
   const [frontendPaths, setFrontendPaths] = useState<any[]>([]);
+
+  const filteredEndpoints = endpoints.filter(ep => {
+    const term = endpointSearch.toLowerCase().trim();
+    if (!term) return true;
+    return (
+      ep.path.toLowerCase().includes(term) ||
+      ep.metodo.toLowerCase().includes(term) ||
+      (ep.descripcion && ep.descripcion.toLowerCase().includes(term))
+    );
+  });
+
+  const filteredPaths = frontendPaths.filter(p => {
+    const term = pathSearch.toLowerCase().trim();
+    if (!term) return true;
+    return (
+      p.label.toLowerCase().includes(term) ||
+      p.url.toLowerCase().includes(term)
+    );
+  });
 
   const loadData = async () => {
     setLoading(true);
@@ -57,6 +78,8 @@ export function PermissionsScreen() {
       setSelectedEndpoints([]);
       setSelectedPaths([]);
     }
+    setEndpointSearch("");
+    setPathSearch("");
     setShowModal(true);
   };
 
@@ -226,12 +249,29 @@ export function PermissionsScreen() {
               </div>
 
               <div>
-                <label className="text-sm font-medium block mb-2">Asignar Endpoints</label>
-                <div className="border rounded-lg p-1 max-h-[300px] overflow-y-auto" style={{ borderColor: colors.border }}>
-                  {endpoints.length === 0 ? (
-                    <div className="p-4 text-center text-sm" style={{ color: colors.textSecondary }}>No hay endpoints disponibles.</div>
+                <div className="flex items-center justify-between mb-2 gap-3 flex-wrap">
+                  <label className="text-sm font-medium">
+                    Asignar Endpoints {selectedEndpoints.length > 0 && `(${selectedEndpoints.length} seleccionados)`}
+                  </label>
+                  <div className="relative flex-1 max-w-[240px]">
+                    <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      type="text"
+                      placeholder="Buscar por path, método..."
+                      value={endpointSearch}
+                      onChange={(e) => setEndpointSearch(e.target.value)}
+                      className="w-full pl-8 pr-2.5 py-1 text-xs border rounded-lg outline-none"
+                      style={{ borderColor: colors.border }}
+                    />
+                  </div>
+                </div>
+                <div className="border rounded-lg p-1 max-h-[260px] overflow-y-auto" style={{ borderColor: colors.border }}>
+                  {filteredEndpoints.length === 0 ? (
+                    <div className="p-4 text-center text-sm" style={{ color: colors.textSecondary }}>
+                      {endpointSearch ? "No se encontraron endpoints con esa búsqueda." : "No hay endpoints disponibles."}
+                    </div>
                   ) : (
-                    endpoints.map(ep => (
+                    filteredEndpoints.map(ep => (
                       <label key={ep.id} className="flex items-start gap-3 p-2 hover:bg-gray-50 rounded cursor-pointer border-b last:border-0" style={{ borderColor: colors.border }}>
                         <input 
                           type="checkbox" 
@@ -253,12 +293,29 @@ export function PermissionsScreen() {
               </div>
 
               <div>
-                <label className="text-sm font-medium block mb-2 mt-2">Asignar Rutas UI (Menú)</label>
-                <div className="border rounded-lg p-1 max-h-[200px] overflow-y-auto" style={{ borderColor: colors.border }}>
-                  {frontendPaths.length === 0 ? (
-                    <div className="p-4 text-center text-sm" style={{ color: colors.textSecondary }}>No hay rutas visuales disponibles.</div>
+                <div className="flex items-center justify-between mb-2 mt-2 gap-3 flex-wrap">
+                  <label className="text-sm font-medium">
+                    Asignar Rutas UI (Menú) {selectedPaths.length > 0 && `(${selectedPaths.length} seleccionadas)`}
+                  </label>
+                  <div className="relative flex-1 max-w-[240px]">
+                    <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      type="text"
+                      placeholder="Buscar por nombre o URL..."
+                      value={pathSearch}
+                      onChange={(e) => setPathSearch(e.target.value)}
+                      className="w-full pl-8 pr-2.5 py-1 text-xs border rounded-lg outline-none"
+                      style={{ borderColor: colors.border }}
+                    />
+                  </div>
+                </div>
+                <div className="border rounded-lg p-1 max-h-[180px] overflow-y-auto" style={{ borderColor: colors.border }}>
+                  {filteredPaths.length === 0 ? (
+                    <div className="p-4 text-center text-sm" style={{ color: colors.textSecondary }}>
+                      {pathSearch ? "No se encontraron rutas con esa búsqueda." : "No hay rutas visuales disponibles."}
+                    </div>
                   ) : (
-                    frontendPaths.map(path => (
+                    filteredPaths.map(path => (
                       <label key={path.id} className="flex items-center gap-3 p-2 hover:bg-gray-50 rounded cursor-pointer border-b last:border-0" style={{ borderColor: colors.border }}>
                         <input 
                           type="checkbox" 

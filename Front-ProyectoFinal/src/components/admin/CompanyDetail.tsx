@@ -5,6 +5,9 @@ import { Loader2, UserPlus, X, ToggleLeft, ToggleRight, ChevronDown, UserCheck, 
 import { PageHeader, PrimaryBtn, OutlinedBtn, InputField, SectionLabel, Avatar, colors, Card, Breadcrumb, Toast, StatusBadge } from "../shared";
 import { CompanyService, SecurityAdminService } from "../../services";
 import type { IUser, IRole } from "../../types";
+import { validateEmail, getPasswordErrorMessage } from "../../shared/utils/passwordPolicy";
+import { formatCuit, validateCuit } from "../../shared/utils/cuitFormatter";
+import { PasswordRequirements } from "../shared/PasswordRequirements";
 
 export function CompanyDetail() {
   const { id } = useParams();
@@ -115,8 +118,8 @@ export function CompanyDetail() {
     if (!form.nombreComercial.trim()) newErrors.nombreComercial = "El Nombre Comercial es obligatorio";
     if (!form.cuitEmpresa.trim()) {
       newErrors.cuitEmpresa = "El CUIT es obligatorio";
-    } else if (!/^\d{2}-\d{8}-\d{1}$/.test(form.cuitEmpresa.trim())) {
-      newErrors.cuitEmpresa = "El CUIT debe tener el formato XX-XXXXXXXX-X";
+    } else if (!validateCuit(form.cuitEmpresa)) {
+      newErrors.cuitEmpresa = "El CUIT debe tener el formato XX-XXXXXXXX-X (11 dígitos)";
     }
     if (!form.mailEmpresa.trim()) {
       newErrors.mailEmpresa = "El Correo Electrónico es obligatorio";
@@ -181,11 +184,12 @@ export function CompanyDetail() {
     if (!selectedExistingUser) {
       if (!adminForm.email.trim()) {
         errs.email = "El correo electrónico es obligatorio";
-      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminForm.email.trim())) {
-        errs.email = "Formato de correo inválido";
+      } else if (!validateEmail(adminForm.email.trim())) {
+        errs.email = "Formato de correo inválido (ej: admin@empresa.com)";
       }
-      if (!adminForm.password || adminForm.password.length < 6) {
-        errs.password = "La contraseña debe tener al menos 6 caracteres";
+      const passErr = getPasswordErrorMessage(adminForm.password);
+      if (passErr) {
+        errs.password = passErr;
       }
     }
 
@@ -224,8 +228,11 @@ export function CompanyDetail() {
     const errs: Record<string, string> = {};
     if (!userForm.username.trim()) errs.username = "El nombre de usuario es obligatorio";
     if (!userForm.email.trim()) errs.email = "El correo electrónico es obligatorio";
-    else if (!/\S+@\S+\.\S+/.test(userForm.email.trim())) errs.email = "Formato de correo inválido";
-    if (!userForm.password || userForm.password.length < 6) errs.password = "La contraseña debe tener al menos 6 caracteres";
+    else if (!validateEmail(userForm.email.trim())) errs.email = "Formato de correo inválido (ej: usuario@empresa.com)";
+    
+    const passErr = getPasswordErrorMessage(userForm.password);
+    if (passErr) errs.password = passErr;
+    
     if (!userForm.roles || userForm.roles.length === 0) errs.roles = "Debe seleccionar al menos un rol";
 
     setUserErrors(errs);
@@ -351,7 +358,8 @@ export function CompanyDetail() {
                 label="CUIT" 
                 value={form.cuitEmpresa} 
                 onChange={v => {
-                  setForm(p => ({ ...p, cuitEmpresa: v }));
+                  const formatted = formatCuit(v);
+                  setForm(p => ({ ...p, cuitEmpresa: formatted }));
                   if (errors.cuitEmpresa) setErrors(p => ({ ...p, cuitEmpresa: "" }));
                 }} 
                 required 
@@ -726,22 +734,25 @@ export function CompanyDetail() {
               />
 
               {/* Campo Contraseña */}
-              <InputField
-                label="Contraseña Inicial"
-                type="password"
-                value={selectedExistingUser ? "••••••••" : adminForm.password}
-                onChange={v => {
-                  if (!selectedExistingUser) {
-                    setAdminForm(p => ({ ...p, password: v }));
-                    if (adminErrors.password) setAdminErrors(p => ({ ...p, password: "" }));
-                  }
-                }}
-                required={!selectedExistingUser}
-                readOnly={!!selectedExistingUser}
-                placeholder={selectedExistingUser ? "No requerida para usuario existente" : "Mínimo 6 caracteres"}
-                error={adminErrors.password}
-                hint={selectedExistingUser ? "El usuario ya posee credenciales de acceso activas (bloqueado)" : undefined}
-              />
+              <div>
+                <InputField
+                  label="Contraseña Inicial"
+                  type="password"
+                  value={selectedExistingUser ? "••••••••" : adminForm.password}
+                  onChange={v => {
+                    if (!selectedExistingUser) {
+                      setAdminForm(p => ({ ...p, password: v }));
+                      if (adminErrors.password) setAdminErrors(p => ({ ...p, password: "" }));
+                    }
+                  }}
+                  required={!selectedExistingUser}
+                  readOnly={!!selectedExistingUser}
+                  placeholder={selectedExistingUser ? "No requerida para usuario existente" : "Mínimo 8 caracteres, mayúscula, minúscula, número y especial"}
+                  error={adminErrors.password}
+                  hint={selectedExistingUser ? "El usuario ya posee credenciales de acceso activas (bloqueado)" : undefined}
+                />
+                {!selectedExistingUser && <PasswordRequirements password={adminForm.password} />}
+              </div>
             </div>
 
             <div className="flex justify-end gap-3 pt-3 border-t" style={{ borderColor: colors.border }}>
@@ -804,18 +815,21 @@ export function CompanyDetail() {
                 placeholder="juan@empresa.com"
                 error={userErrors.email}
               />
-              <InputField
-                label="Contraseña Inicial"
-                type="password"
-                value={userForm.password}
-                onChange={v => {
-                  setUserForm(p => ({ ...p, password: v }));
-                  if (userErrors.password) setUserErrors(p => ({ ...p, password: "" }));
-                }}
-                required
-                placeholder="Mínimo 6 caracteres"
-                error={userErrors.password}
-              />
+              <div>
+                <InputField
+                  label="Contraseña Inicial"
+                  type="password"
+                  value={userForm.password}
+                  onChange={v => {
+                    setUserForm(p => ({ ...p, password: v }));
+                    if (userErrors.password) setUserErrors(p => ({ ...p, password: "" }));
+                  }}
+                  required
+                  placeholder="Mínimo 8 caracteres, mayúscula, minúscula, número y especial"
+                  error={userErrors.password}
+                />
+                <PasswordRequirements password={userForm.password} />
+              </div>
 
               <div>
                 <label className="block text-sm font-medium mb-2" style={{ color: colors.textPrimary }}>

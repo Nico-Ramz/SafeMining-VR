@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Search } from "lucide-react";
 import { PageHeader, PrimaryBtn, Card, colors } from "../shared";
 import { SecurityAdminService } from "../../services/SecurityAdminService";
 import type { IEndpoint } from "../../types";
@@ -8,8 +8,19 @@ import { toast } from "sonner";
 export function EndpointsScreen() {
   const [endpoints, setEndpoints] = useState<IEndpoint[]>([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
   const [showModal, setShowModal] = useState(false);
   const [editingEndpoint, setEditingEndpoint] = useState<IEndpoint | null>(null);
+
+  const filteredEndpoints = endpoints.filter(ep => {
+    const term = search.toLowerCase().trim();
+    if (!term) return true;
+    return (
+      ep.path.toLowerCase().includes(term) ||
+      ep.metodo.toLowerCase().includes(term) ||
+      (ep.descripcion && ep.descripcion.toLowerCase().includes(term))
+    );
+  });
 
   const [metodo, setMetodo] = useState("GET");
   const [path, setPath] = useState("");
@@ -92,6 +103,23 @@ export function EndpointsScreen() {
       />
 
       <Card>
+        <div className="mb-4 flex items-center justify-between gap-4 flex-wrap">
+          <div className="relative flex-1 max-w-md">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Buscar endpoints por path, método o descripción..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 text-sm border rounded-lg outline-none"
+              style={{ borderColor: colors.border }}
+            />
+          </div>
+          <span className="text-xs font-medium" style={{ color: colors.textSecondary }}>
+            {filteredEndpoints.length} de {endpoints.length} endpoints
+          </span>
+        </div>
+
         {loading ? (
           <div className="p-8 text-center text-sm" style={{ color: colors.textSecondary }}>Cargando endpoints...</div>
         ) : (
@@ -106,12 +134,14 @@ export function EndpointsScreen() {
                 </tr>
               </thead>
               <tbody>
-                {endpoints.length === 0 ? (
+                {filteredEndpoints.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-8 text-center" style={{ color: colors.textSecondary }}>No hay endpoints registrados.</td>
+                    <td colSpan={4} className="py-8 text-center" style={{ color: colors.textSecondary }}>
+                      {search ? "No se encontraron endpoints con el criterio de búsqueda." : "No hay endpoints registrados."}
+                    </td>
                   </tr>
                 ) : (
-                  endpoints.map((ep) => (
+                  filteredEndpoints.map((ep) => (
                     <tr key={ep.id} style={{ borderBottom: `1px solid ${colors.border}` }}>
                       <td className="py-3 px-4">
                         <span className="px-2 py-1 bg-gray-100 rounded text-xs font-semibold" style={{ color: colors.textPrimary }}>

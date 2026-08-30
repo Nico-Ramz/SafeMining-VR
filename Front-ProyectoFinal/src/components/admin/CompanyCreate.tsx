@@ -17,6 +17,9 @@ import {
   colors 
 } from "../shared";
 import { CompanyService } from "../../services";
+import { validateEmail, getPasswordErrorMessage } from "../../shared/utils/passwordPolicy";
+import { formatCuit, validateCuit } from "../../shared/utils/cuitFormatter";
+import { PasswordRequirements } from "../shared/PasswordRequirements";
 
 interface PendingAdmin {
   id: string;
@@ -58,8 +61,8 @@ export function CompanyCreate() {
 
     if (!form.cuitEmpresa.trim()) {
       newErrors.cuitEmpresa = "El CUIT es obligatorio";
-    } else if (!/^\d{2}-\d{8}-\d{1}$/.test(form.cuitEmpresa.trim())) {
-      newErrors.cuitEmpresa = "El CUIT debe tener el formato XX-XXXXXXXX-X";
+    } else if (!validateCuit(form.cuitEmpresa)) {
+      newErrors.cuitEmpresa = "El CUIT debe tener el formato XX-XXXXXXXX-X (11 dígitos)";
     }
 
     if (!form.mailEmpresa.trim()) {
@@ -134,11 +137,12 @@ export function CompanyCreate() {
     }
     if (!adminForm.email.trim()) {
       errs.email = "El correo electrónico es obligatorio";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminForm.email.trim())) {
-      errs.email = "El formato del correo electrónico es inválido";
+    } else if (!validateEmail(adminForm.email.trim())) {
+      errs.email = "El formato del correo electrónico es inválido (ej: admin@empresa.com)";
     }
-    if (!adminForm.password || adminForm.password.length < 6) {
-      errs.password = "La contraseña debe tener al menos 6 caracteres";
+    const passErr = getPasswordErrorMessage(adminForm.password);
+    if (passErr) {
+      errs.password = passErr;
     }
 
     setAdminErrors(errs);
@@ -218,7 +222,8 @@ export function CompanyCreate() {
                 label="CUIT" 
                 value={form.cuitEmpresa} 
                 onChange={v => {
-                  setForm(p => ({ ...p, cuitEmpresa: v }));
+                  const formatted = formatCuit(v);
+                  setForm(p => ({ ...p, cuitEmpresa: formatted }));
                   if (errors.cuitEmpresa) setErrors(p => ({ ...p, cuitEmpresa: "" }));
                 }} 
                 required 
@@ -393,18 +398,21 @@ export function CompanyCreate() {
                 placeholder="admin@empresa.com"
                 error={adminErrors.email}
               />
-              <InputField
-                label="Contraseña Inicial"
-                type="password"
-                value={adminForm.password}
-                onChange={v => {
-                  setAdminForm(p => ({ ...p, password: v }));
-                  if (adminErrors.password) setAdminErrors(p => ({ ...p, password: "" }));
-                }}
-                required
-                placeholder="Mínimo 6 caracteres"
-                error={adminErrors.password}
-              />
+              <div>
+                <InputField
+                  label="Contraseña Inicial"
+                  type="password"
+                  value={adminForm.password}
+                  onChange={v => {
+                    setAdminForm(p => ({ ...p, password: v }));
+                    if (adminErrors.password) setAdminErrors(p => ({ ...p, password: "" }));
+                  }}
+                  required
+                  placeholder="Mínimo 8 caracteres, mayúscula, minúscula, número y especial"
+                  error={adminErrors.password}
+                />
+                <PasswordRequirements password={adminForm.password} />
+              </div>
             </div>
 
             <div className="flex justify-end gap-3 pt-3 border-t" style={{ borderColor: colors.border }}>

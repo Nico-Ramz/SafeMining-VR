@@ -6,25 +6,27 @@ const getDesignTokens = (mode: PaletteMode) => ({
   palette: {
     mode,
     primary: {
-      // Un azul más técnico/industrial
-      main: mode === "dark" ? "#5e92f3" : "#1976d2",
-      light: mode === "dark" ? "#8ebaf8" : "#42a5f5",
-      dark: mode === "dark" ? "#2b5fb3" : "#1565c0",
+      main: mode === "dark" ? "#3B82F6" : "#18365F",
+      light: mode === "dark" ? "#60A5FA" : "#2A52BE",
+      dark: mode === "dark" ? "#1D4ED8" : "#0F2440",
     },
     secondary: {
-      // Ámbar/Naranja para contraste, ideal para estados de flota o alertas
-      main: mode === "dark" ? "#ffb74d" : "#f57c00",
-      light: mode === "dark" ? "#ffe0b2" : "#ff9800",
-      dark: mode === "dark" ? "#f57c00" : "#e65100",
+      main: mode === "dark" ? "#F97316" : "#EA580C",
+      light: mode === "dark" ? "#FB923C" : "#F97316",
+      dark: mode === "dark" ? "#C2410C" : "#9A3412",
     },
     background: {
-      default: mode === "dark" ? "#0b0f19" : "#f4f6f8",
-      paper: mode === "dark" ? "#111827" : "#ffffff", // Tonos ligeramente más grisáceos para reducir fatiga visual
+      default: mode === "dark" ? "#0A0F1D" : "#F7F8F3",
+      paper: mode === "dark" ? "#131D32" : "#FFFFFF",
     },
-    divider: mode === "dark" ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)",
+    divider: mode === "dark" ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.08)",
+    text: {
+      primary: mode === "dark" ? "#F8FAFC" : "#0F172A",
+      secondary: mode === "dark" ? "#94A3B8" : "#64748B",
+    },
   },
   shape: {
-    borderRadius: 8, // Bajé un poco el border radius para que se vea más como software de gestión
+    borderRadius: 8,
   },
   typography: {
     fontFamily: '"Inter", "Segoe UI", "Roboto", "Helvetica", "Arial", sans-serif',

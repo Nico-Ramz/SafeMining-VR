@@ -12,8 +12,8 @@ function App() {
       <QueryProvider>
         <AuthProvider>
           <BrowserRouter>
-            <Toaster />
-            <div className="min-h-screen w-full p-0">
+            <Toaster position="top-right" richColors />
+            <div className="min-h-screen w-full p-0 bg-background text-foreground" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
               <Suspense fallback={<Loader variant="container" />}>
                 <Aplicacion />
               </Suspense>

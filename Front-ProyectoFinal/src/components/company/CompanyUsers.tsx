@@ -5,6 +5,8 @@ import { CompanyService } from "../../services/CompanyService";
 import { SecurityAdminService } from "../../services/SecurityAdminService";
 import type { IUser, IRole } from "../../types";
 import { toast } from "sonner";
+import { validateEmail, getPasswordErrorMessage } from "../../shared/utils/passwordPolicy";
+import { PasswordRequirements } from "../shared/PasswordRequirements";
 
 const ROLE_COLORS: Record<string, string> = {
   ROLE_USER: "#3B82F6",
@@ -55,8 +57,11 @@ function UserDrawer({ rolesDisponibles, onClose, onSuccess }: UserDrawerProps) {
     const errs: Record<string, string> = {};
     if (!form.username.trim()) errs.username = "El nombre de usuario es obligatorio";
     if (!form.email.trim()) errs.email = "El correo electrónico es obligatorio";
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errs.email = "El formato de correo es inválido";
-    if (!form.password || form.password.length < 6) errs.password = "La contraseña debe tener al menos 6 caracteres";
+    else if (!validateEmail(form.email.trim())) errs.email = "El formato de correo es inválido (ej: usuario@empresa.com)";
+    
+    const passError = getPasswordErrorMessage(form.password);
+    if (passError) errs.password = passError;
+
     if (!form.roles || form.roles.length === 0) errs.roles = "Debe seleccionar al menos un rol";
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -115,18 +120,21 @@ function UserDrawer({ rolesDisponibles, onClose, onSuccess }: UserDrawerProps) {
             placeholder="usuario@empresa.com"
             error={errors.email}
           />
-          <InputField
-            label="Contraseña Inicial"
-            type="password"
-            value={form.password}
-            onChange={v => {
-              setForm(p => ({ ...p, password: v }));
-              if (errors.password) setErrors(p => ({ ...p, password: "" }));
-            }}
-            required
-            placeholder="Mínimo 6 caracteres"
-            error={errors.password}
-          />
+          <div>
+            <InputField
+              label="Contraseña Inicial"
+              type="password"
+              value={form.password}
+              onChange={v => {
+                setForm(p => ({ ...p, password: v }));
+                if (errors.password) setErrors(p => ({ ...p, password: "" }));
+              }}
+              required
+              placeholder="Mínimo 8 caracteres, mayúscula, minúscula, número y especial"
+              error={errors.password}
+            />
+            <PasswordRequirements password={form.password} />
+          </div>
 
           <div>
             <label className="block text-sm font-medium mb-2" style={{ color: colors.textPrimary }}>
