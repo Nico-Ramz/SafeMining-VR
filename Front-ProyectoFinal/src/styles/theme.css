@@ -130,6 +130,19 @@
   box-sizing: border-box;
 }
 
+/* Desactivar botón de revelar contraseña nativo del navegador (evita doble ojito en Edge/IE) */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none !important;
+}
+
+input::-webkit-contacts-auto-fill-button,
+input::-webkit-credentials-auto-fill-button {
+  visibility: hidden;
+  position: absolute;
+  right: 0;
+}
+
 html, body {
   margin: 0;
   padding: 0;

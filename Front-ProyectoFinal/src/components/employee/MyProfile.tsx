@@ -1,174 +1,332 @@
 // @ts-nocheck
 import { useState } from "react";
-import { Camera } from "lucide-react";
-import { PageHeader, InputField, PrimaryBtn, colors, Card, SectionLabel, Toast } from "../shared";
+import { Info, Lock, Shield, Building2, User, KeyRound, CheckCircle2 } from "lucide-react";
+import { colors } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
 import { ProfileService } from "../../services";
+import { toast } from "sonner";
+
+import { getPasswordErrorMessage } from "../../shared/utils/passwordPolicy";
+import { PasswordRequirements } from "../shared/PasswordRequirements";
 
 export function MyProfile() {
   const { user } = useAuth();
-  const [form, setForm] = useState({
-    firstName: user?.name.split(" ")[0] ?? "",
-    lastName: user?.name.split(" ")[1] ?? "",
-    email: user?.email ?? "",
-  });
-  const [passwords, setPasswords] = useState({ current: "", new: "", confirm: "" });
-  const [toast, setToast] = useState<string | null>(null);
-  const [toastType, setToastType] = useState<"success" | "error">("success");
 
-  const handleSaveProfile = () => {
-    setToastType("success");
-    setToast("Perfil actualizado exitosamente");
-    setTimeout(() => setToast(null), 3000);
+  // Extraer nombre y apellido del usuario o username
+  const rawName = user?.name || user?.username || "Carlos Mendoza";
+  const nameParts = rawName.split(" ");
+  const initialFirstName = nameParts[0] || "Carlos";
+  const initialLastName = nameParts.slice(1).join(" ") || "Mendoza";
+
+  const [form, setForm] = useState({
+    firstName: initialFirstName,
+    lastName: initialLastName,
+    email: user?.email || "demo@safemining.com",
+    empresa: user?.company || user?.nombreEmpresa || "Minera Andina S.A.",
+  });
+
+  const [passwords, setPasswords] = useState({
+    current: "",
+    new: "",
+    confirm: "",
+  });
+
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  // Calcular iniciales para el avatar
+  const initials = `${form.firstName.charAt(0) || "C"}${form.lastName.charAt(0) || "M"}`.toUpperCase();
+
+  // Mapear rol a nombre amigable en español
+  const getRoleLabel = () => {
+    if (!user?.role) return "Administrador de Empresa";
+    const role = user.role.toLowerCase();
+    if (role === "admin" || role === "role_admin") return "Administrador del Sistema";
+    if (role === "company" || role === "role_company") return "Administrador de Empresa";
+    if (role === "coordinator" || role === "role_coordinator") return "Coordinador de Faena";
+    if (role === "employee" || role === "user" || role === "role_user") return "Capacitado / Operador";
+    return user.role;
+  };
+
+  const handleSaveProfile = async () => {
+    if (!form.firstName.trim() || !form.lastName.trim()) {
+      toast.error("El nombre y apellido son obligatorios");
+      return;
+    }
+    setSavingProfile(true);
+    setTimeout(() => {
+      setSavingProfile(false);
+      toast.success("Perfil actualizado exitosamente");
+    }, 600);
   };
 
   const handleChangePassword = async () => {
+    if (!passwords.current) {
+      toast.error("Debe ingresar su contraseña actual");
+      return;
+    }
+    if (!passwords.new) {
+      toast.error("Debe ingresar una nueva contraseña");
+      return;
+    }
+    
+    // Validación estricta de política de seguridad
+    const policyError = getPasswordErrorMessage(passwords.new);
+    if (policyError) {
+      toast.error(policyError);
+      return;
+    }
+
     if (passwords.new !== passwords.confirm) {
-      setToastType("error");
-      setToast("Las contraseñas no coinciden");
-      setTimeout(() => setToast(null), 3000);
+      toast.error("Las contraseñas no coinciden");
       return;
     }
-    if (passwords.new.length < 8) {
-      setToastType("error");
-      setToast("La contraseña debe tener al menos 8 caracteres");
-      setTimeout(() => setToast(null), 3000);
-      return;
-    }
+
+    setSavingPassword(true);
     try {
       await ProfileService.changePassword({
         currentPassword: passwords.current,
-        newPassword: passwords.new
+        newPassword: passwords.new,
       });
-      setToastType("success");
-      setToast("Contraseña actualizada exitosamente");
+      toast.success("Contraseña actualizada exitosamente");
       setPasswords({ current: "", new: "", confirm: "" });
-    } catch (err) {
-      setToastType("error");
-      setToast(err instanceof Error ? err.message : "Error al cambiar la contraseña");
+    } catch (err: any) {
+      toast.error(err?.message || "Error al actualizar la contraseña");
     } finally {
-      setTimeout(() => setToast(null), 3000);
+      setSavingPassword(false);
     }
   };
 
-  const initials = user ? user.name.split(" ").map(n => n[0]).join("").toUpperCase() : "U";
-  const hue = user ? user.name.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0) % 360 : 200;
-
   return (
-    <div>
-      <PageHeader title="Mi Perfil" subtitle="Gestiona la información de tu cuenta y ajustes de seguridad" />
+    <div className="pb-16 max-w-6xl">
+      {/* Header */}
+      <div className="mb-8">
+        <h1 className="text-2xl font-bold tracking-tight" style={{ color: colors.textPrimary }}>
+          Mi Perfil
+        </h1>
+        <p className="text-sm mt-1" style={{ color: colors.textSecondary }}>
+          Gestiona la información de tu cuenta y ajustes de seguridad
+        </p>
+      </div>
 
-      <div className="grid grid-cols-2 gap-6">
-        {/* Left: Profile Info */}
+      {/* Main Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+        {/* Left Column: Información Personal */}
+        <div className="bg-card rounded-2xl border p-6 md:p-8 shadow-xs space-y-6" style={{ borderColor: colors.border }}>
+          {/* Header de Sección con Divider */}
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap">
+              INFORMACIÓN PERSONAL
+            </span>
+            <div className="h-[1px] w-full bg-border" />
+          </div>
+
+          {/* Avatar Centrado */}
+          <div className="flex justify-center my-2">
+            <div className="relative">
+              <div className="w-24 h-24 rounded-full flex items-center justify-center text-white text-2xl font-bold bg-[#7E22CE] shadow-md transition-transform hover:scale-105">
+                {initials}
+              </div>
+              <div 
+                className="absolute bottom-0 right-0 w-7 h-7 rounded-full flex items-center justify-center text-white border-2 bg-slate-800 shadow-sm"
+                style={{ borderColor: colors.white }}
+                title="Información de cuenta"
+              >
+                <Info size={13} strokeWidth={2.5} />
+              </div>
+            </div>
+          </div>
+
+          {/* Formulario */}
+          <div className="space-y-4">
+            {/* Nombre y Apellido */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
+                  Nombre
+                </label>
+                <input
+                  type="text"
+                  value={form.firstName}
+                  onChange={(e) => setForm((prev) => ({ ...prev, firstName: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm bg-card outline-none transition-colors focus:border-primary"
+                  style={{ borderColor: colors.border, color: colors.textPrimary }}
+                  placeholder="Nombre"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
+                  Apellido
+                </label>
+                <input
+                  type="text"
+                  value={form.lastName}
+                  onChange={(e) => setForm((prev) => ({ ...prev, lastName: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm bg-card outline-none transition-colors focus:border-primary"
+                  style={{ borderColor: colors.border, color: colors.textPrimary }}
+                  placeholder="Apellido"
+                />
+              </div>
+            </div>
+
+            {/* Email */}
+            <div>
+              <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
+                Email
+              </label>
+              <input
+                type="email"
+                value={form.email}
+                disabled
+                className="w-full px-4 py-2.5 rounded-xl border text-sm bg-muted/20 cursor-not-allowed outline-none font-medium"
+                style={{ borderColor: colors.border, color: colors.textPrimary }}
+              />
+              <p className="text-[11px] mt-1.5 text-muted-foreground">
+                El email no se puede cambiar. Contacta a tu administrador.
+              </p>
+            </div>
+
+            {/* Empresa */}
+            <div>
+              <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
+                Empresa
+              </label>
+              <div 
+                className="w-full px-4 py-2.5 rounded-xl border text-sm bg-muted/20 flex items-center gap-2 font-medium"
+                style={{ borderColor: colors.border, color: colors.textPrimary }}
+              >
+                <span>{form.empresa}</span>
+              </div>
+            </div>
+
+            {/* Rol */}
+            <div>
+              <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
+                Rol
+              </label>
+              <div className="flex">
+                <span 
+                  className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-medium border bg-muted/30"
+                  style={{ borderColor: colors.border, color: colors.textPrimary }}
+                >
+                  {getRoleLabel()}
+                </span>
+              </div>
+            </div>
+
+            {/* Botón Guardar Perfil */}
+            <div className="pt-2">
+              <button
+                onClick={handleSaveProfile}
+                disabled={savingProfile}
+                className="w-full py-3 px-4 rounded-xl text-white font-semibold text-sm transition-all shadow-sm active:scale-[0.99] flex items-center justify-center gap-2"
+                style={{ backgroundColor: colors.primary }}
+              >
+                {savingProfile ? "Guardando..." : "Guardar Perfil"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Seguridad & Actividad */}
         <div className="space-y-6">
-          <Card>
-            <SectionLabel>Información Personal</SectionLabel>
+          {/* Card: Cambiar Contraseña */}
+          <div className="bg-card rounded-2xl border p-6 md:p-8 shadow-xs space-y-5" style={{ borderColor: colors.border }}>
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground block mb-2">
+                SEGURIDAD
+              </span>
+              <h2 className="text-lg font-bold" style={{ color: colors.textPrimary }}>
+                Cambiar Contraseña
+              </h2>
+            </div>
 
-            {/* Avatar */}
-            <div className="flex justify-center mb-6">
-              <div className="relative">
-                <div
-                  className="w-20 h-20 rounded-full flex items-center justify-center text-white text-2xl font-bold"
-                  style={{ backgroundColor: `hsl(${hue}, 60%, 40%)` }}
-                >
-                  {initials}
-                </div>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
+                  Contraseña Actual
+                </label>
+                <input
+                  type="password"
+                  value={passwords.current}
+                  onChange={(e) => setPasswords((prev) => ({ ...prev, current: e.target.value }))}
+                  placeholder="••••••••"
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm bg-card outline-none transition-colors focus:border-primary"
+                  style={{ borderColor: colors.border, color: colors.textPrimary }}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
+                  Nueva Contraseña
+                </label>
+                <input
+                  type="password"
+                  value={passwords.new}
+                  onChange={(e) => setPasswords((prev) => ({ ...prev, new: e.target.value }))}
+                  placeholder="••••••••"
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm bg-card outline-none transition-colors focus:border-primary"
+                  style={{ borderColor: colors.border, color: colors.textPrimary }}
+                />
+                <PasswordRequirements password={passwords.new} />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
+                  Confirmar Nueva Contraseña
+                </label>
+                <input
+                  type="password"
+                  value={passwords.confirm}
+                  onChange={(e) => setPasswords((prev) => ({ ...prev, confirm: e.target.value }))}
+                  placeholder="••••••••"
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm bg-card outline-none transition-colors focus:border-primary"
+                  style={{ borderColor: colors.border, color: colors.textPrimary }}
+                />
+              </div>
+
+              {/* Botón Actualizar Contraseña */}
+              <div className="pt-2">
                 <button
-                  className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full flex items-center justify-center text-white shadow-md border-2 border-white"
-                  style={{ backgroundColor: colors.primary }}
+                  onClick={handleChangePassword}
+                  disabled={savingPassword}
+                  className="w-full py-3 px-4 rounded-xl text-white font-semibold text-sm transition-all shadow-sm active:scale-[0.99] flex items-center justify-center gap-2 hover:opacity-90"
+                  style={{ backgroundColor: colors.secondary }}
                 >
-                  <Camera size={12} />
+                  {savingPassword ? "Actualizando..." : "Actualizar Contraseña"}
                 </button>
               </div>
             </div>
+          </div>
 
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <InputField label="Nombre" value={form.firstName} onChange={v => setForm(p => ({ ...p, firstName: v }))} />
-                <InputField label="Apellido" value={form.lastName} onChange={v => setForm(p => ({ ...p, lastName: v }))} />
+          {/* Card: Actividad de la Cuenta */}
+          <div className="bg-card rounded-2xl border p-6 md:p-8 shadow-xs" style={{ borderColor: colors.border }}>
+            <h3 className="text-base font-bold mb-4" style={{ color: colors.textPrimary }}>
+              Actividad de la Cuenta
+            </h3>
+            <div className="divide-y divide-border/60 text-sm">
+              <div className="flex justify-between py-3">
+                <span className="text-muted-foreground text-xs md:text-sm">Último inicio de sesión</span>
+                <span className="font-semibold text-xs md:text-sm" style={{ color: colors.textPrimary }}>
+                  Hoy, 09:23 AM
+                </span>
               </div>
-              <InputField label="Email" type="email" value={form.email} onChange={() => {}} readOnly hint="El email no se puede cambiar. Contacta a tu administrador." />
-              <div>
-                <label className="block text-sm font-medium mb-1" style={{ color: colors.textPrimary }}>Empresa</label>
-                <div className="w-full px-3 py-2.5 rounded-lg border text-sm" style={{ borderColor: colors.border, backgroundColor: colors.bg, color: colors.textSecondary }}>
-                  {user?.company ?? "—"}
-                </div>
+              <div className="flex justify-between py-3">
+                <span className="text-muted-foreground text-xs md:text-sm">Cuenta creada</span>
+                <span className="font-semibold text-xs md:text-sm" style={{ color: colors.textPrimary }}>
+                  10 de enero, 2024
+                </span>
               </div>
-              <div>
-                <label className="block text-sm font-medium mb-1" style={{ color: colors.textPrimary }}>Rol</label>
-                <div className="flex">
-                  <span
-                    className="text-xs font-medium px-3 py-1.5 rounded-lg"
-                    style={{ backgroundColor: `color-mix(in srgb, ${colors.primary} 8%, transparent)`, color: colors.primary }}
-                  >
-                    {user?.role === "employee" ? "Empleado / Aprendiz" :
-                     user?.role === "company" ? "Administrador de Empresa" :
-                     user?.role === "coordinator" ? "Coordinador" : "Administrador del Sistema"}
-                  </span>
-                </div>
+              <div className="flex justify-between py-3">
+                <span className="text-muted-foreground text-xs md:text-sm">Sesiones este mes</span>
+                <span className="font-semibold text-xs md:text-sm" style={{ color: colors.textPrimary }}>
+                  12
+                </span>
               </div>
-              <PrimaryBtn onClick={handleSaveProfile} className="w-full justify-center">Guardar Perfil</PrimaryBtn>
             </div>
-          </Card>
-        </div>
-
-        {/* Right: Security */}
-        <div>
-          <Card>
-            <SectionLabel>Seguridad</SectionLabel>
-            <h3 className="font-semibold mb-4" style={{ color: colors.textPrimary }}>Cambiar Contraseña</h3>
-            <div className="space-y-4">
-              <InputField
-                label="Contraseña Actual"
-                type="password"
-                value={passwords.current}
-                onChange={v => setPasswords(p => ({ ...p, current: v }))}
-                placeholder="••••••••"
-              />
-              <InputField
-                label="Nueva Contraseña"
-                type="password"
-                value={passwords.new}
-                onChange={v => setPasswords(p => ({ ...p, new: v }))}
-                placeholder="••••••••"
-                hint="Mínimo 8 caracteres"
-              />
-              <InputField
-                label="Confirmar Nueva Contraseña"
-                type="password"
-                value={passwords.confirm}
-                onChange={v => setPasswords(p => ({ ...p, confirm: v }))}
-                placeholder="••••••••"
-              />
-              <button
-                onClick={handleChangePassword}
-                className="w-full py-2.5 rounded-lg text-white font-semibold text-sm transition-all"
-                style={{ backgroundColor: colors.secondary }}
-              >
-                Actualizar Contraseña
-              </button>
-            </div>
-          </Card>
-
-          <Card className="mt-4">
-            <h3 className="font-semibold mb-3" style={{ color: colors.textPrimary }}>Actividad de la Cuenta</h3>
-            <div className="space-y-2 text-sm">
-              {[
-                { label: "Último inicio de sesión", value: "Hoy, 09:23 AM" },
-                { label: "Cuenta creada", value: "10 de enero, 2024" },
-                { label: "Sesiones este mes", value: "12" },
-              ].map(item => (
-                <div key={item.label} className="flex justify-between py-1.5 border-b" style={{ borderColor: colors.border }}>
-                  <span style={{ color: colors.textSecondary }}>{item.label}</span>
-                  <span className="font-medium" style={{ color: colors.textPrimary }}>{item.value}</span>
-                </div>
-              ))}
-            </div>
-          </Card>
+          </div>
         </div>
       </div>
-
-      {toast && <Toast message={toast} type={toastType} onClose={() => setToast(null)} />}
     </div>
   );
 }

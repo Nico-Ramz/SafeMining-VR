@@ -100,6 +100,7 @@ function UserDrawer({ rolesDisponibles, onClose, onSuccess }: UserDrawerProps) {
           <InputField
             label="Nombre de Usuario (Username)"
             value={form.username}
+            autoComplete="off"
             onChange={v => {
               setForm(p => ({ ...p, username: v }));
               if (errors.username) setErrors(p => ({ ...p, username: "" }));
@@ -112,6 +113,7 @@ function UserDrawer({ rolesDisponibles, onClose, onSuccess }: UserDrawerProps) {
             label="Correo Electrónico"
             type="email"
             value={form.email}
+            autoComplete="off"
             onChange={v => {
               setForm(p => ({ ...p, email: v }));
               if (errors.email) setErrors(p => ({ ...p, email: "" }));
@@ -125,6 +127,7 @@ function UserDrawer({ rolesDisponibles, onClose, onSuccess }: UserDrawerProps) {
               label="Contraseña Inicial"
               type="password"
               value={form.password}
+              autoComplete="new-password"
               onChange={v => {
                 setForm(p => ({ ...p, password: v }));
                 if (errors.password) setErrors(p => ({ ...p, password: "" }));

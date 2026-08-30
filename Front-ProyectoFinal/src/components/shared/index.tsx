@@ -224,9 +224,9 @@ export function DestructiveBtn({ children, onClick, className = "" }: {
 }
 
 // ─── Input Field ──────────────────────────────────────────────────────────────
-export function InputField({ label, type = "text", placeholder, value, onChange, required, readOnly, hint, error, className }: {
+export function InputField({ label, type = "text", placeholder, value, onChange, required, readOnly, hint, error, className, autoComplete }: {
   label?: string; type?: string; placeholder?: string; value?: string; onChange?: (v: string) => void;
-  required?: boolean; readOnly?: boolean; hint?: string; error?: string; className?: string;
+  required?: boolean; readOnly?: boolean; hint?: string; error?: string; className?: string; autoComplete?: string;
 }) {
   const [showPassword, setShowPassword] = useState(false);
   const isPassword = type === "password";
@@ -242,6 +242,7 @@ export function InputField({ label, type = "text", placeholder, value, onChange,
           value={value}
           onChange={e => onChange?.(e.target.value)}
           readOnly={readOnly}
+          autoComplete={autoComplete ?? (isPassword ? "new-password" : "off")}
           className={`w-full px-3 py-2.5 rounded-lg border text-sm outline-none transition-all ${isPassword ? 'pr-10' : ''}`}
           style={{ 
             borderColor: error ? colors.error : colors.border, 
