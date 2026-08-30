@@ -133,10 +133,8 @@ export function AdminDashboard() {
               {topSimulations.map(sim => (
                 <tr
                   key={sim.rank}
-                  className="transition-colors"
+                  className="transition-colors hover:bg-muted/40"
                   style={{ borderBottom: `1px solid ${colors.border}` }}
-                  onMouseEnter={e => (e.currentTarget as HTMLTableRowElement).style.backgroundColor = "#F8FAFC"}
-                  onMouseLeave={e => (e.currentTarget as HTMLTableRowElement).style.backgroundColor = ""}
                 >
                   <td className="py-2.5 pr-3">
                     <span className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold" style={{ backgroundColor: `color-mix(in srgb, ${colors.primary} 8%, transparent)`, color: colors.primary }}>{sim.rank}</span>

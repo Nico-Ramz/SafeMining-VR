@@ -88,11 +88,9 @@ export function EmployeeProgress() {
               <>
                 <tr
                   key={emp.id}
-                  className="cursor-pointer transition-colors"
-                  style={{ borderBottom: `1px solid ${colors.border}`, backgroundColor: expandedId === emp.id ? "#F0F9FF" : "" }}
+                  className={`cursor-pointer transition-colors hover:bg-muted/40 ${expandedId === emp.id ? 'bg-primary/5' : ''}`}
+                  style={{ borderBottom: `1px solid ${colors.border}` }}
                   onClick={() => setExpandedId(expandedId === emp.id ? null : emp.id)}
-                  onMouseEnter={e => { if (expandedId !== emp.id) (e.currentTarget as HTMLTableRowElement).style.backgroundColor = "#F8FAFC"; }}
-                  onMouseLeave={e => { if (expandedId !== emp.id) (e.currentTarget as HTMLTableRowElement).style.backgroundColor = ""; }}
                 >
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-3">
@@ -130,7 +128,7 @@ export function EmployeeProgress() {
                 </tr>
 
                 {expandedId === emp.id && (
-                  <tr key={`${emp.id}-detail`} style={{ backgroundColor: "#F8FAFC", borderBottom: `1px solid ${colors.border}` }}>
+                  <tr key={`${emp.id}-detail`} className="bg-muted/20" style={{ borderBottom: `1px solid ${colors.border}` }}>
                     <td colSpan={8} className="px-8 py-4">
                       <p className="text-xs font-semibold uppercase tracking-wide mb-3" style={{ color: colors.textSecondary }}>Detalles de Progreso</p>
                       <div className="space-y-2">

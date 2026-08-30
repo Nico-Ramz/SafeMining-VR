@@ -79,7 +79,7 @@ export function CompanyRoles() {
                     </div>
                   </div>
                   <div className="flex items-center gap-4">
-                    <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+                    <span className="text-xs font-medium px-2.5 py-1 rounded-full border bg-muted/20" style={{ borderColor: colors.border, color: colors.textSecondary }}>
                       {permisosCount} módulo{permisosCount !== 1 ? "s" : ""} / permiso{permisosCount !== 1 ? "s" : ""}
                     </span>
                     <StatusBadge status={role.fechaHoraBaja ? "inactive" : "active"} />
@@ -92,8 +92,8 @@ export function CompanyRoles() {
                 </div>
 
                 {isExpanded && (
-                  <div className="px-6 pb-5 border-t pt-4 bg-slate-50/50" style={{ borderColor: colors.border }}>
-                    <div className="text-xs font-semibold mb-3 uppercase tracking-wide text-gray-500">
+                  <div className="px-6 pb-5 border-t pt-4 bg-muted/10" style={{ borderColor: colors.border }}>
+                    <div className="text-xs font-semibold mb-3 uppercase tracking-wide" style={{ color: colors.textSecondary }}>
                       Módulos y Permisos Habilitados
                     </div>
                     {role.permisos && role.permisos.length > 0 ? (
@@ -101,19 +101,19 @@ export function CompanyRoles() {
                         {role.permisos.map(p => (
                           <div
                             key={p.id}
-                            className="bg-white border rounded-lg px-3 py-1.5 text-xs font-medium shadow-2xs flex items-center gap-2"
+                            className="bg-card border rounded-lg px-3 py-1.5 text-xs font-medium flex items-center gap-2"
                             style={{ borderColor: colors.border, color: colors.textPrimary }}
                           >
                             <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
                             <span>{p.modulo}</span>
                             {p.endpoints && (
-                              <span className="text-[10px] text-gray-400">({p.endpoints.length} endpoints)</span>
+                              <span className="text-[10px]" style={{ color: colors.textSecondary }}>({p.endpoints.length} endpoints)</span>
                             )}
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-xs italic text-gray-400">Ningún permiso específico asignado.</p>
+                      <p className="text-xs italic" style={{ color: colors.textSecondary }}>Ningún permiso específico asignado.</p>
                     )}
                   </div>
                 )}

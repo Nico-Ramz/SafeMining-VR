@@ -157,9 +157,11 @@ export function CompanyDashboard() {
             </thead>
             <tbody>
               {filteredAssignments.map((a, i) => (
-                <tr key={i} style={{ borderBottom: `1px solid ${colors.border}` }}
-                  onMouseEnter={e => (e.currentTarget as HTMLTableRowElement).style.backgroundColor = "#F8FAFC"}
-                  onMouseLeave={e => (e.currentTarget as HTMLTableRowElement).style.backgroundColor = ""}>
+                <tr 
+                  key={i} 
+                  className="transition-colors hover:bg-muted/40"
+                  style={{ borderBottom: `1px solid ${colors.border}` }}
+                >
                   <td className="py-2.5">
                     <div className="flex items-center gap-2">
                       <Avatar name={a.name} size={28} />

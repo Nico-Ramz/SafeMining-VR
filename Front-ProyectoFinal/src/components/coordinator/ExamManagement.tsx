@@ -165,9 +165,11 @@ export function ExamManagement() {
               </thead>
               <tbody>
                 {exams.map((e, i) => (
-                  <tr key={e.idExamen} style={{ borderBottom: i < exams.length - 1 ? `1px solid ${colors.border}` : "none" }}
-                    onMouseEnter={el => (el.currentTarget as HTMLTableRowElement).style.backgroundColor = "#F8FAFC"}
-                    onMouseLeave={el => (el.currentTarget as HTMLTableRowElement).style.backgroundColor = ""}>
+                  <tr 
+                    key={e.idExamen} 
+                    className="transition-colors hover:bg-muted/40"
+                    style={{ borderBottom: i < exams.length - 1 ? `1px solid ${colors.border}` : "none" }}
+                  >
                     <td className="px-5 py-3.5 font-medium" style={{ color: colors.textPrimary }}>{e.nombreExamen}</td>
                     <td className="px-5 py-3.5" style={{ color: colors.textSecondary }}>{e.preguntas}</td>
                     <td className="px-5 py-3.5" style={{ color: colors.textSecondary }}>{e.intentosMax}</td>
@@ -232,9 +234,11 @@ export function ExamManagement() {
               </thead>
               <tbody>
                 {questions.map((q, i) => (
-                  <tr key={q.idPregunta} style={{ borderBottom: i < questions.length - 1 ? `1px solid ${colors.border}` : "none" }}
-                    onMouseEnter={el => (el.currentTarget as HTMLTableRowElement).style.backgroundColor = "#F8FAFC"}
-                    onMouseLeave={el => (el.currentTarget as HTMLTableRowElement).style.backgroundColor = ""}>
+                  <tr 
+                    key={q.idPregunta} 
+                    className="transition-colors hover:bg-muted/40"
+                    style={{ borderBottom: i < questions.length - 1 ? `1px solid ${colors.border}` : "none" }}
+                  >
                     <td className="px-5 py-3.5 max-w-xs">
                       <p className="text-sm font-medium line-clamp-2" style={{ color: colors.textPrimary }}>{q.enunciadoPregunta}</p>
                     </td>

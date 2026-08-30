@@ -465,18 +465,21 @@ export function AdminUsersScreen({ showCompanyFilter = true }: AdminUsersScreenP
                         <span className="font-medium" style={{ color: colors.textPrimary }}>{u.username}</span>
                       </div>
                     </td>
-                    <td className="px-5 py-3.5 text-gray-600">{u.email}</td>
+                    <td className="px-5 py-3.5 font-mono text-xs" style={{ color: colors.textSecondary }}>{u.email}</td>
 
                     {/* Columna Empresa (solo en Seguridad) */}
                     {showCompanyFilter && (
                       <td className="px-5 py-3.5">
                         {u.nombreEmpresa ? (
-                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-xs font-medium text-slate-700">
-                            <Building2 size={12} className="text-slate-500" />
+                          <div 
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium bg-muted/20 transition-colors"
+                            style={{ borderColor: colors.border, color: colors.textPrimary }}
+                          >
+                            <Building2 size={13} style={{ color: colors.primary }} />
                             <span>{u.nombreEmpresa}</span>
                           </div>
                         ) : (
-                          <span className="text-xs text-gray-400 italic">Sin empresa</span>
+                          <span className="text-xs italic" style={{ color: colors.textSecondary }}>Sin empresa</span>
                         )}
                       </td>
                     )}
@@ -484,11 +487,14 @@ export function AdminUsersScreen({ showCompanyFilter = true }: AdminUsersScreenP
                     <td className="px-5 py-3.5">
                       <div className="flex flex-wrap gap-1">
                         {u.roles.map(r => (
-                          <span key={r} className="px-2 py-0.5 bg-blue-50 text-blue-700 text-xs rounded border border-blue-200">
+                          <span 
+                            key={r} 
+                            className="px-2 py-0.5 text-xs rounded border font-medium bg-blue-500/10 text-blue-500 dark:text-blue-400 border-blue-500/20"
+                          >
                             {r}
                           </span>
                         ))}
-                        {u.roles.length === 0 && <span className="text-gray-400 text-xs italic">Sin roles</span>}
+                        {u.roles.length === 0 && <span className="text-xs italic" style={{ color: colors.textSecondary }}>Sin roles</span>}
                       </div>
                     </td>
                     <td className="px-5 py-3.5">

@@ -126,10 +126,8 @@ export function CompaniesScreen() {
               ) : filtered.map((c, i) => (
                 <tr
                   key={c.idEmpresa}
-                  className="transition-colors"
+                  className="transition-colors hover:bg-muted/40"
                   style={{ borderBottom: i < filtered.length - 1 ? `1px solid ${colors.border}` : "none" }}
-                  onMouseEnter={e => (e.currentTarget as HTMLTableRowElement).style.backgroundColor = "#F8FAFC"}
-                  onMouseLeave={e => (e.currentTarget as HTMLTableRowElement).style.backgroundColor = ""}
                 >
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-3">

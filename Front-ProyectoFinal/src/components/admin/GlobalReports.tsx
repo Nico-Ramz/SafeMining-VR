@@ -156,9 +156,8 @@ export function GlobalReports() {
             {companyPerf.map((c, i) => (
               <tr
                 key={i}
+                className="transition-colors hover:bg-muted/40"
                 style={{ borderBottom: `1px solid ${colors.border}` }}
-                onMouseEnter={e => (e.currentTarget as HTMLTableRowElement).style.backgroundColor = "#F8FAFC"}
-                onMouseLeave={e => (e.currentTarget as HTMLTableRowElement).style.backgroundColor = ""}
               >
                 <td className="py-3 font-medium" style={{ color: colors.textPrimary }}>{c.company}</td>
                 <td className="py-3 font-semibold" style={{ color: colors.textPrimary }}>{c.sessions}</td>

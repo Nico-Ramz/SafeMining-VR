@@ -130,9 +130,11 @@ export function CompanyReports() {
             </thead>
             <tbody>
               {employeeData.map((e, i) => (
-                <tr key={i} style={{ borderBottom: `1px solid ${colors.border}` }}
-                  onMouseEnter={el => (el.currentTarget as HTMLTableRowElement).style.backgroundColor = "#F8FAFC"}
-                  onMouseLeave={el => (el.currentTarget as HTMLTableRowElement).style.backgroundColor = ""}>
+                <tr 
+                  key={i} 
+                  className="transition-colors hover:bg-muted/40"
+                  style={{ borderBottom: `1px solid ${colors.border}` }}
+                >
                   <td className="py-3">
                     <div className="flex items-center gap-2">
                       <Avatar name={e.name} size={28} />

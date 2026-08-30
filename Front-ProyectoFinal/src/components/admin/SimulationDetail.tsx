@@ -1,13 +1,12 @@
 // @ts-nocheck
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Plus,
   Trash2,
-  CheckCircle,
   AlertCircle,
   Check,
-  X,
+  Percent,
 } from "lucide-react";
 import {
   PageHeader,
@@ -22,49 +21,13 @@ import {
   Card,
   Toast,
 } from "../shared";
+import { CompanyService } from "../../services/CompanyService";
+import { SimulacionService, IMetricaEvaluacion } from "../../services/SimulacionService";
 
-interface Metric {
+interface ICompanyOption {
   id: number;
   name: string;
-  description: string;
-  weight: number;
-  threshold: number;
 }
-
-const DEFAULT_METRICS: Metric[] = [
-  {
-    id: 1,
-    name: "Tiempo de Respuesta",
-    description: "Tiempo para iniciar evacuación",
-    weight: 30,
-    threshold: 70,
-  },
-  {
-    id: 2,
-    name: "Cumplimiento de Procedimiento",
-    description: "Pasos seguidos correctamente",
-    weight: 40,
-    threshold: 75,
-  },
-  {
-    id: 3,
-    name: "Uso de EPP",
-    description: "Uso adecuado de equipo de protección",
-    weight: 30,
-    threshold: 80,
-  },
-];
-
-const COMPANIES = [
-  { id: 1, name: "Minera Andina S.A." },
-  { id: 2, name: "Codelco Norte Ltda." },
-  { id: 3, name: "Yamana Gold Chile" },
-  { id: 4, name: "Anglo American" },
-  { id: 5, name: "Minera Escondida" },
-  { id: 6, name: "Antofagasta Minerals" },
-  { id: 7, name: "Lundin Mining" },
-  { id: 8, name: "Kinross Gold" },
-];
 
 export function SimulationDetail() {
   const { id } = useParams();
@@ -72,35 +35,106 @@ export function SimulationDetail() {
   const isNew = id === "new";
 
   const [form, setForm] = useState({
-    name: isNew ? "" : "Evacuación de Incendios – Subterráneo",
-    description: isNew
-      ? ""
-      : "Simulación inmersiva completa en VR de protocolos de evacuación de incendios en minas subterráneas.",
-    category: "Fuego",
+    name: "",
+    description: "",
+    category: "General",
     difficulty: "Intermedio",
-    duration: "14",
-    version: "2.1",
-    sceneId: isNew ? "" : "unity_fire_evac_v21",
-    assetUrl: isNew
-      ? ""
-      : "https://assets.safemining.vr/sims/fire-evac-v21.bundle",
+    duration: 15,
+    version: "1.0",
+    sceneId: "",
+    assetUrl: "",
     status: true,
   });
 
-  const [metrics, setMetrics] = useState<Metric[]>(
-    isNew ? [] : DEFAULT_METRICS,
-  );
-  const [selectedCompanies, setSelectedCompanies] = useState<
-    number[]
-  >([]);
-  const [toast, setToast] = useState<string | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [metrics, setMetrics] = useState<IMetricaEvaluacion[]>([
+    {
+      id: 1,
+      name: "Tiempo de Respuesta",
+      description: "Tiempo para iniciar la maniobra de seguridad",
+      weight: 30,
+      threshold: 70,
+    },
+    {
+      id: 2,
+      name: "Cumplimiento de Procedimiento",
+      description: "Pasos y protocolos seguidos correctamente",
+      weight: 40,
+      threshold: 75,
+    },
+    {
+      id: 3,
+      name: "Uso de EPP",
+      description: "Uso adecuado del equipamiento de protección personal",
+      weight: 30,
+      threshold: 80,
+    },
+  ]);
 
-  const totalWeight = metrics.reduce(
-    (sum, m) => sum + m.weight,
-    0,
-  );
-  const weightOk = totalWeight === 100;
+  const [companies, setCompanies] = useState<ICompanyOption[]>([]);
+  const [selectedCompanies, setSelectedCompanies] = useState<number[]>([]);
+  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  // Cargar empresas reales del sistema
+  useEffect(() => {
+    const fetchCompanies = async () => {
+      try {
+        const data = await CompanyService.getAll();
+        const mapped = data
+          .filter((c: any) => !c.fechaBajaEmpresa)
+          .map((c: any) => ({
+            id: c.idEmpresa,
+            name: c.razonSocialEmpresa || c.nombreComercial || `Empresa #${c.idEmpresa}`,
+          }));
+        setCompanies(mapped);
+      } catch (err) {
+        console.error("Error al cargar empresas:", err);
+      }
+    };
+
+    fetchCompanies();
+  }, []);
+
+  // Cargar datos de simulación si es modo edición o visualización
+  useEffect(() => {
+    if (!isNew && id) {
+      const fetchDetail = async () => {
+        setLoading(true);
+        try {
+          const sim = await SimulacionService.getById(id);
+          setForm({
+            name: sim.name || "",
+            description: sim.description || "",
+            category: sim.category || "General",
+            difficulty: sim.difficulty || "Intermedio",
+            duration: sim.duration || 15,
+            version: sim.version || "1.0",
+            sceneId: sim.sceneId || "",
+            assetUrl: sim.assetUrl || "",
+            status: sim.status !== false,
+          });
+          if (sim.metrics && sim.metrics.length > 0) {
+            setMetrics(sim.metrics);
+          }
+          if (sim.selectedCompanyIds) {
+            setSelectedCompanies(sim.selectedCompanyIds);
+          }
+        } catch (err: any) {
+          console.error("Error al cargar simulación:", err);
+          setToast({ message: "No se pudo cargar la simulación", type: "error" });
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      fetchDetail();
+    }
+  }, [id, isNew]);
+
+  const totalWeight = metrics.reduce((sum, m) => sum + (Number(m.weight) || 0), 0);
+  const weightOk = Math.abs(totalWeight - 100) < 0.01;
 
   const addMetric = () => {
     setMetrics((prev) => [
@@ -115,75 +149,101 @@ export function SimulationDetail() {
     ]);
   };
 
-  const removeMetric = (id: number) =>
-    setMetrics((prev) => prev.filter((m) => m.id !== id));
+  const removeMetric = (metricId?: number) => {
+    if (!metricId) return;
+    setMetrics((prev) => prev.filter((m) => m.id !== metricId));
+  };
 
   const updateMetric = (
-    id: number,
-    field: keyof Metric,
-    value: string | number,
+    metricId: number | undefined,
+    field: keyof IMetricaEvaluacion,
+    value: string | number
   ) => {
+    if (metricId === undefined) return;
     setMetrics((prev) =>
       prev.map((m) =>
-        m.id === id
+        m.id === metricId
           ? {
               ...m,
-              [field]:
-                typeof value === "string"
-                  ? value
-                  : Number(value),
+              [field]: typeof value === "string" && (field === "weight" || field === "threshold") ? Number(value) : value,
             }
-          : m,
-      ),
+          : m
+      )
     );
   };
 
-  const toggleCompany = (id: number) => {
+  const toggleCompany = (companyId: number) => {
     setSelectedCompanies((prev) =>
-      prev.includes(id)
-        ? prev.filter((c) => c !== id)
-        : [...prev, id],
+      prev.includes(companyId)
+        ? prev.filter((c) => c !== companyId)
+        : [...prev, companyId]
     );
   };
 
-  const selectAll = () =>
-    setSelectedCompanies(COMPANIES.map((c) => c.id));
+  const selectAll = () => setSelectedCompanies(companies.map((c) => c.id));
   const deselectAll = () => setSelectedCompanies([]);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const newErrors: Record<string, string> = {};
     if (!form.name.trim()) newErrors.name = "El nombre de la simulación es obligatorio";
     if (!form.description.trim()) newErrors.description = "La descripción es obligatoria";
-    if (!form.duration) newErrors.duration = "La duración es obligatoria";
+    if (!form.duration || Number(form.duration) <= 0) newErrors.duration = "La duración debe ser mayor a 0 minutos";
     if (!form.version.trim()) newErrors.version = "La versión es obligatoria";
     if (!form.sceneId.trim()) newErrors.sceneId = "El ID de la escena Unity es obligatorio";
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
-      setToast("Corrige los errores del formulario");
+      setToast({ message: "Corrige los errores en los campos obligatorios", type: "error" });
       return;
     }
     setErrors({});
 
     if (metrics.length > 0 && !weightOk) {
-      setToast("Los pesos de las métricas deben sumar 100%");
+      setToast({
+        message: `Los pesos de las métricas deben sumar exactamente 100% (actual: ${totalWeight}%)`,
+        type: "error",
+      });
       return;
     }
 
-    // CA11, CA12: Logic for company assignment would happen here on backend
-    const companyMsg =
-      selectedCompanies.length > 0
-        ? `Asignada a ${selectedCompanies.length} empresas`
-        : "No asignada a ninguna empresa";
+    setIsSubmitting(true);
+    try {
+      await SimulacionService.create({
+        nombre: form.name.trim(),
+        descripcion: form.description.trim(),
+        dificultad: form.difficulty,
+        duracion: Number(form.duration),
+        version: form.version.trim(),
+        idEscenaUnity: form.sceneId.trim(),
+        urlAssetBundle: form.assetUrl.trim(),
+        status: form.status,
+        metricas: metrics,
+        empresaIds: selectedCompanies,
+      });
 
-    setToast(
-      `${isNew ? "Simulación creada" : "Simulación guardada"} exitosamente. ${companyMsg}`,
-    );
-    setTimeout(() => {
-      setToast(null);
-      navigate("/admin/simulations");
-    }, 2000);
+      const companyMsg =
+        selectedCompanies.length > 0
+          ? `Asignada a ${selectedCompanies.length} empresas.`
+          : "No asignada a ninguna empresa.";
+
+      setToast({
+        message: `Simulación ${isNew ? "creada" : "guardada"} exitosamente. ${companyMsg}`,
+        type: "success",
+      });
+
+      setTimeout(() => {
+        navigate("/admin/simulations");
+      }, 2000);
+    } catch (err: any) {
+      console.error("Error al guardar simulación:", err);
+      const errMsg = err?.response?.data?.message || err?.message || "Error al guardar la simulación";
+      setToast({ message: errMsg, type: "error" });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
+
+  const hasUnsavedChanges = Boolean(form.name || form.description || form.sceneId);
 
   return (
     <div>
@@ -192,7 +252,11 @@ export function SimulationDetail() {
           {
             label: "Simulaciones",
             onClick: () => {
-              if (confirm("¿Estás seguro de que deseas salir? Se perderán los cambios no guardados.")) {
+              if (hasUnsavedChanges) {
+                if (confirm("¿Estás seguro de que deseas salir? Se perderán los cambios no guardados.")) {
+                  navigate("/admin/simulations");
+                }
+              } else {
                 navigate("/admin/simulations");
               }
             },
@@ -200,7 +264,7 @@ export function SimulationDetail() {
           {
             label: isNew
               ? "Nueva Simulación"
-              : "Evacuación de Incendios – Subterráneo",
+              : form.name || "Detalle de Simulación",
           },
         ]}
       />
@@ -208,33 +272,41 @@ export function SimulationDetail() {
       <PageHeader
         title={
           isNew
-            ? (form.name || "Nueva Simulación")
-            : (form.name || "Evacuación de Incendios – Subterráneo")
+            ? form.name || "Nueva Simulación"
+            : form.name || "Detalle de Simulación"
         }
         actions={
           <>
             <OutlinedBtn
-              onClick={() => navigate("/admin/simulations")}
+              onClick={() => {
+                if (hasUnsavedChanges) {
+                  if (confirm("¿Estás seguro de que deseas cancelar?")) {
+                    navigate("/admin/simulations");
+                  }
+                } else {
+                  navigate("/admin/simulations");
+                }
+              }}
             >
               Cancelar
             </OutlinedBtn>
-            <PrimaryBtn onClick={handleSave}>
-              Guardar Simulación
+            <PrimaryBtn onClick={handleSave} disabled={isSubmitting}>
+              {isSubmitting ? "Guardando..." : "Guardar Simulación"}
             </PrimaryBtn>
           </>
         }
       />
 
       <div className="space-y-6 pb-20">
+        {/* Información Básica */}
         <Card>
           <SectionLabel>Información Básica</SectionLabel>
           <div className="grid grid-cols-2 gap-5">
             <InputField
               label="Nombre de la Simulación"
               value={form.name}
-              onChange={(v) =>
-                setForm((p) => ({ ...p, name: v }))
-              }
+              onChange={(v) => setForm((p) => ({ ...p, name: v }))}
+              placeholder="Ej. Evacuación de Incendios en Mina"
               required
               error={errors.name}
               className="col-span-2"
@@ -248,25 +320,14 @@ export function SimulationDetail() {
               </label>
               <textarea
                 value={form.description}
-                onChange={(e) =>
-                  setForm((p) => ({
-                    ...p,
-                    description: e.target.value,
-                  }))
-                }
+                onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
                 rows={3}
+                placeholder="Describe el propósito y objetivos de esta simulación VR..."
                 className="w-full px-3 py-2.5 rounded-lg border text-sm outline-none resize-none transition-all"
                 style={{
                   borderColor: errors.description ? colors.error : colors.border,
+                  backgroundColor: "var(--input-background, transparent)",
                   color: colors.textPrimary,
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = errors.description ? colors.error : colors.primary;
-                  e.currentTarget.style.boxShadow = `0 0 0 2px ${errors.description ? colors.error : colors.primary}30`;
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = errors.description ? colors.error : colors.border;
-                  e.currentTarget.style.boxShadow = "none";
                 }}
               />
               {errors.description && <p className="text-xs text-red-500 mt-1">{errors.description}</p>}
@@ -275,29 +336,21 @@ export function SimulationDetail() {
             <SelectField
               label="Dificultad"
               value={form.difficulty}
-              onChange={(v) =>
-                setForm((p) => ({ ...p, difficulty: v }))
-              }
-              options={["Básico", "Intermedio", "Avanzado"].map(
-                (v) => ({ label: v, value: v }),
-              )}
+              onChange={(v) => setForm((p) => ({ ...p, difficulty: v }))}
+              options={["Básico", "Intermedio", "Avanzado"].map((v) => ({ label: v, value: v }))}
             />
             <InputField
               label="Duración (minutos)"
               type="number"
               value={form.duration}
-              onChange={(v) =>
-                setForm((p) => ({ ...p, duration: v }))
-              }
+              onChange={(v) => setForm((p) => ({ ...p, duration: v }))}
               required
               error={errors.duration}
             />
             <InputField
               label="Versión"
               value={form.version}
-              onChange={(v) =>
-                setForm((p) => ({ ...p, version: v }))
-              }
+              onChange={(v) => setForm((p) => ({ ...p, version: v }))}
               placeholder="1.0"
               required
               error={errors.version}
@@ -305,9 +358,7 @@ export function SimulationDetail() {
             <InputField
               label="ID de Escena Unity"
               value={form.sceneId}
-              onChange={(v) =>
-                setForm((p) => ({ ...p, sceneId: v }))
-              }
+              onChange={(v) => setForm((p) => ({ ...p, sceneId: v }))}
               placeholder="unity_scene_id"
               required
               error={errors.sceneId}
@@ -317,30 +368,152 @@ export function SimulationDetail() {
             <Toggle
               label="Simulación activa"
               checked={form.status}
-              onChange={(v) =>
-                setForm((p) => ({ ...p, status: v }))
-              }
+              onChange={(v) => setForm((p) => ({ ...p, status: v }))}
             />
           </div>
         </Card>
 
-        {/* CA10: Checklist of companies */}
+        {/* Métricas de Evaluación (Objetivos de Capacitación) */}
+        <Card>
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <SectionLabel>Métricas de Evaluación</SectionLabel>
+              <p className="text-xs -mt-2" style={{ color: colors.textSecondary }}>
+                Define los objetivos ponderados de la simulación. La suma de los pesos debe ser exactamente 100%.
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <span
+                className={`text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1 ${
+                  weightOk
+                    ? "bg-green-500/15 text-green-600 dark:text-green-400"
+                    : "bg-red-500/15 text-red-600 dark:text-red-400"
+                }`}
+              >
+                <Percent size={13} />
+                Total: {totalWeight}% {weightOk ? "(Correcto)" : "(Debe ser 100%)"}
+              </span>
+              <OutlinedBtn onClick={addMetric}>
+                <Plus size={14} className="mr-1" /> Agregar Métrica
+              </OutlinedBtn>
+            </div>
+          </div>
+
+          {metrics.length === 0 ? (
+            <div className="text-center py-6 border border-dashed rounded-xl" style={{ borderColor: colors.border }}>
+              <p className="text-sm" style={{ color: colors.textSecondary }}>
+                No hay métricas configuradas. Haz clic en "Agregar Métrica" para definir los criterios de evaluación.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {metrics.map((metric, idx) => (
+                <div
+                  key={metric.id || idx}
+                  className="p-4 rounded-xl border flex flex-col md:flex-row items-start md:items-center gap-3 transition-all"
+                  style={{ borderColor: colors.border, backgroundColor: "var(--card)" }}
+                >
+                  <div className="flex-1 grid grid-cols-1 md:grid-cols-4 gap-3 w-full">
+                    <div className="md:col-span-1">
+                      <label className="block text-xs font-medium mb-1" style={{ color: colors.textSecondary }}>
+                        Nombre Métrica
+                      </label>
+                      <input
+                        type="text"
+                        value={metric.name}
+                        placeholder="Ej. Tiempo de respuesta"
+                        onChange={(e) => updateMetric(metric.id, "name", e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-lg border text-sm outline-none"
+                        style={{
+                          borderColor: colors.border,
+                          backgroundColor: "var(--input-background, transparent)",
+                          color: colors.textPrimary,
+                        }}
+                      />
+                    </div>
+                    <div className="md:col-span-1">
+                      <label className="block text-xs font-medium mb-1" style={{ color: colors.textSecondary }}>
+                        Descripción
+                      </label>
+                      <input
+                        type="text"
+                        value={metric.description}
+                        placeholder="Criterio de evaluación..."
+                        onChange={(e) => updateMetric(metric.id, "description", e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-lg border text-sm outline-none"
+                        style={{
+                          borderColor: colors.border,
+                          backgroundColor: "var(--input-background, transparent)",
+                          color: colors.textPrimary,
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium mb-1" style={{ color: colors.textSecondary }}>
+                        Peso (%)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={metric.weight}
+                        onChange={(e) => updateMetric(metric.id, "weight", e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-lg border text-sm outline-none"
+                        style={{
+                          borderColor: colors.border,
+                          backgroundColor: "var(--input-background, transparent)",
+                          color: colors.textPrimary,
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium mb-1" style={{ color: colors.textSecondary }}>
+                        Umbral Mín. (%)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={metric.threshold}
+                        onChange={(e) => updateMetric(metric.id, "threshold", e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-lg border text-sm outline-none"
+                        style={{
+                          borderColor: colors.border,
+                          backgroundColor: "var(--input-background, transparent)",
+                          color: colors.textPrimary,
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => removeMetric(metric.id)}
+                    className="p-2 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors self-end md:self-center"
+                    title="Eliminar métrica"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        {/* Asignación a Empresas (CA10, CA11, CA12, CA13) */}
         <Card>
           <div className="flex items-center justify-between mb-4">
             <SectionLabel>Asignación a Empresas</SectionLabel>
-            {/* CA13: Select/Deselect all buttons */}
             <div className="flex items-center gap-1">
               <button
                 onClick={selectAll}
-                className="text-xs font-semibold px-2 py-1.5 rounded-md hover:bg-gray-100 transition-colors"
+                className="text-xs font-semibold px-2 py-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
                 style={{ color: colors.primary }}
               >
                 Seleccionar todas
               </button>
-              <span className="text-gray-200">|</span>
+              <span className="text-gray-300 dark:text-gray-600">|</span>
               <button
                 onClick={deselectAll}
-                className="text-xs font-semibold px-2 py-1.5 rounded-md hover:bg-gray-100 transition-colors"
+                className="text-xs font-semibold px-2 py-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
                 style={{ color: colors.textSecondary }}
               >
                 Desmarcar todas
@@ -348,91 +521,73 @@ export function SimulationDetail() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-            {COMPANIES.map((company) => {
-              const isSelected = selectedCompanies.includes(
-                company.id,
-              );
-              return (
-                <label
-                  key={company.id}
-                  className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all hover:shadow-sm ${isSelected ? "bg-blue-50/30" : "bg-card"}`}
-                  style={{
-                    borderColor: isSelected
-                      ? colors.primary
-                      : colors.border,
-                  }}
-                >
-                  <div
-                    className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${isSelected ? "bg-blue-900 border-blue-900" : "bg-card border-gray-300"}`}
+          {companies.length === 0 ? (
+            <p className="text-sm py-4" style={{ color: colors.textSecondary }}>
+              No hay empresas registradas en el sistema.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+              {companies.map((company) => {
+                const isSelected = selectedCompanies.includes(company.id);
+                return (
+                  <label
+                    key={company.id}
+                    className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all hover:shadow-sm ${
+                      isSelected ? "bg-blue-50/40 dark:bg-blue-950/20" : "bg-card"
+                    }`}
                     style={{
-                      backgroundColor: isSelected
-                        ? colors.primary
-                        : "",
-                      borderColor: isSelected
-                        ? colors.primary
-                        : "",
+                      borderColor: isSelected ? colors.primary : colors.border,
                     }}
                   >
-                    {isSelected && (
-                      <Check
-                        size={14}
-                        className="text-white"
-                        strokeWidth={3}
+                    <div
+                      className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${
+                        isSelected ? "bg-primary border-primary" : "bg-card border-gray-300 dark:border-gray-600"
+                      }`}
+                      style={{
+                        backgroundColor: isSelected ? colors.primary : "transparent",
+                        borderColor: isSelected ? colors.primary : undefined,
+                      }}
+                    >
+                      {isSelected && <Check size={14} className="text-white" strokeWidth={3} />}
+                      <input
+                        type="checkbox"
+                        className="hidden"
+                        checked={isSelected}
+                        onChange={() => toggleCompany(company.id)}
                       />
-                    )}
-                    <input
-                      type="checkbox"
-                      className="hidden"
-                      checked={isSelected}
-                      onChange={() => toggleCompany(company.id)}
-                    />
-                  </div>
-                  <span
-                    className="text-sm font-medium"
-                    style={{
-                      color: isSelected
-                        ? colors.primary
-                        : colors.textPrimary,
-                    }}
-                  >
-                    {company.name}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
+                    </div>
+                    <span
+                      className="text-sm font-medium"
+                      style={{
+                        color: isSelected ? colors.primary : colors.textPrimary,
+                      }}
+                    >
+                      {company.name}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
 
           <div
             className="mt-4 p-3 rounded-lg flex items-center gap-2"
             style={{ backgroundColor: colors.bg }}
           >
-            <AlertCircle
-              size={16}
-              style={{ color: colors.textSecondary }}
-            />
-            <p
-              className="text-xs"
-              style={{ color: colors.textSecondary }}
-            >
+            <AlertCircle size={16} style={{ color: colors.textSecondary }} />
+            <p className="text-xs" style={{ color: colors.textSecondary }}>
               {selectedCompanies.length === 0
-                ? "CA12: La simulación no será visible para ninguna empresa hasta que se le asigne visibilidad."
-                : `CA11: Simulación habilitada y visible únicamente para las ${selectedCompanies.length} empresas seleccionadas.`}
+                ? "La simulación no será visible para ninguna empresa hasta que se le asigne visibilidad."
+                : `Simulación habilitada y visible únicamente para las ${selectedCompanies.length} empresas seleccionadas.`}
             </p>
           </div>
         </Card>
-
-        {/* Evaluation Metrics */}
       </div>
 
       {toast && (
         <Toast
-          message={toast}
-          type={
-            toast.includes("must") || toast.includes("pesos")
-              ? "error"
-              : "success"
-          }
+          message={toast.message}
+          type={toast.type}
           onClose={() => setToast(null)}
         />
       )}

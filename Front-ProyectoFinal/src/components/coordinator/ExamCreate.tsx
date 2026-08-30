@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useState, useEffect, useCallback } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { ArrowLeft, Search, Plus, Trash2, GripVertical, ChevronUp, ChevronDown, Loader2 } from "lucide-react";
 import { PrimaryBtn, colors } from "../shared";
 import { Switch, FormControlLabel } from "@mui/material";
@@ -87,8 +87,11 @@ const DraggableQuestion = ({
 
 export function ExamCreate() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { id } = useParams<{ id: string }>();
   const isEditing = Boolean(id);
+  const basePath = location.pathname.split("/")[1] || "coordinator";
+  const examsListPath = `/${basePath}/exams`;
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -181,7 +184,7 @@ export function ExamCreate() {
         toast.success("Examen creado correctamente en estado Borrador");
       }
 
-      navigate("..");
+      navigate(examsListPath);
     } catch (error: any) {
       console.error("Error al guardar examen:", error);
       toast.error(error.message || "Error al guardar el examen.");
@@ -246,7 +249,7 @@ export function ExamCreate() {
     <DndProvider backend={HTML5Backend}>
       <div className="pb-10">
         <div className="flex items-center gap-3 mb-6">
-          <button onClick={() => navigate("..")} className="p-2 rounded-lg hover:bg-gray-100 transition-colors">
+          <button onClick={() => navigate(examsListPath)} className="p-2 rounded-lg hover:bg-gray-100 transition-colors">
             <ArrowLeft size={20} style={{ color: colors.textSecondary }} />
           </button>
           <div>
@@ -445,7 +448,7 @@ export function ExamCreate() {
                   {saving ? "Guardando..." : (isEditing ? "Guardar Cambios" : "Guardar Examen")}
                 </PrimaryBtn>
                 <button 
-                  onClick={() => navigate("..")} 
+                  onClick={() => navigate(examsListPath)} 
                   disabled={saving}
                   className="w-full py-2.5 px-4 rounded-xl text-sm font-semibold border transition-colors hover:bg-gray-50"
                   style={{ borderColor: colors.border, color: colors.textPrimary }}
