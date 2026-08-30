@@ -63,7 +63,7 @@ public class AdminSecurityService {
 
     @Transactional
     public void createNewUser(String username, String email, String rawPassword, List<String> roleNames, Long idEmpresa, String currentUsername) {
-        validationService.validateUserUniqueness(username, email, null);
+        validationService.validateUserCreation(username, email, rawPassword);
 
         AppUser currentUser = currentUsername != null ? userRepository.findByUsername(currentUsername).orElse(null) : null;
         boolean isCreatorAdmin = currentUser != null && currentUser.getRoles().stream().anyMatch(r -> "ROLE_ADMIN".equals(r.getName()));

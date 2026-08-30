@@ -57,6 +57,8 @@ public class AuditoriaService {
         aggregateEntityAudits(reader, org.example.entity.Examen.class, "Examen", records);
         aggregateEntityAudits(reader, org.example.entity.Pregunta.class, "Pregunta", records);
         aggregateEntityAudits(reader, org.example.entity.ProgramaExamen.class, "Programa", records);
+        aggregateEntityAudits(reader, org.example.entity.Capacitado.class, "Capacitado", records);
+        aggregateEntityAudits(reader, org.example.entity.IntentoExamenCapacitado.class, "Intento Examen", records);
 
         records.sort(Comparator.comparing((AuditRecordResponse a) -> a.date).reversed());
         return records;

@@ -175,14 +175,7 @@ public class EmpresaService {
         }
 
         // Caso 2: Es un nuevo usuario a crear
-        if (dto.getEmail() == null || dto.getEmail().trim().isEmpty()) {
-            throw new IllegalArgumentException("El correo electrónico es obligatorio para un nuevo usuario.");
-        }
-        if (dto.getPassword() == null || dto.getPassword().trim().length() < 6) {
-            throw new IllegalArgumentException("La contraseña es obligatoria y debe tener al menos 6 caracteres para un nuevo usuario.");
-        }
-
-        validationService.validateUserUniqueness(dto.getUsername().trim(), dto.getEmail().trim(), null);
+        validationService.validateUserCreation(dto.getUsername().trim(), dto.getEmail().trim(), dto.getPassword());
 
         AppUser newAdmin = new AppUser();
         newAdmin.setUsername(dto.getUsername().trim());
@@ -222,7 +215,7 @@ public class EmpresaService {
         Empresa empresa = empresaRepository.findById(empresaId)
                 .orElseThrow(() -> new RuntimeException("Empresa no encontrada con ID: " + empresaId));
 
-        validationService.validateUserUniqueness(dto.getUsername().trim(), dto.getEmail().trim(), null);
+        validationService.validateUserCreation(dto.getUsername().trim(), dto.getEmail().trim(), dto.getPassword());
 
         AppUser currentUser = currentUsername != null ? userRepository.findByUsername(currentUsername).orElse(null) : null;
 

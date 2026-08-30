@@ -2,8 +2,7 @@ package org.example.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.example.dto.ExamenCreateRequestDTO;
-import org.example.dto.ExamenResponseDTO;
+import org.example.dto.*;
 import org.example.service.ExamenService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,6 +18,10 @@ import java.util.List;
 public class ExamenController {
 
     private final ExamenService examenService;
+
+    // ==========================================
+    // ENDPOINTS ADMINISTRATIVOS (COORDINADOR/ADMIN)
+    // ==========================================
 
     @GetMapping
     public ResponseEntity<List<ExamenResponseDTO>> findAll() {
@@ -43,5 +46,38 @@ public class ExamenController {
     @DeleteMapping("/{id}")
     public ResponseEntity<ExamenResponseDTO> deleteExamen(@PathVariable Long id) {
         return ResponseEntity.ok(examenService.deleteExamen(id));
+    }
+
+    // ==========================================
+    // ENDPOINTS DE RENDICIÓN DE EXAMEN (ALUMNO)
+    // ==========================================
+
+    @PostMapping("/{id}/iniciar-intento")
+    public ResponseEntity<ExamenRendirResponseDTO> iniciarIntento(
+            @PathVariable Long id,
+            @RequestParam(required = false) Long programaExamenId
+    ) {
+        return ResponseEntity.ok(examenService.iniciarIntento(id, programaExamenId));
+    }
+
+    @PostMapping("/{id}/finalizar-intento")
+    public ResponseEntity<ExamenResultadoResponseDTO> finalizarIntento(
+            @PathVariable Long id,
+            @RequestParam(required = false) Long idIntento,
+            @Valid @RequestBody ExamenEntregaRequestDTO request
+    ) {
+        Long intentoId = request.getIdIntento() != null ? request.getIdIntento() : idIntento;
+        if (intentoId == null) {
+            intentoId = id;
+        }
+        return ResponseEntity.ok(examenService.finalizarIntento(intentoId, request));
+    }
+
+    @GetMapping("/{id}/resultados/{idIntento}")
+    public ResponseEntity<ExamenResultadoResponseDTO> obtenerResultado(
+            @PathVariable Long id,
+            @PathVariable Long idIntento
+    ) {
+        return ResponseEntity.ok(examenService.obtenerResultado(idIntento));
     }
 }

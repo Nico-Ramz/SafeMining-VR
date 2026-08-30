@@ -36,6 +36,7 @@ public class AuthController {
     private final EmailService emailService;
     private final AdminSetupService adminSetupService;
     private final PasswordResetService passwordResetService;
+    private final ValidationService validationService;
 
     // ==========================================
     // ENDPOINTS DE CONFIGURACIÓN INICIAL (SETUP)
@@ -70,6 +71,8 @@ public class AuthController {
         if (!adminSetupService.validateCode(request.getEmail(), request.getCode())) {
             return ResponseEntity.badRequest().body("Código inválido o expirado.");
         }
+
+        validationService.validateUserCreation(request.getUsername(), request.getEmail(), request.getPassword());
 
         AppUser user = new AppUser();
         user.setUsername(request.getUsername());
@@ -178,6 +181,8 @@ public class AuthController {
         if (!passwordResetService.validateCode(request.getEmail(), request.getCode())) {
             return ResponseEntity.badRequest().body("Código inválido o expirado.");
         }
+
+        validationService.validatePasswordPolicy(request.getNewPassword());
 
         // Buscamos al usuario por correo y actualizamos la contraseña
         AppUser user = userRepository.findAll().stream()
