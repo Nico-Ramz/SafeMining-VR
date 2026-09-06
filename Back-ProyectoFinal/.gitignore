@@ -51,3 +51,10 @@ Thumbs.db
 # Secretos y Entornos (Opcional)
 # -----------------------------
 .env
+
+# -----------------------------
+# Archivos de Pruebas
+# -----------------------------
+out2.txt
+test-adv.txt
+test-out.txt
