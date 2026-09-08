@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @Component
+@org.springframework.core.annotation.Order(1)
 @RequiredArgsConstructor
 public class DataInitializer implements CommandLineRunner {
 
@@ -29,15 +30,48 @@ public class DataInitializer implements CommandLineRunner {
     private final EndpointAutoDiscoveryService endpointAutoDiscoveryService;
     private final EndpointRepository endpointRepository;
     private final PermisoEndpointRepository permisoEndpointRepository;
+    private final org.example.repository.EstadoProgramaRepository estadoProgramaRepository;
+    private final org.example.repository.EstadoCapacitadoProgramaRepository estadoCapacitadoProgramaRepository;
 
     @Override
     @Transactional
     public void run(String... args) throws Exception {
+        // Inicializar catálogos de programas
+        initCatalogos();
+
         // Ejecutar el autodescubrimiento primero para asegurar que los endpoints existan en BD.
         endpointAutoDiscoveryService.discoverEndpoints();
 
         // Inicializar rutas y roles
         initPathsAndRoles();
+    }
+
+    private void initCatalogos() {
+        if (estadoProgramaRepository.findByCodigoEstadoPrograma("BORRADOR").isEmpty()) {
+            estadoProgramaRepository.save(org.example.entity.EstadoPrograma.builder().codigoEstadoPrograma("BORRADOR").nombreEstadoPrograma("Borrador").build());
+        }
+        if (estadoProgramaRepository.findByCodigoEstadoPrograma("ACTIVO").isEmpty()) {
+            estadoProgramaRepository.save(org.example.entity.EstadoPrograma.builder().codigoEstadoPrograma("ACTIVO").nombreEstadoPrograma("Activo").build());
+        }
+        if (estadoProgramaRepository.findByCodigoEstadoPrograma("CERRADO").isEmpty()) {
+            estadoProgramaRepository.save(org.example.entity.EstadoPrograma.builder().codigoEstadoPrograma("CERRADO").nombreEstadoPrograma("Cerrado").build());
+        }
+        if (estadoProgramaRepository.findByCodigoEstadoPrograma("COMPLETADO").isEmpty()) {
+            estadoProgramaRepository.save(org.example.entity.EstadoPrograma.builder().codigoEstadoPrograma("COMPLETADO").nombreEstadoPrograma("Completado").build());
+        }
+
+        if (estadoCapacitadoProgramaRepository.findByCodigoEstadoCP("SIN_COMENZAR").isEmpty()) {
+            estadoCapacitadoProgramaRepository.save(org.example.entity.EstadoCapacitadoPrograma.builder().codigoEstadoCP("SIN_COMENZAR").nombreEstadoCP("Sin comenzar").build());
+        }
+        if (estadoCapacitadoProgramaRepository.findByCodigoEstadoCP("EN_PROGRESO").isEmpty()) {
+            estadoCapacitadoProgramaRepository.save(org.example.entity.EstadoCapacitadoPrograma.builder().codigoEstadoCP("EN_PROGRESO").nombreEstadoCP("En progreso").build());
+        }
+        if (estadoCapacitadoProgramaRepository.findByCodigoEstadoCP("COMPLETADO").isEmpty()) {
+            estadoCapacitadoProgramaRepository.save(org.example.entity.EstadoCapacitadoPrograma.builder().codigoEstadoCP("COMPLETADO").nombreEstadoCP("Completado").build());
+        }
+        if (estadoCapacitadoProgramaRepository.findByCodigoEstadoCP("FALLADO").isEmpty()) {
+            estadoCapacitadoProgramaRepository.save(org.example.entity.EstadoCapacitadoPrograma.builder().codigoEstadoCP("FALLADO").nombreEstadoCP("Fallado").build());
+        }
     }
 
     private void initPathsAndRoles() {
@@ -85,6 +119,7 @@ public class DataInitializer implements CommandLineRunner {
         assignPathsAndEndpointsToRole("ROLE_COMPANY", 
             Arrays.asList(compPanel, compUsuarios, compSimulaciones, compRoles, compProgramas, compExamenes, compAuditoria, adminRoles, profile, help),
             allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/empresa") || 
+                                             e.getPath().startsWith("/api/v1/programas") || 
                                              e.getPath().startsWith("/api/v1/simulaciones") || 
                                              e.getPath().startsWith("/api/v1/examenes") || 
                                              e.getPath().startsWith("/api/v1/programa-examen") || 
@@ -98,6 +133,7 @@ public class DataInitializer implements CommandLineRunner {
         assignPathsAndEndpointsToRole("ROLE_COORDINATOR", 
             Arrays.asList(coordPanel, coordProgramas, coordEmpleados, coordExamenes, profile, help),
             allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/coordinator") || 
+                                             e.getPath().startsWith("/api/v1/programas") || 
                                              e.getPath().startsWith("/api/v1/simulaciones") || 
                                              e.getPath().startsWith("/api/v1/examenes") || 
                                              e.getPath().startsWith("/api/v1/programa-examen") || 

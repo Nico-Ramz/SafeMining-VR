@@ -45,4 +45,8 @@ public class ProgramaExamen {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "examen_id")
     private Examen examen;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "programa_id")
+    private Programa programa;
 }

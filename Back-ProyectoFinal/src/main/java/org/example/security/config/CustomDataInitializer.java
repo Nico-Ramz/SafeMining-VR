@@ -12,6 +12,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -42,6 +43,15 @@ public class CustomDataInitializer implements CommandLineRunner {
     private final ExamenRepository examenRepository;
     private final PreguntaRepository preguntaRepository;
     private final OpcionPreguntaRepository opcionPreguntaRepository;
+    private final CoordinadorRepository coordinadorRepository;
+    private final ProgramaRepository programaRepository;
+    private final EstadoProgramaRepository estadoProgramaRepository;
+    private final EstadoCapacitadoProgramaRepository estadoCapacitadoProgramaRepository;
+    private final ProgramaCapacitacionRepository programaCapacitacionRepository;
+    private final ProgramaExamenRepository programaExamenRepository;
+    private final CoordinadorProgramaRepository coordinadorProgramaRepository;
+    private final CapacitadoProgramaRepository capacitadoProgramaRepository;
+    private final ObjetivosCapacitacionProgramaRepository objetivosCapacitacionProgramaRepository;
 
     @Override
     @Transactional
@@ -62,6 +72,13 @@ public class CustomDataInitializer implements CommandLineRunner {
 
         // 5. Exámenes teóricos y Banco de preguntas
         seedExamenesYPreguntas(empresas);
+
+        // 6. Programas de Capacitación iniciales (F3)
+        seedProgramas(empresas);
+
+        // 7. Saneamiento de coordinadores inválidos y aseguramiento de objetivos de programas
+        limpiarCoordinadoresInvalidos();
+        seedObjetivosParaProgramaCapacitacionExistentes();
 
         log.info("Sembrado de datos completado exitosamente.");
     }
@@ -138,8 +155,10 @@ public class CustomDataInitializer implements CommandLineRunner {
         // 2. Minera Andina S.A.
         Empresa andina = empresas.get("andina");
         getOrCreateUser("marcos", "Marcos123@", "marcos@mineraandina.com", andina, roleCompany);
-        getOrCreateUser("lucia", "Lucia123@", "lucia@mineraandina.com", andina, roleCoordinator);
-        getOrCreateUser("pablo", "Pablo123@", "pablo@mineraandina.com", andina, roleCoordinator);
+        AppUser luciaUser = getOrCreateUser("lucia", "Lucia123@", "lucia@mineraandina.com", andina, roleCoordinator);
+        getOrCreateCoordinador(luciaUser, "Lucía", "Méndez", "lucia@mineraandina.com", andina);
+        AppUser pabloUser = getOrCreateUser("pablo", "Pablo123@", "pablo@mineraandina.com", andina, roleCoordinator);
+        getOrCreateCoordinador(pabloUser, "Pablo", "Salgado", "pablo@mineraandina.com", andina);
         AppUser esteban = getOrCreateUser("esteban", "Esteban123@", "esteban@mineraandina.com", andina, roleUser);
         getOrCreateCapacitado(esteban, "Esteban", "Morales", "esteban@mineraandina.com", andina);
         AppUser valeria = getOrCreateUser("valeria", "Valeria123@", "valeria@mineraandina.com", andina, roleUser);
@@ -148,8 +167,10 @@ public class CustomDataInitializer implements CommandLineRunner {
         // 3. Cerro Vanguardia S.A.
         Empresa cerro = empresas.get("cerro");
         getOrCreateUser("fernando", "Fernando123@", "fernando@cerrovanguardia.com", cerro, roleCompany);
-        getOrCreateUser("sofia", "Sofia123@", "sofia@cerrovanguardia.com", cerro, roleCoordinator);
-        getOrCreateUser("gabriel", "Gabriel123@", "gabriel@cerrovanguardia.com", cerro, roleCoordinator);
+        AppUser sofiaUser = getOrCreateUser("sofia", "Sofia123@", "sofia@cerrovanguardia.com", cerro, roleCoordinator);
+        getOrCreateCoordinador(sofiaUser, "Sofía", "Castro", "sofia@cerrovanguardia.com", cerro);
+        AppUser gabrielUser = getOrCreateUser("gabriel", "Gabriel123@", "gabriel@cerrovanguardia.com", cerro, roleCoordinator);
+        getOrCreateCoordinador(gabrielUser, "Gabriel", "Vargas", "gabriel@cerrovanguardia.com", cerro);
         AppUser mateo = getOrCreateUser("mateo", "Mateo123@", "mateo@cerrovanguardia.com", cerro, roleUser);
         getOrCreateCapacitado(mateo, "Mateo", "Pérez", "mateo@cerrovanguardia.com", cerro);
         AppUser camila = getOrCreateUser("camila", "Camila123@", "camila@cerrovanguardia.com", cerro, roleUser);
@@ -158,12 +179,31 @@ public class CustomDataInitializer implements CommandLineRunner {
         // 4. Yamana Gold Argentina
         Empresa yamana = empresas.get("yamana");
         getOrCreateUser("rodrigo", "Rodrigo123@", "rodrigo@yamanagold.com", yamana, roleCompany);
-        getOrCreateUser("daniela", "Daniela123@", "daniela@yamanagold.com", yamana, roleCoordinator);
-        getOrCreateUser("matias", "Matias123@", "matias@yamanagold.com", yamana, roleCoordinator);
+        AppUser danielaUser = getOrCreateUser("daniela", "Daniela123@", "daniela@yamanagold.com", yamana, roleCoordinator);
+        getOrCreateCoordinador(danielaUser, "Daniela", "López", "daniela@yamanagold.com", yamana);
+        AppUser matiasUser = getOrCreateUser("matias", "Matias123@", "matias@yamanagold.com", yamana, roleCoordinator);
+        getOrCreateCoordinador(matiasUser, "Matías", "Peralta", "matias@yamanagold.com", yamana);
         AppUser agustin = getOrCreateUser("agustin", "Agustin123@", "agustin@yamanagold.com", yamana, roleUser);
         getOrCreateCapacitado(agustin, "Agustin", "Ríos", "agustin@yamanagold.com", yamana);
         AppUser florencia = getOrCreateUser("florencia", "Florencia123@", "florencia@yamanagold.com", yamana, roleUser);
         getOrCreateCapacitado(florencia, "Florencia", "Torres", "florencia@yamanagold.com", yamana);
+    }
+
+    private Coordinador getOrCreateCoordinador(AppUser user, String nombre, String apellido, String email, Empresa empresa) {
+        return coordinadorRepository.findAll().stream()
+                .filter(c -> c.getUsuario() != null && c.getUsuario().getId().equals(user.getId()))
+                .findFirst()
+                .orElseGet(() -> {
+                    Coordinador coord = Coordinador.builder()
+                            .nombreCoordinador(nombre)
+                            .apellidoCoordinador(apellido)
+                            .emailCoordinador(email)
+                            .usuario(user)
+                            .empresa(empresa)
+                            .fechaAltaCoordinador(LocalDateTime.now())
+                            .build();
+                    return coordinadorRepository.save(coord);
+                });
     }
 
     private AppUser getOrCreateUser(String username, String rawPassword, String email, Empresa empresa, Role role) {
@@ -207,18 +247,18 @@ public class CustomDataInitializer implements CommandLineRunner {
 
         // Entornos VR
         EntornoVR envFuego = entornoVRRepository.save(EntornoVR.builder()
-                .identificadorEscenaEntorno("VR_Subterraneo_Fuego_v2.unity")
-                .descripcionEntorno("Escena subterránea profunda con generación de humo y fuego activo")
+                .escenaUnity("VR_Subterraneo_Fuego_v2.unity")
+                .nombre("Escena subterránea profunda con generación de humo y fuego activo")
                 .build());
 
         EntornoVR envGases = entornoVRRepository.save(EntornoVR.builder()
-                .identificadorEscenaEntorno("VR_Ventilacion_Gases_v1.unity")
-                .descripcionEntorno("Galerías interconectadas con niveles dinámicos de gases tóxicos")
+                .escenaUnity("VR_Ventilacion_Gases_v1.unity")
+                .nombre("Galerías interconectadas con niveles dinámicos de gases tóxicos")
                 .build());
 
         EntornoVR envLOTO = entornoVRRepository.save(EntornoVR.builder()
-                .identificadorEscenaEntorno("VR_LOTO_Taller_v3.unity")
-                .descripcionEntorno("Área de subestación eléctrica y tableros de bloqueo y etiquetado")
+                .escenaUnity("VR_LOTO_Taller_v3.unity")
+                .nombre("Área de subestación eléctrica y tableros de bloqueo y etiquetado")
                 .build());
 
         // Simulación 1: Fuego
@@ -232,7 +272,7 @@ public class CustomDataInitializer implements CommandLineRunner {
                 .versionTexto("2.1")
                 .umbralAprobacionCapacitacion(75.0f)
                 .fechaAltaCapacitacion(LocalDateTime.now())
-                .entornoVR(envFuego)
+                .entornovr(List.of(envFuego))
                 .build());
 
         crearMetrica(sim1, "Tiempo de Respuesta", "Tiempo total en alcanzar la zona segura", 70.0f, 30.0f);
@@ -250,7 +290,7 @@ public class CustomDataInitializer implements CommandLineRunner {
                 .versionTexto("1.4")
                 .umbralAprobacionCapacitacion(80.0f)
                 .fechaAltaCapacitacion(LocalDateTime.now())
-                .entornoVR(envGases)
+                .entornovr(List.of(envGases))
                 .build());
 
         crearMetrica(sim2, "Precisión de Medición", "Calibración y lectura correcta del detector multigás", 85.0f, 40.0f);
@@ -268,7 +308,7 @@ public class CustomDataInitializer implements CommandLineRunner {
                 .versionTexto("1.0")
                 .umbralAprobacionCapacitacion(85.0f)
                 .fechaAltaCapacitacion(LocalDateTime.now())
-                .entornoVR(envLOTO)
+                .entornovr(List.of(envLOTO))
                 .build());
 
         crearMetrica(sim3, "Aislamiento de Energía Cero", "Verificación de energía residual y colocación de candado", 90.0f, 50.0f);
@@ -285,16 +325,16 @@ public class CustomDataInitializer implements CommandLineRunner {
 
     private void crearMetrica(Capacitacion sim, String nombre, String desc, float umbral, float peso) {
         ObjetivosCapacitacion obj = objetivosCapacitacionRepository.save(ObjetivosCapacitacion.builder()
-                .nombreObjetivo(nombre)
-                .descripcionObjetivo(desc)
-                .umbralMinimoObjetivo(umbral)
-                .fechaAltaObjetivo(LocalDateTime.now())
+                .enunciadoOC(nombre)
+                .descripcionOC(desc)
+                .umbralObjetivo(umbral)
+                .pesoObjetivoDefault(peso)
+                .fechaInicioOC(LocalDateTime.now())
                 .build());
 
         capacitacionObjetivosRepository.save(CapacitacionObjetivos.builder()
                 .capacitacion(sim)
-                .objetivo(obj)
-                .pesoObjetivo(peso)
+                .objetivoscapacitacion(obj)
                 .build());
     }
 
@@ -302,7 +342,7 @@ public class CustomDataInitializer implements CommandLineRunner {
         capacitacionEmpresaRepository.save(CapacitacionEmpresa.builder()
                 .capacitacion(sim)
                 .empresa(emp)
-                .fechaAsignacion(LocalDateTime.now())
+                .fechaInicioCE(LocalDateTime.now())
                 .build());
     }
 
@@ -449,7 +489,7 @@ public class CustomDataInitializer implements CommandLineRunner {
         for (OpcionData opData : opciones) {
             opcionPreguntaRepository.save(OpcionPregunta.builder()
                     .pregunta(preg)
-                    .textoOpcion(opData.texto)
+                    .textoOpcionPregunta(opData.texto)
                     .esCorrecta(opData.correcta)
                     .build());
         }
@@ -465,5 +505,225 @@ public class CustomDataInitializer implements CommandLineRunner {
 
         examen.getExamenPreguntas().add(ep);
         examenRepository.save(examen);
+    }
+
+    private void seedProgramas(Map<String, Empresa> empresas) {
+        if (programaRepository.count() > 0) return;
+
+        Empresa andina = empresas.get("andina");
+        if (andina == null) return;
+
+        EstadoPrograma estBorrador = estadoProgramaRepository.findByCodigoEstadoPrograma("BORRADOR").orElse(null);
+        EstadoPrograma estActivo = estadoProgramaRepository.findByCodigoEstadoPrograma("ACTIVO").orElse(null);
+        EstadoPrograma estCerrado = estadoProgramaRepository.findByCodigoEstadoPrograma("CERRADO").orElse(null);
+        EstadoPrograma estCompletado = estadoProgramaRepository.findByCodigoEstadoPrograma("COMPLETADO").orElse(null);
+
+        EstadoCapacitadoPrograma ecpEnProgreso = estadoCapacitadoProgramaRepository.findByCodigoEstadoCP("EN_PROGRESO").orElse(null);
+        EstadoCapacitadoPrograma ecpCompletado = estadoCapacitadoProgramaRepository.findByCodigoEstadoCP("COMPLETADO").orElse(null);
+
+        AppUser marcos = userRepository.findByUsername("marcos").orElse(null);
+        AppUser luciaUser = userRepository.findByUsername("lucia").orElse(null);
+        AppUser pabloUser = userRepository.findByUsername("pablo").orElse(null);
+
+        Coordinador coordLucia = coordinadorRepository.findAll().stream()
+                .filter(c -> c.getUsuario() != null && "lucia".equals(c.getUsuario().getUsername()))
+                .findFirst().orElse(null);
+        Coordinador coordPablo = coordinadorRepository.findAll().stream()
+                .filter(c -> c.getUsuario() != null && "pablo".equals(c.getUsuario().getUsername()))
+                .findFirst().orElse(null);
+
+        Capacitado capEsteban = capacitadoRepository.findAll().stream()
+                .filter(c -> c.getUsuario() != null && "esteban".equals(c.getUsuario().getUsername()))
+                .findFirst().orElse(null);
+        Capacitado capValeria = capacitadoRepository.findAll().stream()
+                .filter(c -> c.getUsuario() != null && "valeria".equals(c.getUsuario().getUsername()))
+                .findFirst().orElse(null);
+
+        List<Capacitacion> sims = capacitacionRepository.findAll();
+        Capacitacion simEvacuacion = sims.stream().filter(s -> "SIM-001".equals(s.getCodCapacitacion())).findFirst().orElse(null);
+        Capacitacion simGases = sims.stream().filter(s -> "SIM-002".equals(s.getCodCapacitacion())).findFirst().orElse(null);
+        Capacitacion simLoto = sims.stream().filter(s -> "SIM-003".equals(s.getCodCapacitacion())).findFirst().orElse(null);
+
+        Examen exAndina = examenRepository.findAll().stream()
+                .filter(e -> e.getEmpresa() != null && e.getEmpresa().getIdEmpresa().equals(andina.getIdEmpresa()))
+                .findFirst().orElse(null);
+
+        LocalDateTime now = LocalDateTime.now();
+
+        // 1. Programa Activo: Seguridad en Minería Subterránea
+        Programa p1 = programaRepository.save(Programa.builder()
+                .nombrePrograma("Programa de Seguridad en Minería Subterránea")
+                .descripcionPrograma("Capacitación integral en ventilación, sostenimiento de roca y evacuación subterránea.")
+                .fechaInicioPrograma(LocalDate.now().minusDays(10))
+                .fechaFinEstimadaPrograma(LocalDate.now().plusDays(20))
+                .fechaAltaPrograma(now.minusDays(10))
+                .estadoPrograma(estActivo)
+                .empresa(andina)
+                .creadoPor(luciaUser != null ? luciaUser : marcos)
+                .asignarTodos(false)
+                .notificarAlAsignar(true)
+                .build());
+
+        if (coordLucia != null) {
+            coordinadorProgramaRepository.save(CoordinadorPrograma.builder().programa(p1).coordinador(coordLucia).fechaInicioCP(now).build());
+        }
+        if (simEvacuacion != null) {
+            programaCapacitacionRepository.save(ProgramaCapacitacion.builder().programa(p1).capacitacion(simEvacuacion).ordenPC(1).ponderacionCapacitacion(50.0f).umbralCapacitacion(75.0f).maxIntentosPC(3).obligatoriaPC(true).fechaAltaPC(now).build());
+        }
+        if (exAndina != null) {
+            programaExamenRepository.save(ProgramaExamen.builder().programa(p1).examen(exAndina).ordenProgramaExamen(2).ponderacionExamen(50.0f).notaMinimaProgramaExamen(70.0f).maxIntentosProgramaExamen(2).obligatorioProgramaExamen(true).fechaAltaPE(now).build());
+        }
+        if (capEsteban != null) {
+            capacitadoProgramaRepository.save(CapacitadoPrograma.builder().programa(p1).capacitado(capEsteban).estadoCapacitadoPrograma(ecpEnProgreso).notaFinalCapacitadoP(50.0f).fechaInicioCapacitadoP(now.minusDays(5)).asignadoPor(marcos).build());
+        }
+        if (capValeria != null) {
+            capacitadoProgramaRepository.save(CapacitadoPrograma.builder().programa(p1).capacitado(capValeria).estadoCapacitadoPrograma(ecpEnProgreso).notaFinalCapacitadoP(25.0f).fechaInicioCapacitadoP(now.minusDays(3)).asignadoPor(marcos).build());
+        }
+
+        // 2. Programa Activo: Protocolo de Bloqueo y Etiquetado (LOTO)
+        Programa p2 = programaRepository.save(Programa.builder()
+                .nombrePrograma("Protocolo de Bloqueo y Etiquetado (LOTO)")
+                .descripcionPrograma("Entrenamiento práctico en aislamiento de fuentes de energía y candados de seguridad.")
+                .fechaInicioPrograma(LocalDate.now().minusDays(5))
+                .fechaFinEstimadaPrograma(LocalDate.now().plusDays(25))
+                .fechaAltaPrograma(now.minusDays(5))
+                .estadoPrograma(estActivo)
+                .empresa(andina)
+                .creadoPor(pabloUser != null ? pabloUser : marcos)
+                .asignarTodos(false)
+                .notificarAlAsignar(true)
+                .build());
+
+        if (coordPablo != null) {
+            coordinadorProgramaRepository.save(CoordinadorPrograma.builder().programa(p2).coordinador(coordPablo).fechaInicioCP(now).build());
+        }
+        if (simLoto != null) {
+            programaCapacitacionRepository.save(ProgramaCapacitacion.builder().programa(p2).capacitacion(simLoto).ordenPC(1).ponderacionCapacitacion(50.0f).umbralCapacitacion(85.0f).maxIntentosPC(3).obligatoriaPC(true).fechaAltaPC(now).build());
+        }
+        if (exAndina != null) {
+            programaExamenRepository.save(ProgramaExamen.builder().programa(p2).examen(exAndina).ordenProgramaExamen(2).ponderacionExamen(50.0f).notaMinimaProgramaExamen(70.0f).maxIntentosProgramaExamen(2).obligatorioProgramaExamen(true).fechaAltaPE(now).build());
+        }
+        if (capEsteban != null) {
+            capacitadoProgramaRepository.save(CapacitadoPrograma.builder().programa(p2).capacitado(capEsteban).estadoCapacitadoPrograma(ecpEnProgreso).notaFinalCapacitadoP(60.0f).fechaInicioCapacitadoP(now.minusDays(2)).asignadoPor(marcos).build());
+        }
+
+        // 3. Programa Completado: Entrada Segura a Espacios Confinados
+        Programa p3 = programaRepository.save(Programa.builder()
+                .nombrePrograma("Entrada Segura a Espacios Confinados")
+                .descripcionPrograma("Monitoreo atmosférico, uso de vigía y protocolos de rescate en tolvas y chutes.")
+                .fechaInicioPrograma(LocalDate.now().minusDays(30))
+                .fechaFinEstimadaPrograma(LocalDate.now().minusDays(5))
+                .fechaAltaPrograma(now.minusDays(30))
+                .estadoPrograma(estCompletado)
+                .empresa(andina)
+                .creadoPor(luciaUser != null ? luciaUser : marcos)
+                .asignarTodos(false)
+                .notificarAlAsignar(false)
+                .build());
+
+        if (coordLucia != null) {
+            coordinadorProgramaRepository.save(CoordinadorPrograma.builder().programa(p3).coordinador(coordLucia).fechaInicioCP(now).build());
+        }
+        if (simGases != null) {
+            programaCapacitacionRepository.save(ProgramaCapacitacion.builder().programa(p3).capacitacion(simGases).ordenPC(1).ponderacionCapacitacion(50.0f).umbralCapacitacion(80.0f).maxIntentosPC(2).obligatoriaPC(true).fechaAltaPC(now).build());
+        }
+        if (exAndina != null) {
+            programaExamenRepository.save(ProgramaExamen.builder().programa(p3).examen(exAndina).ordenProgramaExamen(2).ponderacionExamen(50.0f).notaMinimaProgramaExamen(75.0f).maxIntentosProgramaExamen(2).obligatorioProgramaExamen(true).fechaAltaPE(now).build());
+        }
+        if (capValeria != null) {
+            capacitadoProgramaRepository.save(CapacitadoPrograma.builder().programa(p3).capacitado(capValeria).estadoCapacitadoPrograma(ecpCompletado).notaFinalCapacitadoP(100.0f).fechaInicioCapacitadoP(now.minusDays(25)).fechaFinCapacitadoP(now.minusDays(6)).asignadoPor(marcos).build());
+        }
+
+        // 4. Programa Borrador: Manejo Seguro de Sustancias Químicas
+        Programa p4 = programaRepository.save(Programa.builder()
+                .nombrePrograma("Manejo Seguro de Sustancias Químicas")
+                .descripcionPrograma("Manipulación de cianuro y reactivos de flotación conforme a Hojas de Seguridad (HDS).")
+                .fechaInicioPrograma(LocalDate.now().plusDays(5))
+                .fechaFinEstimadaPrograma(LocalDate.now().plusDays(35))
+                .fechaAltaPrograma(now.minusDays(1))
+                .estadoPrograma(estBorrador)
+                .empresa(andina)
+                .creadoPor(pabloUser != null ? pabloUser : marcos)
+                .asignarTodos(false)
+                .notificarAlAsignar(true)
+                .build());
+
+        if (coordPablo != null) {
+            coordinadorProgramaRepository.save(CoordinadorPrograma.builder().programa(p4).coordinador(coordPablo).fechaInicioCP(now).build());
+        }
+        if (simLoto != null) {
+            programaCapacitacionRepository.save(ProgramaCapacitacion.builder().programa(p4).capacitacion(simLoto).ordenPC(1).ponderacionCapacitacion(100.0f).umbralCapacitacion(80.0f).maxIntentosPC(3).obligatoriaPC(true).fechaAltaPC(now).build());
+        }
+
+        // 5. Programa Cerrado: Inducción General de EPP y Bioseguridad 2025
+        Programa p5 = programaRepository.save(Programa.builder()
+                .nombrePrograma("Inducción General de EPP y Bioseguridad 2025")
+                .descripcionPrograma("Ciclo anual cerrado de inducción obligatoria para personal de contratistas.")
+                .fechaInicioPrograma(LocalDate.now().minusDays(60))
+                .fechaFinEstimadaPrograma(LocalDate.now().minusDays(15))
+                .fechaAltaPrograma(now.minusDays(60))
+                .fechaCierrePrograma(now.minusDays(10))
+                .estadoPrograma(estCerrado)
+                .empresa(andina)
+                .creadoPor(luciaUser != null ? luciaUser : marcos)
+                .asignarTodos(false)
+                .notificarAlAsignar(false)
+                .build());
+
+        if (coordLucia != null) {
+            coordinadorProgramaRepository.save(CoordinadorPrograma.builder().programa(p5).coordinador(coordLucia).fechaInicioCP(now).build());
+        }
+        if (simEvacuacion != null) {
+            programaCapacitacionRepository.save(ProgramaCapacitacion.builder().programa(p5).capacitacion(simEvacuacion).ordenPC(1).ponderacionCapacitacion(50.0f).umbralCapacitacion(75.0f).maxIntentosPC(2).obligatoriaPC(true).fechaAltaPC(now).build());
+        }
+        if (exAndina != null) {
+            programaExamenRepository.save(ProgramaExamen.builder().programa(p5).examen(exAndina).ordenProgramaExamen(2).ponderacionExamen(50.0f).notaMinimaProgramaExamen(70.0f).maxIntentosProgramaExamen(2).obligatorioProgramaExamen(true).fechaAltaPE(now).build());
+        }
+        if (capEsteban != null) {
+            capacitadoProgramaRepository.save(CapacitadoPrograma.builder().programa(p5).capacitado(capEsteban).estadoCapacitadoPrograma(ecpCompletado).notaFinalCapacitadoP(100.0f).fechaInicioCapacitadoP(now.minusDays(55)).fechaFinCapacitadoP(now.minusDays(16)).asignadoPor(marcos).build());
+        }
+    }
+
+    private void limpiarCoordinadoresInvalidos() {
+        List<Coordinador> todos = coordinadorRepository.findAll();
+        for (Coordinador c : todos) {
+            if (c.getUsuario() != null && c.getFechaBajaCoordinador() == null) {
+                boolean esCoordinador = c.getUsuario().getRoles().stream()
+                        .anyMatch(r -> "ROLE_COORDINATOR".equals(r.getName()));
+                if (!esCoordinador) {
+                    log.warn("Desactivando entidad Coordinador #{} asociada erróneamente al usuario '{}' (rol no-coordinador)",
+                            c.getIdCoordinador(), c.getUsuario().getUsername());
+                    c.setFechaBajaCoordinador(LocalDateTime.now());
+                    coordinadorRepository.save(c);
+                }
+            }
+        }
+    }
+
+    private void seedObjetivosParaProgramaCapacitacionExistentes() {
+        List<ProgramaCapacitacion> pcs = programaCapacitacionRepository.findAll();
+        LocalDateTime now = LocalDateTime.now();
+        for (ProgramaCapacitacion pc : pcs) {
+            if (pc.getFechaBajaPC() == null && pc.getCapacitacion() != null) {
+                List<ObjetivosCapacitacionPrograma> ocps = objetivosCapacitacionProgramaRepository
+                        .findByProgramaCapacitacionIdProgramaCapacitacionAndFechaBajaOCPIsNull(pc.getIdProgramaCapacitacion());
+                if (ocps.isEmpty()) {
+                    List<CapacitacionObjetivos> cos = capacitacionObjetivosRepository
+                            .findByCapacitacionIdCapacitacionAndFechaBajaCapacitacionOIsNull(pc.getCapacitacion().getIdCapacitacion());
+                    for (CapacitacionObjetivos co : cos) {
+                        if (co.getObjetivoscapacitacion() != null) {
+                            ObjetivosCapacitacion oc = co.getObjetivoscapacitacion();
+                            objetivosCapacitacionProgramaRepository.save(ObjetivosCapacitacionPrograma.builder()
+                                    .programaCapacitacion(pc)
+                                    .objetivosCapacitacion(oc)
+                                    .pesoObjetivoCapacitacionPrograma(oc.getPesoObjetivoDefault() != null ? oc.getPesoObjetivoDefault() : 0.0f)
+                                    .esObligatorio(true)
+                                    .fechaAltaOCP(now)
+                                    .build());
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -1,0 +1,24 @@
+package org.example.repository;
+
+import org.example.entity.CapacitadoPrograma;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface CapacitadoProgramaRepository extends JpaRepository<CapacitadoPrograma, Long> {
+
+    List<CapacitadoPrograma> findByProgramaIdProgramaAndFechaBajaCapacitadoPIsNull(Long idPrograma);
+
+    long countByProgramaIdProgramaAndFechaBajaCapacitadoPIsNull(Long idPrograma);
+
+    long countByProgramaIdProgramaAndEstadoCapacitadoProgramaCodigoEstadoCPAndFechaBajaCapacitadoPIsNull(
+            Long idPrograma, String codigoEstadoCP
+    );
+
+    Optional<CapacitadoPrograma> findByProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(
+            Long idPrograma, Long idCapacitado
+    );
+}

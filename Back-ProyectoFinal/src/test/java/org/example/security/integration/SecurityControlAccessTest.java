@@ -37,6 +37,7 @@ class SecurityControlAccessTest {
     @Autowired private EmpresaRepository empresaRepository;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+    @Autowired private org.example.security.config.DataInitializer dataInitializer;
 
     private String tokenEmpleado;
     private String tokenAdminAndina;
@@ -98,6 +99,7 @@ class SecurityControlAccessTest {
         sysAdmin.setUsername("sysadmin@safemining.vr"); sysAdmin.setEmail("sysadmin@safemining.vr");
         sysAdmin.setPassword(passwordEncoder.encode("SysAdmin#2026!")); sysAdmin.setEmpresa(null); sysAdmin.addRole(roleAdmin, null);
         userRepository.save(sysAdmin);
+        dataInitializer.run();
 
         tokenEmpleado = login("empleado.demo@safemining.vr", "Emp#2026Segura!");
         tokenAdminAndina = login("admin.andina@safemining.vr", "Admin#2026!");

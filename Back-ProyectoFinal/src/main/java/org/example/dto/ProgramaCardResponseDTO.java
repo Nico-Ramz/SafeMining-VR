@@ -1,0 +1,30 @@
+package org.example.dto;
+
+import lombok.*;
+
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class ProgramaCardResponseDTO {
+
+    private Long id;
+    private String name;
+    private String status; // "borrador", "activo", "completado", "cerrado"
+    private String created;
+    private String coordinator; // Nombres de coordinadores concatenados
+    private Integer simulations;
+    private Integer exams;
+    private Integer enrolled;
+    private Integer completion; // 0 - 100
+    private String startDate;
+    private String endDate;
+
+    // Flags de visibilidad de botones según estado (HU-080 CA1)
+    private Boolean canEdit;
+    private Boolean canAssign;
+    private Boolean canClose;
+    private Boolean canClone;
+    private Boolean canViewProgress;
+}
