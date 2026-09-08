@@ -27,6 +27,7 @@ import { CompanyUsers } from "../components/company/CompanyUsers";
 import { CompanyRoles } from "../components/company/CompanyRoles";
 import { ProgramsList } from "../components/company/ProgramsList";
 import { ProgramCreate } from "../components/company/ProgramCreate";
+import { ProgramSummary } from "../components/company/ProgramSummary";
 import { AssignProgram } from "../components/company/AssignProgram";
 import { EmployeeProgress } from "../components/company/EmployeeProgress";
 import { CompanyReports } from "../components/company/CompanyReports";
@@ -83,6 +84,7 @@ export const RUTAS_SISTEMA: AppRoute[] = [
     { path: '/company/programs', component: ProgramsList, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/programs/new', component: ProgramCreate, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/programs/:id', component: ProgramCreate, isProtected: true, roles: ['ROLE_COMPANY'] },
+    { path: '/company/programs/:id/detail', component: ProgramSummary, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/programs/:id/assign', component: AssignProgram, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/programs/:id/progress', component: EmployeeProgress, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/simulations', component: SimulationsCatalog, isProtected: true, roles: ['ROLE_COMPANY'] },
@@ -99,6 +101,7 @@ export const RUTAS_SISTEMA: AppRoute[] = [
     { path: '/coordinator/programs', component: ProgramsList, isProtected: true, roles: ['ROLE_COORDINATOR'] },
     { path: '/coordinator/programs/new', component: ProgramCreate, isProtected: true, roles: ['ROLE_COORDINATOR'] },
     { path: '/coordinator/programs/:id', component: ProgramCreate, isProtected: true, roles: ['ROLE_COORDINATOR'] },
+    { path: '/coordinator/programs/:id/detail', component: ProgramSummary, isProtected: true, roles: ['ROLE_COORDINATOR'] },
     { path: '/coordinator/programs/:id/assign', component: AssignProgram, isProtected: true, roles: ['ROLE_COORDINATOR'] },
     { path: '/coordinator/programs/:id/progress', component: EmployeeProgress, isProtected: true, roles: ['ROLE_COORDINATOR'] },
     { path: '/coordinator/simulations', component: SimulationsCatalog, isProtected: true, roles: ['ROLE_COORDINATOR'] },

@@ -1,8 +1,9 @@
-// @ts-nocheck
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Check, Users } from "lucide-react";
 import { Breadcrumb, PageHeader, PrimaryBtn, OutlinedBtn, Toggle, Avatar, colors, Card, ConfirmModal, Toast } from "../shared";
+import { useAuth } from "../../contexts/AuthContext";
+import { ProgramaService, ProgramaResponseDTO } from "../../services/ProgramaService";
 
 const EMPLOYEES = [
   { id: 1, name: "Juan Pérez", role: "Empleado", email: "juan@andina.com", assigned: false },
@@ -14,16 +15,30 @@ const EMPLOYEES = [
 ];
 
 export function AssignProgram() {
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { currentRole } = useAuth();
+  const isCoordinator = currentRole === "ROLE_COORDINATOR";
+  const basePath = isCoordinator ? "/coordinator/programs" : "/company/programs";
+
+  const [program, setProgram] = useState<ProgramaResponseDTO | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
   const [activeTab, setActiveTab] = useState<"individual" | "bulk">("individual");
   const [selectAll, setSelectAll] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (id) {
+      ProgramaService.getById(id)
+        .then((data) => setProgram(data))
+        .catch((err) => console.error("Error al cargar programa en AssignProgram:", err));
+    }
+  }, [id]);
+
   const unassigned = EMPLOYEES.filter(e => !e.assigned);
 
-  const toggleSelect = (id: number) => setSelected(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  const toggleSelect = (empId: number) => setSelected(prev => prev.includes(empId) ? prev.filter(x => x !== empId) : [...prev, empId]);
 
   const handleSelectAll = (v: boolean) => {
     setSelectAll(v);
@@ -33,20 +48,24 @@ export function AssignProgram() {
   const handleAssign = () => {
     setShowConfirm(false);
     setToast(`${selected.length} empleado${selected.length !== 1 ? "s" : ""} asignado${selected.length !== 1 ? "s" : ""} exitosamente`);
-    setTimeout(() => { setToast(null); navigate("/company/programs"); }, 2000);
+    setTimeout(() => { setToast(null); navigate(basePath); }, 1500);
   };
+
+  const programName = program?.nombrePrograma || "Programa de Capacitación";
+  const isDraft = (program?.estado || "").toLowerCase() === "borrador";
+  const programLink = isDraft ? `${basePath}/${id}` : `${basePath}/${id}/detail`;
 
   return (
     <div>
       <Breadcrumb items={[
-        { label: "Programas", onClick: () => navigate("/company/programs") },
-        { label: "Seguridad y Evacuación de Incendios Q2 2025", onClick: () => navigate("/company/programs") },
+        { label: isCoordinator ? "Mis Programas" : "Programas", onClick: () => navigate(basePath) },
+        { label: programName, onClick: () => navigate(programLink) },
         { label: "Asignar Empleados" }
       ]} />
 
       <PageHeader
         title="Asignar Programa"
-        subtitle="Seguridad y Evacuación de Incendios Q2 2025"
+        subtitle={programName}
       />
 
       {/* Tabs */}
@@ -60,8 +79,8 @@ export function AssignProgram() {
         ))}
       </div>
 
-      <div className="grid grid-cols-3 gap-6">
-        <div className="col-span-2">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2">
           {activeTab === "individual" ? (
             <Card>
               <h3 className="font-semibold mb-4" style={{ color: colors.textPrimary }}>Seleccionar Empleados</h3>
@@ -138,16 +157,16 @@ export function AssignProgram() {
               <p className="text-sm" style={{ color: colors.textSecondary }}>
                 empleado{selected.length !== 1 ? "s" : ""} será{selected.length !== 1 ? "n" : ""} asignado{selected.length !== 1 ? "s" : ""} a
               </p>
-              <p className="text-sm font-semibold mt-1" style={{ color: colors.textPrimary }}>Seguridad y Evacuación de Incendios Q2 2025</p>
+              <p className="text-sm font-semibold mt-1" style={{ color: colors.textPrimary }}>{programName}</p>
             </div>
 
             {selected.length > 0 && (
               <div className="space-y-2 mb-4 max-h-40 overflow-y-auto">
-                {selected.map(id => {
-                  const emp = EMPLOYEES.find(e => e.id === id);
+                {selected.map(idEmp => {
+                  const emp = EMPLOYEES.find(e => e.id === idEmp);
                   if (!emp) return null;
                   return (
-                    <div key={id} className="flex items-center gap-2">
+                    <div key={idEmp} className="flex items-center gap-2">
                       <Avatar name={emp.name} size={24} />
                       <span className="text-xs" style={{ color: colors.textPrimary }}>{emp.name}</span>
                     </div>
@@ -163,7 +182,7 @@ export function AssignProgram() {
             >
               Asignar {selected.length > 0 ? `(${selected.length})` : ""}
             </PrimaryBtn>
-            <OutlinedBtn onClick={() => navigate("/company/programs")} className="w-full justify-center mt-2">
+            <OutlinedBtn onClick={() => navigate(basePath)} className="w-full justify-center mt-2">
               Cancelar
             </OutlinedBtn>
           </Card>

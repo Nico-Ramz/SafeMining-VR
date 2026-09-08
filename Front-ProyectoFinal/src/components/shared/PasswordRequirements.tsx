@@ -1,4 +1,4 @@
-import { Check, X } from "lucide-react";
+import { Check } from "lucide-react";
 import { checkPasswordRequirements } from "../../shared/utils/passwordPolicy";
 
 interface PasswordRequirementsProps {
