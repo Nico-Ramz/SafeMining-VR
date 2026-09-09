@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Download, ChevronDown, ChevronUp, RefreshCw, AlertCircle, Search } from "lucide-react";
-import { Breadcrumb, PageHeader, StatusBadge, ProgressBar, Avatar, colors, EmptyState, Toast, OutlinedBtn } from "../shared";
+import { Download, ChevronDown, ChevronUp, RefreshCw, AlertCircle, Search, MoreVertical, UserX, RotateCcw } from "lucide-react";
+import { Breadcrumb, PageHeader, StatusBadge, ProgressBar, Avatar, colors, EmptyState, Toast, OutlinedBtn, ConfirmModal } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
 import { ProgramaService, EmpleadoProgresoDTO, ProgramaResponseDTO } from "../../services/ProgramaService";
 
@@ -19,7 +19,22 @@ export function EmployeeProgress() {
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("todos");
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [activeMenuId, setActiveMenuId] = useState<number | null>(null);
+  const [revokingEmp, setRevokingEmp] = useState<EmpleadoProgresoDTO | null>(null);
+  const [isRevoking, setIsRevoking] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setActiveMenuId(null);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   const fetchData = useCallback(async () => {
     if (!id) return;
@@ -44,11 +59,63 @@ export function EmployeeProgress() {
     fetchData();
   }, [fetchData]);
 
-  // Hook para descarga de certificado (Módulo I1)
-  const handleDownloadCertificate = (emp: EmpleadoProgresoDTO) => {
-    setToastMessage(
-      `Generando certificado oficial de ${emp.nombreCompleto}... [Hook preparado para Módulo I1: Reportes y Certificaciones]`
-    );
+  const [downloadingCertId, setDownloadingCertId] = useState<number | null>(null);
+
+  // HU-103 CA3 y CA4: Descarga del certificado oficial de aprobación en PDF
+  const handleDownloadCertificate = async (emp: EmpleadoProgresoDTO) => {
+    if (!id) return;
+    try {
+      setDownloadingCertId(emp.idEmpleado);
+      const blob = await ProgramaService.descargarCertificado(id, emp.idEmpleado);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const sanitizedName = emp.nombreCompleto.replace(/[^a-zA-Z0-9_-]/g, "_");
+      a.download = `Certificado_${sanitizedName}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      setToastMessage(`Certificado de ${emp.nombreCompleto} descargado exitosamente.`);
+    } catch (err: any) {
+      console.error("Error al descargar certificado:", err);
+      setError(err?.message || "No se pudo descargar el certificado.");
+    } finally {
+      setDownloadingCertId(null);
+    }
+  };
+
+
+  // HU-123 CA2 y CA3: Confirmar y ejecutar revocación
+  const handleConfirmRevoke = async () => {
+    if (!id || !revokingEmp) return;
+    setIsRevoking(true);
+    try {
+      await ProgramaService.revocarAsignacion(id, revokingEmp.idEmpleado);
+      setToastMessage("Asignación revocada exitosamente.");
+      setRevokingEmp(null);
+      setActiveMenuId(null);
+      await fetchData();
+    } catch (err: any) {
+      console.error("Error al revocar asignación:", err);
+      setError(err?.message || "No se pudo revocar la asignación.");
+      setRevokingEmp(null);
+    } finally {
+      setIsRevoking(false);
+    }
+  };
+
+  const handleHabilitarIntentos = async (emp: EmpleadoProgresoDTO) => {
+    if (!id || !emp.idEmpleado) return;
+    try {
+      await ProgramaService.habilitarIntentosAdicionales(id, emp.idEmpleado);
+      setToastMessage(`Intentos adicionales habilitados para ${emp.nombreCompleto}.`);
+      setActiveMenuId(null);
+      await fetchData();
+    } catch (err: any) {
+      console.error("Error al habilitar intentos:", err);
+      setError(err?.message || "No se pudieron habilitar intentos adicionales.");
+    }
   };
 
   const filteredEmployees = employees.filter((emp) => {
@@ -76,6 +143,20 @@ export function EmployeeProgress() {
           message={toastMessage}
           type="success"
           onClose={() => setToastMessage(null)}
+        />
+      )}
+
+      {/* HU-123 CA2: Modal de Confirmación de Revocación */}
+      {revokingEmp && (
+        <ConfirmModal
+          title="Revocar Asignación"
+          description="El empleado perderá el acceso al programa y no podrá realizar simulaciones ni exámenes. Su progreso actual se conservará en el historial."
+          confirmLabel={isRevoking ? "Revocando..." : "Confirmar Revocación"}
+          dangerous={true}
+          onCancel={() => {
+            if (!isRevoking) setRevokingEmp(null);
+          }}
+          onConfirm={handleConfirmRevoke}
         />
       )}
 
@@ -114,7 +195,7 @@ export function EmployeeProgress() {
               onClick={() => setStatusFilter(s)}
               className="px-3 py-1.5 rounded-lg text-sm font-medium capitalize transition-all"
               style={{
-                backgroundColor: statusFilter === s ? colors.primary : "white",
+                backgroundColor: statusFilter === s ? colors.primary : colors.white,
                 color: statusFilter === s ? "white" : colors.textSecondary,
                 border: `1px solid ${statusFilter === s ? colors.primary : colors.border}`,
               }}
@@ -138,7 +219,7 @@ export function EmployeeProgress() {
             className="w-full pl-9 pr-3 py-1.5 rounded-lg border text-sm outline-none transition-all"
             style={{
               borderColor: colors.border,
-              backgroundColor: "white",
+              backgroundColor: colors.white,
               color: colors.textPrimary,
             }}
           />
@@ -198,10 +279,10 @@ export function EmployeeProgress() {
       {/* Table Data */}
       {!loading && !error && filteredEmployees.length > 0 && (
         <div
-          className="bg-card rounded-xl border overflow-hidden shadow-sm"
+          className="bg-card rounded-xl border shadow-sm"
           style={{ borderColor: colors.border }}
         >
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto pb-16 min-h-[260px]">
             <table className="w-full text-sm">
               <thead
                 style={{
@@ -219,6 +300,7 @@ export function EmployeeProgress() {
                     "Última Actividad",
                     "Certificado",
                     "Detalles",
+                    "Acciones",
                   ].map((h) => (
                     <th
                       key={h}
@@ -233,6 +315,8 @@ export function EmployeeProgress() {
               <tbody>
                 {filteredEmployees.map((emp) => {
                   const isExpanded = expandedId === emp.idEmpleado;
+                  const isMenuOpen = activeMenuId === emp.idEmpleado;
+                  const isAssignmentActive = emp.asignacionActiva !== false;
 
                   return (
                     <tr key={`emp-group-${emp.idEmpleado}`} className="contents">
@@ -302,22 +386,24 @@ export function EmployeeProgress() {
                           {emp.certificadoDisponible ? (
                             <button
                               type="button"
+                              disabled={downloadingCertId === emp.idEmpleado}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleDownloadCertificate(emp);
                               }}
-                              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-white shadow-xs transition-transform active:scale-95"
+                              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-white shadow-xs transition-transform active:scale-95 disabled:opacity-50"
                               style={{ backgroundColor: colors.success }}
                               title="Descargar Certificado de Aprobación"
                             >
-                              <Download size={12} /> PDF
+                              <Download size={12} className={downloadingCertId === emp.idEmpleado ? "animate-spin" : ""} /> PDF
                             </button>
                           ) : (
                             <span
-                              className="text-xs"
+                              className="text-xs font-semibold px-2"
                               style={{ color: colors.textSecondary }}
+                              title="Certificado pendiente de aprobación"
                             >
-                              Pendiente
+                              —
                             </span>
                           )}
                         </td>
@@ -337,6 +423,58 @@ export function EmployeeProgress() {
                             )}
                           </button>
                         </td>
+                        {/* HU-123 CA1: Menú de Acciones / Revocar Asignación */}
+                        <td className="px-5 py-3.5 relative" onClick={(e) => e.stopPropagation()}>
+                          {isAssignmentActive ? (
+                            <div className="relative inline-block text-left" ref={isMenuOpen ? menuRef : null}>
+                              <button
+                                type="button"
+                                aria-label="Menú de acciones"
+                                className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors text-gray-600 hover:text-gray-900"
+                                onClick={() => setActiveMenuId(isMenuOpen ? null : emp.idEmpleado)}
+                              >
+                                <MoreVertical size={16} />
+                              </button>
+
+                              {isMenuOpen && (
+                                <div
+                                  className="absolute right-0 mt-1 w-52 rounded-xl shadow-2xl bg-white border z-50 py-1 text-sm animate-fade-in"
+                                  style={{
+                                    borderColor: colors.border,
+                                    boxShadow: "0 10px 30px rgba(0,0,0,0.15), 0 4px 6px rgba(0,0,0,0.05)",
+                                    minWidth: "200px"
+                                  }}
+                                >
+                                  <button
+                                    type="button"
+                                    className="w-full text-left px-4 py-2.5 flex items-center gap-2 hover:bg-amber-50 text-amber-700 transition-colors font-medium text-xs border-b"
+                                    style={{ borderColor: colors.border }}
+                                    onClick={() => handleHabilitarIntentos(emp)}
+                                  >
+                                    <RotateCcw size={14} />
+                                    Habilitar intentos adicionales
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    className="w-full text-left px-4 py-2.5 flex items-center gap-2 hover:bg-red-50 text-red-600 transition-colors font-medium text-xs"
+                                    onClick={() => {
+                                      setActiveMenuId(null);
+                                      setRevokingEmp(emp);
+                                    }}
+                                  >
+                                    <UserX size={14} />
+                                    Revocar asignación
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-gray-400 italic">
+                              Revocada
+                            </span>
+                          )}
+                        </td>
                       </tr>
 
                       {/* Fila expandida con desglose de ítems */}
@@ -345,7 +483,7 @@ export function EmployeeProgress() {
                           className="bg-muted/20"
                           style={{ borderBottom: `1px solid ${colors.border}` }}
                         >
-                          <td colSpan={8} className="px-8 py-4">
+                          <td colSpan={9} className="px-8 py-4">
                             <p
                               className="text-xs font-semibold uppercase tracking-wide mb-3"
                               style={{ color: colors.textSecondary }}
@@ -439,3 +577,4 @@ export function EmployeeProgress() {
     </div>
   );
 }
+

@@ -168,12 +168,34 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     return requiredRoles.some(role => roles.includes(role));
   };
 
+  const [profile, setProfile] = useState<{ name: string; email: string; company: string } | null>(null);
+
+  useEffect(() => {
+    if (isAuthenticated && token) {
+      import('../services/ProfileService').then(({ ProfileService }) => {
+        ProfileService.getMyProfile()
+          .then(p => {
+            setProfile({
+              name: p.nombreCompleto || p.nombre || username || '',
+              email: p.email || username || '',
+              company: p.empresa || 'SafeMining VR'
+            });
+          })
+          .catch(err => {
+            console.error("Error fetching profile in AuthContext:", err);
+          });
+      });
+    } else {
+      setProfile(null);
+    }
+  }, [isAuthenticated, token, username]);
+
   const user = isAuthenticated && username ? {
-    name: username,
-    email: username,
+    name: profile?.name || username,
+    email: profile?.email || username,
     role: currentRole,
     availableRoles: roles,
-    company: "Minera Andina S.A."
+    company: profile?.company || "SafeMining VR"
   } : null;
 
   const value: AuthContextType = {

@@ -63,7 +63,11 @@ export function GlobalReports() {
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
               InputLabelProps={{ shrink: true }}
-              sx={{ '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: 'white' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E2E8F0' } }}
+              sx={{
+                '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: colors.white, color: colors.textPrimary },
+                '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.border },
+                '& .MuiInputLabel-root': { color: colors.textSecondary }
+              }}
             />
             <span className="self-center text-xs" style={{ color: colors.textSecondary }}>a</span>
             <TextField
@@ -72,13 +76,17 @@ export function GlobalReports() {
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
               InputLabelProps={{ shrink: true }}
-              sx={{ '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: 'white' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E2E8F0' } }}
+              sx={{
+                '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: colors.white, color: colors.textPrimary },
+                '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.border },
+                '& .MuiInputLabel-root': { color: colors.textSecondary }
+              }}
             />
           </div>
         </div>
         <div className="flex flex-col gap-1">
           <label className="text-xs font-medium" style={{ color: colors.textSecondary }}>Empresa</label>
-          <select className="px-3 py-1.5 rounded-lg border text-sm outline-none" style={{ borderColor: colors.border }}>
+          <select className="px-3 py-1.5 rounded-lg border text-sm outline-none bg-card" style={{ borderColor: colors.border, color: colors.textPrimary }}>
             <option>Todas las empresas</option>
             <option>Minera Andina S.A.</option>
             <option>Codelco Norte</option>
@@ -87,7 +95,7 @@ export function GlobalReports() {
         </div>
         <div className="flex flex-col gap-1">
           <label className="text-xs font-medium" style={{ color: colors.textSecondary }}>Categoría</label>
-          <select className="px-3 py-1.5 rounded-lg border text-sm outline-none" style={{ borderColor: colors.border }}>
+          <select className="px-3 py-1.5 rounded-lg border text-sm outline-none bg-card" style={{ borderColor: colors.border, color: colors.textPrimary }}>
             <option>Todas las categorías</option>
             <option>Evacuación de Incendios</option>
             <option>Bloqueo de Energía</option>
@@ -125,7 +133,7 @@ export function GlobalReports() {
             <CartesianGrid strokeDasharray="3 3" stroke={colors.border} />
             <XAxis dataKey="label" tick={{ fontSize: 12, fill: colors.textSecondary }} />
             <YAxis tick={{ fontSize: 12, fill: colors.textSecondary }} />
-            <Tooltip contentStyle={{ backgroundColor: "white", border: `1px solid ${colors.border}`, borderRadius: 8, boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }} />
+            <Tooltip contentStyle={{ backgroundColor: colors.white, color: colors.textPrimary, border: `1px solid ${colors.border}`, borderRadius: 8, boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }} />
             <Area type="monotone" dataKey="sessions" stroke={colors.primary} strokeWidth={2.5} fill="url(#grad)" />
           </AreaChart>
         </ResponsiveContainer>

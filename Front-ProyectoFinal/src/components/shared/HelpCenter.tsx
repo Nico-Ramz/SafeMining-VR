@@ -41,7 +41,9 @@ export function HelpCenter() {
           sx={{
             "& .MuiOutlinedInput-root": {
               borderRadius: "0.5rem",
-              backgroundColor: "white",
+              backgroundColor: colors.white,
+              "& .MuiOutlinedInput-notchedOutline": { borderColor: colors.border },
+              "& .MuiInputBase-input": { color: colors.textPrimary },
             },
           }}
           InputProps={{

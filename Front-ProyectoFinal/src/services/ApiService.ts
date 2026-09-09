@@ -12,7 +12,15 @@ interface RequestOptions {
 class ApiService {
   private getAuthHeaders(): Record<string, string> {
     const token = localStorage.getItem('token');
-    return token ? { 'Authorization': `Bearer ${token}` } : {};
+    const currentRole = localStorage.getItem('currentRole');
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    if (currentRole) {
+      headers['X-Current-Role'] = currentRole;
+    }
+    return headers;
   }
 
   private getApiBaseUrl(): string {
@@ -91,6 +99,21 @@ class ApiService {
       requiresAuth
     });
   }
+
+  async getBlob(endpoint: string, requiresAuth: boolean = true): Promise<Blob> {
+    const baseURL = this.getApiBaseUrl();
+    const headers: Record<string, string> = requiresAuth ? this.getAuthHeaders() : {};
+    const response = await fetch(`${baseURL}${endpoint}`, {
+      method: 'GET',
+      headers,
+    });
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(errorText || `Error ${response.status}: No se pudo descargar el archivo`);
+    }
+    return response.blob();
+  }
 }
+
 
 export const apiService = new ApiService();

@@ -62,7 +62,11 @@ export function AdminDashboard() {
           value={startDate}
           onChange={(e) => setStartDate(e.target.value)}
           InputLabelProps={{ shrink: true }}
-          sx={{ '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: 'white' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E2E8F0' } }}
+          sx={{
+            '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: colors.white, color: colors.textPrimary },
+            '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.border },
+            '& .MuiInputLabel-root': { color: colors.textSecondary }
+          }}
         />
         <TextField
           label="Fecha Hasta"
@@ -71,7 +75,11 @@ export function AdminDashboard() {
           value={endDate}
           onChange={(e) => setEndDate(e.target.value)}
           InputLabelProps={{ shrink: true }}
-          sx={{ '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: 'white' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E2E8F0' } }}
+          sx={{
+            '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: colors.white, color: colors.textPrimary },
+            '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.border },
+            '& .MuiInputLabel-root': { color: colors.textSecondary }
+          }}
         />
       </div>
 
@@ -93,7 +101,7 @@ export function AdminDashboard() {
               <XAxis dataKey="label" tick={{ fontSize: 11, fill: colors.textSecondary }} />
               <YAxis tick={{ fontSize: 11, fill: colors.textSecondary }} />
               <Tooltip
-                contentStyle={{ backgroundColor: "white", border: `1px solid ${colors.border}`, borderRadius: 8, boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }}
+                contentStyle={{ backgroundColor: colors.white, color: colors.textPrimary, border: `1px solid ${colors.border}`, borderRadius: 8, boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }}
                 labelStyle={{ color: colors.textPrimary, fontWeight: 600 }}
               />
               <Line type="monotone" dataKey="sessions" stroke={colors.primary} strokeWidth={2.5} dot={{ r: 3, fill: colors.primary }} />
@@ -108,7 +116,7 @@ export function AdminDashboard() {
               <XAxis type="number" tick={{ fontSize: 10, fill: colors.textSecondary }} />
               <YAxis type="category" dataKey="company" width={100} tick={{ fontSize: 10, fill: colors.textSecondary }} />
               <Tooltip
-                contentStyle={{ backgroundColor: "white", border: `1px solid ${colors.border}`, borderRadius: 8 }}
+                contentStyle={{ backgroundColor: colors.white, color: colors.textPrimary, border: `1px solid ${colors.border}`, borderRadius: 8 }}
               />
               <Bar dataKey="sessions" fill={colors.secondary} radius={[0, 4, 4, 0]} />
             </BarChart>

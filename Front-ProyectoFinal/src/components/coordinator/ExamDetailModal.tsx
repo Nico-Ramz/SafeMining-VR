@@ -57,7 +57,7 @@ export function ExamDetailModal({ examId, onClose, onEdit }: ExamDetailModalProp
               )}
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors">
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-muted transition-colors" style={{ color: colors.textSecondary }}>
             <X size={18} />
           </button>
         </div>
@@ -67,28 +67,32 @@ export function ExamDetailModal({ examId, onClose, onEdit }: ExamDetailModalProp
           {loading ? (
             <div className="flex flex-col items-center justify-center py-16 text-gray-500">
               <Loader2 className="animate-spin mb-3" size={32} style={{ color: colors.primary }} />
-              <p className="text-sm">Cargando detalles del examen...</p>
+              <p className="text-sm" style={{ color: colors.textSecondary }}>Cargando detalles del examen...</p>
             </div>
           ) : !exam ? (
-            <div className="text-center py-12 text-gray-500">No se pudo cargar la información del examen.</div>
+            <div className="text-center py-12 text-sm" style={{ color: colors.textSecondary }}>No se pudo cargar la información del examen.</div>
           ) : (
             <>
               {/* Info grid */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="bg-gray-50 p-4 rounded-xl border" style={{ borderColor: colors.border }}>
-                  <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">Preguntas Vinculadas</p>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="bg-muted/40 p-4 rounded-xl border" style={{ borderColor: colors.border }}>
+                  <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: colors.textSecondary }}>Preguntas</p>
                   <p className="text-xl font-bold" style={{ color: colors.textPrimary }}>{exam.preguntas || 0}</p>
                 </div>
-                <div className="bg-gray-50 p-4 rounded-xl border" style={{ borderColor: colors.border }}>
-                  <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">Orden de Preguntas</p>
+                <div className="bg-muted/40 p-4 rounded-xl border" style={{ borderColor: colors.border }}>
+                  <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: colors.textSecondary }}>Tiempo Límite</p>
+                  <p className="text-xl font-bold font-mono" style={{ color: colors.textPrimary }}>{exam.tiempoLimiteExamen || 20} min</p>
+                </div>
+                <div className="bg-muted/40 p-4 rounded-xl border" style={{ borderColor: colors.border }}>
+                  <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: colors.textSecondary }}>Orden</p>
                   <div className="flex items-center gap-1.5 font-bold" style={{ color: colors.textPrimary }}>
-                    {exam.ordenAleatorio ? <Shuffle size={16} className="text-blue-600" /> : <ArrowRight size={16} className="text-gray-600" />}
+                    {exam.ordenAleatorio ? <Shuffle size={16} className="text-blue-500" /> : <ArrowRight size={16} style={{ color: colors.textSecondary }} />}
                     <span>{exam.ordenAleatorio ? "Aleatorio" : "Fijo"}</span>
                   </div>
                 </div>
-                <div className="bg-gray-50 p-4 rounded-xl border" style={{ borderColor: colors.border }}>
-                  <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">Usado en Programas</p>
-                  <p className="text-xl font-bold" style={{ color: colors.textPrimary }}>{exam.usedIn || 0} programa(s)</p>
+                <div className="bg-muted/40 p-4 rounded-xl border" style={{ borderColor: colors.border }}>
+                  <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: colors.textSecondary }}>Programas</p>
+                  <p className="text-xl font-bold" style={{ color: colors.textPrimary }}>{exam.usedIn || 0} prog.</p>
                 </div>
               </div>
 
@@ -96,7 +100,7 @@ export function ExamDetailModal({ examId, onClose, onEdit }: ExamDetailModalProp
               {exam.descripcionExamen && (
                 <div>
                   <h4 className="text-sm font-semibold mb-1" style={{ color: colors.textPrimary }}>Descripción</h4>
-                  <p className="text-sm text-gray-600 bg-gray-50 p-3.5 rounded-xl border" style={{ borderColor: colors.border }}>
+                  <p className="text-sm bg-muted/40 p-3.5 rounded-xl border" style={{ borderColor: colors.border, color: colors.textPrimary }}>
                     {exam.descripcionExamen}
                   </p>
                 </div>
@@ -106,25 +110,25 @@ export function ExamDetailModal({ examId, onClose, onEdit }: ExamDetailModalProp
               <div>
                 <h4 className="text-sm font-semibold mb-3 flex items-center justify-between" style={{ color: colors.textPrimary }}>
                   <span>Preguntas del Examen</span>
-                  <span className="text-xs font-normal text-gray-500">Total: {exam.preguntasDetalle?.length || exam.preguntas || 0}</span>
+                  <span className="text-xs font-normal" style={{ color: colors.textSecondary }}>Total: {exam.preguntasDetalle?.length || exam.preguntas || 0}</span>
                 </h4>
 
                 {(!exam.preguntasDetalle || exam.preguntasDetalle.length === 0) ? (
-                  <div className="text-center py-8 text-sm text-gray-500 bg-gray-50 rounded-xl border" style={{ borderColor: colors.border }}>
+                  <div className="text-center py-8 text-sm bg-muted/30 rounded-xl border" style={{ borderColor: colors.border, color: colors.textSecondary }}>
                     Este examen no tiene preguntas vinculadas actualmente.
                   </div>
                 ) : (
                   <div className="space-y-3">
                     {exam.preguntasDetalle.map((q, qIndex) => (
-                      <div key={q.idPregunta || qIndex} className="p-4 bg-gray-50/70 border rounded-xl" style={{ borderColor: colors.border }}>
+                      <div key={q.idPregunta || qIndex} className="p-4 bg-muted/20 border rounded-xl" style={{ borderColor: colors.border }}>
                         <div className="flex items-start gap-3">
-                          <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                          <span className="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 mt-0.5" style={{ backgroundColor: `color-mix(in srgb, ${colors.primary} 15%, transparent)`, color: colors.primary }}>
                             {qIndex + 1}
                           </span>
                           <div className="flex-1">
                             <p className="text-sm font-medium" style={{ color: colors.textPrimary }}>{q.enunciadoPregunta}</p>
                             {q.categoria && (
-                              <span className="inline-block mt-1 text-[11px] px-2 py-0.5 rounded font-medium bg-gray-200/80 text-gray-700">
+                              <span className="inline-block mt-1 text-[11px] px-2 py-0.5 rounded font-medium bg-muted" style={{ color: colors.textSecondary }}>
                                 {q.categoria}
                               </span>
                             )}
@@ -137,14 +141,15 @@ export function ExamDetailModal({ examId, onClose, onEdit }: ExamDetailModalProp
                                     key={opt.idOpcionPregunta || optIndex}
                                     className={`px-3 py-2 rounded-lg text-xs flex items-center gap-2 border ${
                                       opt.esCorrecta
-                                        ? "bg-green-50/80 border-green-300 text-green-800 font-medium"
-                                        : "bg-white border-gray-200 text-gray-600"
+                                        ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-medium"
+                                        : "bg-card border-border text-foreground"
                                     }`}
+                                    style={{ borderColor: opt.esCorrecta ? undefined : colors.border }}
                                   >
                                     {opt.esCorrecta ? (
-                                      <CheckCircle2 size={14} className="text-green-600 shrink-0" />
+                                      <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
                                     ) : (
-                                      <div className="w-3.5 h-3.5 rounded-full border border-gray-300 shrink-0" />
+                                      <div className="w-3.5 h-3.5 rounded-full border shrink-0" style={{ borderColor: colors.border }} />
                                     )}
                                     <span className="truncate">{opt.textoOpcionPregunta}</span>
                                   </div>
@@ -164,10 +169,10 @@ export function ExamDetailModal({ examId, onClose, onEdit }: ExamDetailModalProp
 
         {/* Footer */}
         <div className="px-6 py-4 border-t flex justify-end gap-3" style={{ borderColor: colors.border }}>
-          <button onClick={onClose} className="px-4 py-2 rounded-lg border text-sm font-medium hover:bg-gray-50" style={{ borderColor: colors.border, color: colors.textSecondary }}>
+          <button onClick={onClose} className="px-4 py-2 rounded-lg border text-sm font-medium hover:bg-muted transition-colors" style={{ borderColor: colors.border, color: colors.textSecondary }}>
             Cerrar
           </button>
-          {onEdit && exam && (
+          {onEdit && exam && (!exam.hasAttempts && exam.canEdit !== false) && (
             <PrimaryBtn onClick={() => onEdit(exam.idExamen)}>
               Editar Examen
             </PrimaryBtn>

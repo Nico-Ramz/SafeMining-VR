@@ -21,6 +21,17 @@ export function ExamInterface() {
   // Map of question id -> selected option id
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [showWarning, setShowWarning] = useState<boolean>(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
+  const [isTimeUpModalOpen, setIsTimeUpModalOpen] = useState<boolean>(false);
+
+  const limitMinutes = examenData?.tiempoLimiteExamen && examenData.tiempoLimiteExamen > 0
+    ? examenData.tiempoLimiteExamen
+    : 20;
+  const totalLimitSeconds = limitMinutes * 60;
+  const remainingSeconds = Math.max(0, totalLimitSeconds - elapsedSeconds);
+  const isTimeOver = remainingSeconds === 0;
+  const isTimeCritical = remainingSeconds > 0 && remainingSeconds <= 60;
+  const isTimeWarning = remainingSeconds > 60 && remainingSeconds <= 180;
 
   useEffect(() => {
     if (!id) {
@@ -53,6 +64,91 @@ export function ExamInterface() {
       isMounted = false;
     };
   }, [id, idProgramaExamen]);
+
+  // Exam timer loop
+  useEffect(() => {
+    if (loading || errorMessage || !examenData || isTimeOver || submitting) return;
+    const interval = setInterval(() => {
+      setElapsedSeconds((prev) => {
+        const next = prev + 1;
+        if (next >= totalLimitSeconds) {
+          clearInterval(interval);
+          return totalLimitSeconds;
+        }
+        return next;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [loading, errorMessage, examenData, isTimeOver, submitting, totalLimitSeconds]);
+
+  // Auto-finish exam when time runs out
+  useEffect(() => {
+    if (!examenData || loading || errorMessage || submitting) return;
+    if (elapsedSeconds >= totalLimitSeconds && totalLimitSeconds > 0) {
+      setIsTimeUpModalOpen(true);
+      submitExam(true);
+    }
+  }, [elapsedSeconds, totalLimitSeconds, examenData, loading, errorMessage]);
+
+  const formatTimer = (secs: number) => {
+    const mins = Math.floor(secs / 60);
+    const remainderSecs = secs % 60;
+    return `${mins.toString().padStart(2, "0")}:${remainderSecs.toString().padStart(2, "0")}`;
+  };
+
+  const selectAnswer = (idPregunta: number, idOpcion: number) => {
+    if (isTimeOver || submitting) return;
+    setAnswers((prev) => ({
+      ...prev,
+      [idPregunta]: idOpcion,
+    }));
+  };
+
+  const handleNext = () => {
+    if (current < total - 1) {
+      setCurrent((c) => c + 1);
+    }
+  };
+
+  const handlePrev = () => {
+    if (current > 0) {
+      setCurrent((c) => c - 1);
+    }
+  };
+
+  const submitExam = async (isTimeout: boolean = false) => {
+    if (!examenData || !id || submitting) return;
+    if (!isTimeout && !allAnswered) {
+      setShowWarning(true);
+      setTimeout(() => setShowWarning(false), 4000);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payloadRespuestas = preguntas.map((p) => ({
+        idPregunta: p.idPregunta,
+        idOpcionSeleccionada: answers[p.idPregunta] !== undefined ? answers[p.idPregunta] : null,
+      }));
+
+      const resultado = await ExamenService.finalizarIntento(
+        id,
+        { idIntento: examenData.idIntento, respuestas: payloadRespuestas as any }
+      );
+
+      const programaId = searchParams.get("programaId") || undefined;
+      navigate(`/employee/exam/${id}/results`, {
+        state: { resultado, idIntento: examenData.idIntento, programaId, idProgramaExamen, isTimeout },
+        replace: true,
+      });
+    } catch (err: any) {
+      console.error("Error al enviar el examen:", err);
+      alert(err?.message || "Ocurrió un error al enviar el examen. Por favor, intenta de nuevo.");
+      setSubmitting(false);
+    }
+  };
+
+  const handleSubmit = () => submitExam(false);
 
   if (loading) {
     return (
@@ -96,86 +192,82 @@ export function ExamInterface() {
   const answeredCount = preguntas.filter((p) => answers[p.idPregunta] !== undefined).length;
   const allAnswered = answeredCount === total;
 
-  const selectAnswer = (idPregunta: number, idOpcion: number) => {
-    setAnswers((prev) => ({
-      ...prev,
-      [idPregunta]: idOpcion,
-    }));
-  };
-
-  const handleNext = () => {
-    if (current < total - 1) {
-      setCurrent((c) => c + 1);
-    }
-  };
-
-  const handlePrev = () => {
-    if (current > 0) {
-      setCurrent((c) => c - 1);
-    }
-  };
-
-  const handleSubmit = async () => {
-    if (!allAnswered || !examenData || !id) {
-      setShowWarning(true);
-      setTimeout(() => setShowWarning(false), 4000);
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const payloadRespuestas = preguntas.map((p) => ({
-        idPregunta: p.idPregunta,
-        idOpcionSeleccionada: answers[p.idPregunta],
-      }));
-
-      const resultado = await ExamenService.finalizarIntento(
-        id,
-        { idIntento: examenData.idIntento, respuestas: payloadRespuestas }
-      );
-
-      navigate(`/employee/exam/${id}/results`, {
-        state: { resultado, idIntento: examenData.idIntento },
-        replace: true,
-      });
-    } catch (err: any) {
-      console.error("Error al enviar el examen:", err);
-      alert(err?.message || "Ocurrió un error al enviar el examen. Por favor, intenta de nuevo.");
-      setSubmitting(false);
-    }
-  };
-
   const horaInicioFormateada = examenData.fechaInicio
     ? new Date(examenData.fechaInicio).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: colors.bg }}>
+      {/* Time expired modal overlay */}
+      {isTimeUpModalOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl text-center space-y-4 border border-amber-200 animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-14 h-14 rounded-full bg-amber-50 text-amber-500 flex items-center justify-center mx-auto border border-amber-200 animate-pulse">
+              <Clock size={28} />
+            </div>
+            <h3 className="text-xl font-bold text-gray-900">¡Tiempo Límite Cumplido!</h3>
+            <p className="text-sm text-gray-600">
+              Se ha agotado el tiempo estipulado para este examen (<strong>{limitMinutes} min</strong>).
+            </p>
+            <p className="text-xs text-gray-500">
+              El examen se ha cerrado automáticamente y se han enviado las respuestas registradas hasta este momento.
+            </p>
+            <div className="flex items-center justify-center gap-2 text-xs text-teal-600 pt-2 font-semibold">
+              <Loader variant="inline" />
+              <span>Calificando y procesando resultados...</span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Barra superior fija */}
-      <header className="bg-white border-b sticky top-0 z-10 px-6 py-4 shadow-sm" style={{ borderColor: colors.border }}>
+      <header className="bg-card border-b sticky top-0 z-10 px-6 py-4 shadow-sm" style={{ borderColor: colors.border }}>
         <div className="max-w-4xl mx-auto">
           <div className="flex items-center justify-between mb-3">
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs px-2 py-0.5 rounded font-medium bg-blue-50 text-blue-700">
-                  Intento {examenData.numeroIntento} de {examenData.maxIntentos}
-                </span>
-                <span className="text-xs text-gray-500 flex items-center gap-1">
-                  <Clock size={12} /> Iniciado: {horaInicioFormateada}
-                </span>
-              </div>
-              <h1 className="text-lg font-bold text-gray-900 mt-1">
+              <h1 className="text-base md:text-lg font-bold" style={{ color: colors.textPrimary }}>
                 {examenData.nombreExamen}
               </h1>
+              <div className="flex items-center gap-3 text-xs mt-0.5" style={{ color: colors.textSecondary }}>
+                <span className="flex items-center gap-1">
+                  <Clock size={12} /> Iniciado a las {horaInicioFormateada}
+                </span>
+                <span>·</span>
+                <span>Intento {examenData.numeroIntento} de {examenData.maxIntentos}</span>
+              </div>
             </div>
 
-            <div className="text-sm font-semibold text-gray-600">
-              Pregunta <span style={{ color: colors.primary, fontSize: 20, fontWeight: 700 }}>{current + 1}</span> de {total}
+            <div className="flex items-center gap-3">
+              {/* Timer badge */}
+              <div
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-mono font-bold transition-all ${
+                  isTimeOver
+                    ? "bg-red-50 text-red-600 border-red-200"
+                    : isTimeCritical
+                    ? "bg-red-50 text-red-600 border-red-200 animate-pulse"
+                    : isTimeWarning
+                    ? "bg-amber-50 text-amber-700 border-amber-200"
+                    : "bg-gray-100 text-gray-700 border-gray-200"
+                }`}
+                title={`Tiempo límite: ${limitMinutes} min`}
+              >
+                <Clock size={14} className={isTimeCritical ? "text-red-500 animate-spin" : "text-gray-500"} />
+                <span>{isTimeOver ? "00:00" : formatTimer(remainingSeconds)}</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => navigate("/employee")}
+                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border hover:bg-muted transition-colors"
+                style={{ borderColor: colors.border, color: colors.textSecondary }}
+              >
+                <ArrowLeft size={14} /> Salir
+              </button>
             </div>
           </div>
 
-          {/* Barra de progreso */}
-          <div className="h-2 rounded-full overflow-hidden" style={{ backgroundColor: colors.border }}>
+          {/* Barra de Progreso */}
+          <div className="w-full h-1.5 rounded-full overflow-hidden mb-3" style={{ backgroundColor: "var(--muted)" }}>
             <div
               className="h-full transition-all duration-300 rounded-full"
               style={{ width: `${progress}%`, backgroundColor: colors.secondary }}
@@ -199,7 +291,7 @@ export function ExamInterface() {
                       ? colors.primary
                       : isAnswered
                       ? `color-mix(in srgb, ${colors.secondary} 25%, transparent)`
-                      : colors.border,
+                      : "var(--muted)",
                     color: isCurrent
                       ? "white"
                       : isAnswered
@@ -221,7 +313,7 @@ export function ExamInterface() {
       <main className="flex-1 flex items-start justify-center px-4 py-8">
         <div className="w-full max-w-3xl">
           {/* Card de Enunciado */}
-          <div className="bg-white rounded-2xl border p-6 md:p-8 mb-6 shadow-sm" style={{ borderColor: colors.border }}>
+          <div className="bg-card rounded-2xl border p-6 md:p-8 mb-6 shadow-sm" style={{ borderColor: colors.border }}>
             <div className="flex items-center justify-between mb-4">
               <span
                 className="text-xs font-bold px-3 py-1 rounded-full text-white"
@@ -230,7 +322,7 @@ export function ExamInterface() {
                 Pregunta {current + 1} de {total}
               </span>
               {question.categoria && (
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-600 font-medium">
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-muted text-muted-foreground font-medium">
                   {question.categoria}
                 </span>
               )}
@@ -255,7 +347,7 @@ export function ExamInterface() {
                   className="w-full text-left p-4 rounded-xl border-2 transition-all font-medium text-sm md:text-base flex items-start gap-3.5 focus:outline-none"
                   style={{
                     borderColor: isSelected ? colors.primary : colors.border,
-                    backgroundColor: isSelected ? colors.primary : "white",
+                    backgroundColor: isSelected ? colors.primary : colors.white,
                     color: isSelected ? "white" : colors.textPrimary,
                     boxShadow: isSelected ? `0 4px 12px color-mix(in srgb, ${colors.primary} 25%, transparent)` : "none",
                   }}
@@ -263,8 +355,8 @@ export function ExamInterface() {
                   <span
                     className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 mt-0.5 transition-colors"
                     style={{
-                      backgroundColor: isSelected ? "rgba(255,255,255,0.25)" : "#F1F5F9",
-                      color: isSelected ? "white" : "#475569",
+                      backgroundColor: isSelected ? "rgba(255,255,255,0.25)" : "var(--muted)",
+                      color: isSelected ? "white" : colors.textSecondary,
                     }}
                   >
                     {letter}
@@ -294,20 +386,20 @@ export function ExamInterface() {
       </main>
 
       {/* Barra de navegación inferior fija */}
-      <footer className="bg-white border-t sticky bottom-0 px-6 py-4 shadow-md" style={{ borderColor: colors.border }}>
+      <footer className="bg-card border-t sticky bottom-0 px-6 py-4 shadow-md" style={{ borderColor: colors.border }}>
         <div className="max-w-3xl mx-auto flex items-center justify-between">
           <button
             type="button"
             onClick={handlePrev}
             disabled={current === 0}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl border text-sm font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
-            style={{ borderColor: colors.border, color: colors.textSecondary }}
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl border text-sm font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed hover:bg-muted"
+            style={{ borderColor: colors.border, color: colors.textPrimary }}
           >
             <ArrowLeft size={16} /> Anterior
           </button>
 
           <div className="text-xs font-medium text-center" style={{ color: colors.textSecondary }}>
-            <span className="font-bold text-sm text-gray-800">{answeredCount}</span> de <span className="font-bold text-sm text-gray-800">{total}</span> respondidas
+            <span className="font-bold text-sm" style={{ color: colors.textPrimary }}>{answeredCount}</span> de <span className="font-bold text-sm" style={{ color: colors.textPrimary }}>{total}</span> respondidas
           </div>
 
           {isLast ? (

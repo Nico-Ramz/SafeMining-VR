@@ -18,6 +18,7 @@ export interface ExamenRendirResponseDTO {
   idExamen: number;
   nombreExamen: string;
   descripcionExamen?: string;
+  tiempoLimiteExamen?: number;
   numeroIntento: number;
   maxIntentos: number;
   notaMinima: number;

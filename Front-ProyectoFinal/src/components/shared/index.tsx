@@ -199,8 +199,8 @@ export function OutlinedBtn({ children, onClick, className = "", disabled = fals
       onClick={onClick}
       disabled={disabled}
       className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors border disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
-      style={{ borderColor: colors.border, color: colors.slate, backgroundColor: "transparent" }}
-      onMouseEnter={e => { if (!disabled) (e.currentTarget as HTMLButtonElement).style.backgroundColor = colors.bg; }}
+      style={{ borderColor: colors.border, color: colors.textPrimary, backgroundColor: "transparent" }}
+      onMouseEnter={e => { if (!disabled) (e.currentTarget as HTMLButtonElement).style.backgroundColor = "var(--muted)"; }}
       onMouseLeave={e => { if (!disabled) (e.currentTarget as HTMLButtonElement).style.backgroundColor = "transparent"; }}
     >
       {children}
@@ -304,9 +304,11 @@ export function SelectField({ label, value, onChange, options, required }: {
 // ─── Toggle Switch ────────────────────────────────────────────────────────────
 export function Toggle({ label, checked, onChange }: { label?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex items-center gap-3 cursor-pointer">
+    <label
+      onClick={() => onChange(!checked)}
+      className="flex items-center gap-3 cursor-pointer select-none"
+    >
       <div
-        onClick={() => onChange(!checked)}
         className="relative w-10 h-5 rounded-full transition-colors flex items-center"
         style={{ backgroundColor: checked ? colors.primary : "#CBD5E1" }}
       >

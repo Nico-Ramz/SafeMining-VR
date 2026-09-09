@@ -43,7 +43,11 @@ export function CoordinatorDashboard() {
           value={startDate}
           onChange={(e) => setStartDate(e.target.value)}
           InputLabelProps={{ shrink: true }}
-          sx={{ '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: 'white' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E2E8F0' } }}
+          sx={{
+            '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: colors.white, color: colors.textPrimary },
+            '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.border },
+            '& .MuiInputLabel-root': { color: colors.textSecondary }
+          }}
         />
         <TextField
           label="Fecha Hasta"
@@ -52,7 +56,11 @@ export function CoordinatorDashboard() {
           value={endDate}
           onChange={(e) => setEndDate(e.target.value)}
           InputLabelProps={{ shrink: true }}
-          sx={{ '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: 'white' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E2E8F0' } }}
+          sx={{
+            '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: colors.white, color: colors.textPrimary },
+            '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.border },
+            '& .MuiInputLabel-root': { color: colors.textSecondary }
+          }}
         />
       </div>
 

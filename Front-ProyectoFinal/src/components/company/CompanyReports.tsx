@@ -62,7 +62,11 @@ export function CompanyReports() {
           value={startDate}
           onChange={(e) => setStartDate(e.target.value)}
           InputLabelProps={{ shrink: true }}
-          sx={{ '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: 'white' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E2E8F0' } }}
+          sx={{
+            '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: colors.white, color: colors.textPrimary },
+            '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.border },
+            '& .MuiInputLabel-root': { color: colors.textSecondary }
+          }}
         />
         <TextField
           label="Fecha Hasta"
@@ -71,7 +75,11 @@ export function CompanyReports() {
           value={endDate}
           onChange={(e) => setEndDate(e.target.value)}
           InputLabelProps={{ shrink: true }}
-          sx={{ '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: 'white' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E2E8F0' } }}
+          sx={{
+            '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: colors.white, color: colors.textPrimary },
+            '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.border },
+            '& .MuiInputLabel-root': { color: colors.textSecondary }
+          }}
         />
       </div>
 
@@ -98,7 +106,7 @@ export function CompanyReports() {
             <CartesianGrid strokeDasharray="3 3" stroke={colors.border} />
             <XAxis dataKey="month" tick={{ fontSize: 11, fill: colors.textSecondary }} />
             <YAxis tick={{ fontSize: 11, fill: colors.textSecondary }} />
-            <Tooltip contentStyle={{ backgroundColor: "white", border: `1px solid ${colors.border}`, borderRadius: 8 }} />
+            <Tooltip contentStyle={{ backgroundColor: colors.white, color: colors.textPrimary, border: `1px solid ${colors.border}`, borderRadius: 8 }} />
             <Line type="monotone" dataKey="sessions" stroke={colors.primary} strokeWidth={2.5} dot={{ r: 4 }} />
           </LineChart>
         </ResponsiveContainer>
@@ -198,7 +206,7 @@ export function CompanyReports() {
             ]} layout="vertical" margin={{ left: 20 }}>
               <XAxis type="number" tick={{ fontSize: 11, fill: colors.textSecondary }} />
               <YAxis type="category" dataKey="name" width={100} tick={{ fontSize: 11, fill: colors.textSecondary }} />
-              <Tooltip contentStyle={{ backgroundColor: "white", border: `1px solid ${colors.border}`, borderRadius: 8 }} />
+              <Tooltip contentStyle={{ backgroundColor: colors.white, color: colors.textPrimary, border: `1px solid ${colors.border}`, borderRadius: 8 }} />
               <Bar dataKey="sessions" fill={colors.primary} radius={[0, 4, 4, 0]} />
             </BarChart>
           </ResponsiveContainer>

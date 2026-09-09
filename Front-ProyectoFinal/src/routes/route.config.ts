@@ -41,6 +41,8 @@ import { ExamCreate } from "../components/coordinator/ExamCreate";
 import { ProgramDetail } from "../components/employee/ProgramDetail";
 import { MyCertificates } from "../components/employee/MyCertificates";
 import { MyProfile } from "../components/employee/MyProfile";
+import { SimulationRunner } from "../components/employee/SimulationRunner";
+import { SimulationResults } from "../components/employee/SimulationResults";
 
 export interface AppRoute {
     path: string;
@@ -117,6 +119,8 @@ export const RUTAS_SISTEMA: AppRoute[] = [
     // --- RUTAS DE EMPLOYEE ---
     { path: '/employee/programs/:id', component: ProgramDetail, isProtected: true, roles: ['ROLE_USER'] },
     { path: '/employee/simulations/:id/view', component: SimulationView, isProtected: true, roles: ['ROLE_USER'] },
+    { path: '/employee/simulations/:id/run', component: SimulationRunner, isProtected: true, roles: ['ROLE_USER'] },
+    { path: '/employee/simulations/results/:id', component: SimulationResults, isProtected: true, roles: ['ROLE_USER'] },
     { path: '/employee/certificates', component: MyCertificates, isProtected: true, roles: ['ROLE_USER'] },
     { path: '/employee/profile', component: MyProfile, isProtected: true, roles: ['ROLE_USER'] },
     { path: '/employee/help', component: HelpCenter, isProtected: true, roles: ['ROLE_USER'] },

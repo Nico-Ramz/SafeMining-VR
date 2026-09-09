@@ -68,7 +68,7 @@ function StepIndicator({ step }: { step: number }) {
                     ? colors.success
                     : i === step
                       ? colors.primary
-                      : "white",
+                      : colors.white,
                 color: i <= step ? "white" : colors.textSecondary,
                 border: `2px solid ${
                   i < step
@@ -129,6 +129,7 @@ export function ProgramCreate() {
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
   const [loadingInitial, setLoadingInitial] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
+  const [hasAttempts, setHasAttempts] = useState<boolean>(false);
 
   // Catálogos desde el backend
   const [availableSims, setAvailableSims] = useState<SimCatalogoItem[]>([]);
@@ -182,6 +183,10 @@ export function ProgramCreate() {
         if (!isNew && id) {
           const prog = await ProgramaService.getById(id);
           if (!isMounted) return;
+
+          if (prog.hasAttempts) {
+            setHasAttempts(true);
+          }
 
           setBasicInfo({
             name: prog.nombrePrograma || "",
@@ -439,6 +444,25 @@ export function ProgramCreate() {
         });
         return;
       }
+      if (totalWeight !== 100) {
+        setToast({
+          message: `La suma de ponderaciones de los contenidos debe ser exactamente 100% (actual: ${totalWeight}%).`,
+          type: "error",
+        });
+        return;
+      }
+      for (const it of content) {
+        if (it.type === "simulation" && it.objectives && it.objectives.length > 0) {
+          const objSum = it.objectives.reduce((sum, o) => sum + (Number(o.weight) || 0), 0);
+          if (Math.abs(objSum - 100) > 0.01) {
+            setToast({
+              message: `Las métricas de la simulación "${it.name}" deben sumar exactamente 100% (actual: ${objSum}%).`,
+              type: "error",
+            });
+            return;
+          }
+        }
+      }
     } else if (step === 2) {
       if (!isCoordinator && !settings.assignNow && selectedCoordIds.length === 0) {
         setToast({
@@ -612,6 +636,17 @@ export function ProgramCreate() {
       {/* Step 0: Basic Info */}
       {step === 0 && (
         <Card className="max-w-2xl">
+          {hasAttempts && (
+            <div className="mb-6 p-4 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-sm flex items-start gap-3 shadow-xs">
+              <AlertTriangle size={20} className="text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">Programa con evaluaciones rendidas</p>
+                <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
+                  Uno o más colaboradores ya han rendido intentos en este programa. Por integridad de los registros académicos, la estructura de actividades y contenidos se encuentra bloqueada. Solo puedes extender o ajustar la fecha de fin estimada.
+                </p>
+              </div>
+            </div>
+          )}
           <SectionLabel>Información Básica</SectionLabel>
           <div className="space-y-4">
             <InputField
@@ -682,6 +717,18 @@ export function ProgramCreate() {
       {/* Step 1: Content */}
       {step === 1 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {hasAttempts && (
+            <div className="lg:col-span-2 mb-2 p-4 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-sm flex items-start gap-3 shadow-xs">
+              <AlertTriangle size={20} className="text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">Estructura de contenidos bloqueada</p>
+                <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
+                  Este programa cuenta con intentos rendidos por participantes. Para preservar la validez de los resultados y métricas obtenidas, no se pueden agregar, eliminar ni modificar los pesos de los contenidos evaluativos.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Panel Izquierdo: Catálogo Disponible */}
           <Card>
             <SectionLabel>Contenido Disponible</SectionLabel>
@@ -1282,7 +1329,7 @@ export function ProgramCreate() {
       )}
 
       {/* Navegación de Pasos */}
-      <div className="flex justify-between mt-6 max-w-2xl">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6 max-w-4xl">
         <OutlinedBtn
           onClick={() => {
             if (step === 0) {
@@ -1294,8 +1341,29 @@ export function ProgramCreate() {
         >
           {step === 0 ? "Cancelar" : "← Atrás"}
         </OutlinedBtn>
+
+        {step === 1 && totalWeight !== 100 && (
+          <div className="flex items-center gap-1.5 text-xs text-amber-700 font-semibold bg-amber-50 px-3.5 py-2 rounded-lg border border-amber-300">
+            <AlertTriangle size={15} className="text-amber-600 shrink-0" />
+            La suma de ponderaciones debe ser 100% (actual: {totalWeight}%) para poder avanzar.
+          </div>
+        )}
+
+        {step === 0 && basicInfo.startDate && basicInfo.endDate && basicInfo.endDate < basicInfo.startDate && (
+          <div className="flex items-center gap-1.5 text-xs text-rose-700 font-semibold bg-rose-50 px-3.5 py-2 rounded-lg border border-rose-300">
+            <AlertTriangle size={15} className="text-rose-600 shrink-0" />
+            La fecha fin estimada no puede ser anterior a la fecha de inicio.
+          </div>
+        )}
+
         {step < 3 && (
-          <PrimaryBtn onClick={handleNextStep}>
+          <PrimaryBtn
+            disabled={
+              (step === 0 && Boolean(basicInfo.startDate && basicInfo.endDate && basicInfo.endDate < basicInfo.startDate)) ||
+              (step === 1 && (totalWeight !== 100 || content.length === 0))
+            }
+            onClick={handleNextStep}
+          >
             Siguiente <ChevronRight size={16} />
           </PrimaryBtn>
         )}

@@ -16,6 +16,8 @@ import RoleSelectionPage from '../pages/RoleSelectionPage';
 
 import { ExamInterface } from "../components/employee/ExamInterface";
 import { ExamResults } from "../components/employee/ExamResults";
+import { SimulationRunner } from "../components/employee/SimulationRunner";
+import { SimulationResults } from "../components/employee/SimulationResults";
 
 function AppRoutes() {
   const { isAuthenticated, currentRole } = useAuth();
@@ -70,6 +72,16 @@ function AppRoutes() {
       <Routes>
         <Route path="/employee/exam/:id" element={<ExamInterface />} />
         <Route path="/employee/exam/:id/results" element={<ExamResults />} />
+      </Routes>
+    );
+  }
+
+  if (location.pathname.includes('/employee/simulations/') && (location.pathname.includes('/run') || location.pathname.includes('/results'))) {
+    return (
+      <Routes>
+        <Route path="/employee/simulations/:id/run" element={<SimulationRunner />} />
+        <Route path="/employee/simulations/results/:id" element={<SimulationResults />} />
+        <Route path="/employee/simulations/:id/results" element={<SimulationResults />} />
       </Routes>
     );
   }

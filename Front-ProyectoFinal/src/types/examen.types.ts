@@ -4,6 +4,7 @@ export interface IExamenListItem {
   idExamen: number;
   nombreExamen: string;
   descripcionExamen?: string;
+  tiempoLimiteExamen?: number;
   preguntas: number;
   intentosMax: number;
   usedIn: number;
@@ -18,6 +19,7 @@ export interface IExamenListItem {
 export interface IExamenCreateRequest {
   nombreExamen: string;
   descripcionExamen: string;
+  tiempoLimiteExamen: number;
   ordenAleatorio: boolean;
   preguntasIds: number[];
 }

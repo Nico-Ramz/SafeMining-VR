@@ -61,7 +61,7 @@ export function Header({ title }: HeaderProps) {
         <div className="relative">
           <button
             onClick={() => setShowNotif(!showNotif)}
-            className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors"
+            className="relative p-2 rounded-lg hover:bg-muted transition-colors"
           >
             <Bell size={20} style={{ color: colors.textSecondary }} />
             {unread > 0 && (
@@ -90,12 +90,12 @@ export function Header({ title }: HeaderProps) {
                     {unread} nuevas
                   </span>
                 </div>
-                <div className="divide-y divide-gray-100">
+                <div className="divide-y" style={{ borderColor: colors.border }}>
                   {NOTIFICATIONS.map(n => (
                     <div
                       key={n.id}
-                      className="px-4 py-3 hover:bg-gray-50 transition-colors"
-                      style={{ backgroundColor: n.read ? "white" : "#EFF6FF" }}
+                      className="px-4 py-3 hover:bg-muted/60 transition-colors"
+                      style={{ backgroundColor: n.read ? "transparent" : `color-mix(in srgb, ${colors.primary} 8%, transparent)` }}
                     >
                       <div className="flex items-start gap-2">
                         {!n.read && <div className="w-2 h-2 rounded-full mt-1.5 flex-shrink-0" style={{ backgroundColor: colors.secondary }} />}

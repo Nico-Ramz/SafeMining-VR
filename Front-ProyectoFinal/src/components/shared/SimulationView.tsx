@@ -65,13 +65,15 @@ export function SimulationView() {
   const assignedCompanyIds = simulation?.selectedCompanyIds || [];
   const assignedCompanies = companies.filter(c => assignedCompanyIds.includes(c.idEmpresa));
 
+  const versionDisplay = simulation?.version ? (simulation.version.toLowerCase().startsWith("v") ? simulation.version : `v${simulation.version}`) : "v1.0";
+
   return (
     <div>
       <Breadcrumb items={breadcrumbItems} />
       
       <PageHeader
         title={simName}
-        subtitle={`Versión ${simulation?.version || '1.0'} • Escena: ${simulation?.sceneId || 'VR'}`}
+        subtitle={`Versión ${versionDisplay} • Escena: ${simulation?.sceneId || 'VR'}`}
         actions={
           <div className="flex gap-3">
             <OutlinedBtn onClick={() => navigate(-1)}>Volver</OutlinedBtn>
@@ -111,7 +113,7 @@ export function SimulationView() {
                 </div>
                 <div>
                   <span className="block text-xs font-semibold uppercase mb-1" style={{ color: colors.textSecondary }}>Versión</span>
-                  <span className="text-sm font-semibold" style={{ color: colors.textPrimary }}>{simulation?.version || "1.0"}</span>
+                  <span className="text-sm font-semibold" style={{ color: colors.textPrimary }}>{versionDisplay}</span>
                 </div>
               </div>
             </div>

@@ -32,7 +32,7 @@ interface ICompanyOption {
 export function SimulationDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const isNew = id === "new";
+  const isNew = !id || id === "new" || id === "undefined";
 
   const [form, setForm] = useState({
     name: "",
@@ -208,18 +208,24 @@ export function SimulationDetail() {
 
     setIsSubmitting(true);
     try {
-      await SimulacionService.create({
+      const payload = {
         nombre: form.name.trim(),
         descripcion: form.description.trim(),
         dificultad: form.difficulty,
         duracion: Number(form.duration),
-        version: form.version.trim(),
+        version: form.version ? form.version.trim() : "",
         idEscenaUnity: form.sceneId.trim(),
         urlAssetBundle: form.assetUrl.trim(),
         status: form.status,
         metricas: metrics,
         empresaIds: selectedCompanies,
-      });
+      };
+
+      if (isNew) {
+        await SimulacionService.create(payload);
+      } else {
+        await SimulacionService.update(id, payload);
+      }
 
       const companyMsg =
         selectedCompanies.length > 0
@@ -227,7 +233,9 @@ export function SimulationDetail() {
           : "No asignada a ninguna empresa.";
 
       setToast({
-        message: `Simulación ${isNew ? "creada" : "guardada"} exitosamente. ${companyMsg}`,
+        message: isNew
+          ? `Simulación creada exitosamente. ${companyMsg}`
+          : `Nueva versión de simulación guardada y publicada exitosamente. Se actualizó en los programas activos y se preservó el historial de intentos previos.`,
         type: "success",
       });
 
@@ -347,14 +355,21 @@ export function SimulationDetail() {
               required
               error={errors.duration}
             />
-            <InputField
-              label="Versión"
-              value={form.version}
-              onChange={(v) => setForm((p) => ({ ...p, version: v }))}
-              placeholder="1.0"
-              required
-              error={errors.version}
-            />
+            <div>
+              <InputField
+                label="Versión"
+                value={form.version}
+                onChange={(v) => setForm((p) => ({ ...p, version: v }))}
+                placeholder="1.0"
+                required
+                error={errors.version}
+              />
+              {!isNew && (
+                <p className="text-[11px] text-slate-500 mt-1">
+                  💡 Al guardar la edición, se creará automáticamente una nueva versión (ej. 2.0). Quienes ya rindieron conservarán su intento con la versión anterior, y quienes aún no rindieron tendrán la nueva versión.
+                </p>
+              )}
+            </div>
             <InputField
               label="ID de Escena Unity"
               value={form.sceneId}

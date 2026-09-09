@@ -130,7 +130,7 @@ export function ProgramsList() {
               onClick={() => setStatusFilter(s)}
               className="px-3 py-1.5 rounded-lg text-sm font-medium capitalize transition-all"
               style={{
-                backgroundColor: statusFilter === s ? colors.primary : "white",
+                backgroundColor: statusFilter === s ? colors.primary : colors.white,
                 color: statusFilter === s ? "white" : colors.textSecondary,
                 border: `1px solid ${statusFilter === s ? colors.primary : colors.border}`,
               }}
@@ -155,7 +155,7 @@ export function ProgramsList() {
             className="w-full pl-9 pr-3 py-1.5 rounded-lg border text-sm outline-none transition-all"
             style={{
               borderColor: colors.border,
-              backgroundColor: "white",
+              backgroundColor: colors.white,
               color: colors.textPrimary,
             }}
           />
@@ -284,8 +284,8 @@ export function ProgramsList() {
                 {/* Actions */}
                 <div className="p-5 pt-0">
                   <div className="flex gap-2 mt-4 flex-wrap items-center">
-                    {/* Editar: solo si es borrador */}
-                    {statusKey === "borrador" && (
+                    {/* Editar: permitido si no está cerrado ni tiene intentos rendidos */}
+                    {(prog.canEdit ?? (statusKey === "borrador")) && (
                       <button
                         onClick={() => navigate(`${basePath}/${prog.id}`)}
                         className="px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:bg-muted/40"

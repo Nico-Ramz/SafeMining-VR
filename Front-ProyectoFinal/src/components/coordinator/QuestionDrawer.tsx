@@ -141,14 +141,14 @@ export function QuestionDrawer({
           <h3 className="font-semibold" style={{ color: colors.textPrimary }}>
             {viewOnly ? "Ver Pregunta" : (questionToEdit ? "Editar Pregunta" : "Nueva Pregunta")}
           </h3>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-gray-100">
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-muted transition-colors" style={{ color: colors.textSecondary }}>
             <X size={18} />
           </button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {!viewOnly && isReadOnly && (
-            <div className="bg-blue-50 border border-blue-200 p-3 rounded-lg flex gap-3 text-sm text-blue-800">
+            <div className="bg-blue-500/10 border border-blue-500/30 p-3 rounded-lg flex gap-3 text-sm text-blue-600 dark:text-blue-400">
               <Info size={18} className="shrink-0 mt-0.5" />
               <p>Esta pregunta tiene intentos de examen registrados. Para preservar la integridad de los registros, no se puede modificar el enunciado ni las opciones de respuesta.</p>
             </div>

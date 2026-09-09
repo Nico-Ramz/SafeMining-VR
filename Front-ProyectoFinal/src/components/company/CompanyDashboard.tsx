@@ -67,7 +67,11 @@ export function CompanyDashboard() {
           value={startDate}
           onChange={(e) => setStartDate(e.target.value)}
           InputLabelProps={{ shrink: true }}
-          sx={{ '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: 'white' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E2E8F0' } }}
+          sx={{
+            '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: colors.white, color: colors.textPrimary },
+            '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.border },
+            '& .MuiInputLabel-root': { color: colors.textSecondary }
+          }}
         />
         <TextField
           label="Fecha Hasta"
@@ -76,7 +80,11 @@ export function CompanyDashboard() {
           value={endDate}
           onChange={(e) => setEndDate(e.target.value)}
           InputLabelProps={{ shrink: true }}
-          sx={{ '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: 'white' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E2E8F0' } }}
+          sx={{
+            '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: colors.white, color: colors.textPrimary },
+            '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.border },
+            '& .MuiInputLabel-root': { color: colors.textSecondary }
+          }}
         />
       </div>
 
@@ -95,7 +103,7 @@ export function CompanyDashboard() {
             <BarChart data={filteredProgramData} layout="vertical" margin={{ left: 20 }}>
               <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 10, fill: colors.textSecondary }} />
               <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 10, fill: colors.textSecondary }} />
-              <Tooltip formatter={(v) => [`${v}%`, "Finalización"]} contentStyle={{ backgroundColor: "white", border: `1px solid ${colors.border}`, borderRadius: 8 }} />
+              <Tooltip formatter={(v) => [`${v}%`, "Finalización"]} contentStyle={{ backgroundColor: colors.white, color: colors.textPrimary, border: `1px solid ${colors.border}`, borderRadius: 8 }} />
               <Bar dataKey="completion" fill={colors.primary} radius={[0, 4, 4, 0]} />
             </BarChart>
           </ResponsiveContainer>

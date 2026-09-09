@@ -158,7 +158,7 @@ export function ExamManagement() {
             <table className="w-full text-sm">
               <thead style={{ backgroundColor: colors.bg, borderBottom: `1px solid ${colors.border}` }}>
                 <tr>
-                  {["Nombre del Examen", "Preguntas", "Intentos Máx", "Usado En", "Estado", "Acciones"].map(h => (
+                  {["Nombre del Examen", "Preguntas", "Duración", "Intentos Máx", "Usado En", "Estado", "Acciones"].map(h => (
                     <th key={h} className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider" style={{ color: colors.textSecondary }}>{h}</th>
                   ))}
                 </tr>
@@ -172,6 +172,7 @@ export function ExamManagement() {
                   >
                     <td className="px-5 py-3.5 font-medium" style={{ color: colors.textPrimary }}>{e.nombreExamen}</td>
                     <td className="px-5 py-3.5" style={{ color: colors.textSecondary }}>{e.preguntas}</td>
+                    <td className="px-5 py-3.5 font-mono text-xs" style={{ color: colors.textSecondary }}>{e.tiempoLimiteExamen || 20} min</td>
                     <td className="px-5 py-3.5" style={{ color: colors.textSecondary }}>{e.intentosMax}</td>
                     <td className="px-5 py-3.5" style={{ color: colors.textSecondary }}>{e.usedIn} programa{e.usedIn !== 1 ? "s" : ""}</td>
                     <td className="px-5 py-3.5"><StatusBadge status={e.estado} /></td>
@@ -184,13 +185,15 @@ export function ExamManagement() {
                         >
                           <Eye size={15} style={{ color: colors.textSecondary }} />
                         </button>
-                        <button 
-                          className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors" 
-                          title="Editar examen" 
-                          onClick={() => navigate(`${e.idExamen}/edit`)}
-                        >
-                          <Pencil size={15} style={{ color: colors.textSecondary }} />
-                        </button>
+                        {(!e.hasAttempts && e.canEdit !== false) && (
+                          <button 
+                            className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors" 
+                            title="Editar examen" 
+                            onClick={() => navigate(`${e.idExamen}/edit`)}
+                          >
+                            <Pencil size={15} style={{ color: colors.textSecondary }} />
+                          </button>
+                        )}
                         {e.usedIn === 0 && (
                           <button
                             className="p-1.5 rounded-lg hover:bg-red-50 transition-colors"

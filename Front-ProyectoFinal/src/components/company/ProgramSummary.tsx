@@ -113,12 +113,13 @@ export function ProgramSummary() {
               <ArrowLeft size={16} /> Volver
             </OutlinedBtn>
 
-            {/* Acciones de contexto según estado */}
-            {isDraft ? (
-              <PrimaryBtn onClick={() => navigate(`${basePath}/${program.idPrograma}`)}>
+            {/* Acciones de contexto según canEdit */}
+            {(program.canEdit ?? isDraft) && (
+              <OutlinedBtn onClick={() => navigate(`${basePath}/${program.idPrograma}`)}>
                 Editar Programa
-              </PrimaryBtn>
-            ) : (
+              </OutlinedBtn>
+            )}
+            {!isDraft && (
               <>
                 <OutlinedBtn onClick={() => navigate(`${basePath}/${program.idPrograma}/progress`)}>
                   <Users size={16} /> Ver Progreso

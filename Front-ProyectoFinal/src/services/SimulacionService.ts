@@ -58,4 +58,8 @@ export const SimulacionService = {
   create: async (data: ISimulacionCreacion): Promise<ISimulacionDetalle> => {
     return apiService.post<ISimulacionDetalle>('/simulaciones', data);
   },
+
+  update: async (id: number | string, data: ISimulacionCreacion): Promise<ISimulacionDetalle> => {
+    return apiService.put<ISimulacionDetalle>(`/simulaciones/${id}`, data);
+  },
 };

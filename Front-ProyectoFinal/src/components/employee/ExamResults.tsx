@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate, useParams, useLocation } from "react-router-dom";
+import { useNavigate, useParams, useLocation, useSearchParams } from "react-router-dom";
 import { CheckCircle, XCircle, RotateCcw, ArrowLeft, ShieldAlert } from "lucide-react";
 import { colors } from "../shared";
 import { ExamenService } from "../../services/ExamenService";
@@ -42,11 +42,14 @@ function ScoreCircle({ score, passed }: { score: number; passed: boolean }) {
 export function ExamResults() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { id } = useParams<{ id: string }>();
 
-  // Puede venir pasado por state desde ExamInterface
+  // Puede venir pasado por state desde ExamInterface o query params
   const stateResult = location.state?.resultado as ExamenResultadoResponseDTO | undefined;
   const stateIntentoId = location.state?.idIntento as number | undefined;
+  const programaId = location.state?.programaId || searchParams.get("programaId") || undefined;
+  const idProgramaExamen = location.state?.idProgramaExamen || searchParams.get("programaExamenId") || undefined;
 
   const [resultado, setResultado] = useState<ExamenResultadoResponseDTO | null>(stateResult || null);
   const [loading, setLoading] = useState<boolean>(!stateResult);
@@ -58,38 +61,39 @@ export function ExamResults() {
       return;
     }
 
-    const intentoIdToFetch = stateIntentoId;
-    if (!intentoIdToFetch) {
-      // Si no tenemos el idIntento en el state, intentamos verificar si id es el idIntento o redirigimos
-      if (id && !isNaN(Number(id))) {
-        ExamenService.obtenerResultado(id, id)
-          .then((data) => {
-            setResultado(data);
-            setLoading(false);
-          })
-          .catch((err: any) => {
-            console.error("Error al obtener resultado del examen:", err);
-            setErrorMessage(err?.message || "No se encontraron los resultados del examen especificado.");
-            setLoading(false);
-          });
-      } else {
-        setErrorMessage("No se especificó un intento de examen válido.");
-        setLoading(false);
-      }
+    if (!id) {
+      setErrorMessage("Identificador de examen no válido.");
+      setLoading(false);
       return;
     }
 
-    ExamenService.obtenerResultado(id || intentoIdToFetch, intentoIdToFetch)
+    let isMounted = true;
+    setLoading(true);
+    setErrorMessage(null);
+
+    const promise = stateIntentoId
+      ? ExamenService.obtenerResultado(id, stateIntentoId)
+      : ExamenService.obtenerUltimoResultado(id, idProgramaExamen);
+
+    promise
       .then((data) => {
-        setResultado(data);
-        setLoading(false);
+        if (isMounted) {
+          setResultado(data);
+          setLoading(false);
+        }
       })
       .catch((err: any) => {
-        console.error("Error al obtener resultado:", err);
-        setErrorMessage(err?.message || "No se pudo cargar el resultado del examen.");
-        setLoading(false);
+        if (isMounted) {
+          console.error("Error al obtener resultado del examen:", err);
+          setErrorMessage(err?.message || "No se encontraron los resultados del examen especificado.");
+          setLoading(false);
+        }
       });
-  }, [id, stateIntentoId, resultado]);
+
+    return () => {
+      isMounted = false;
+    };
+  }, [id, stateIntentoId, idProgramaExamen]);
 
   if (loading) {
     return (
@@ -129,13 +133,13 @@ export function ExamResults() {
     <div className="min-h-screen flex items-center justify-center py-12 px-4" style={{ backgroundColor: colors.bg }}>
       <div className="w-full max-w-2xl">
         {/* Card principal de resultados */}
-        <div className="bg-white rounded-2xl border shadow-sm overflow-hidden mb-6" style={{ borderColor: colors.border }}>
+        <div className="bg-card rounded-2xl border shadow-sm overflow-hidden mb-6" style={{ borderColor: colors.border }}>
           {/* Banda de estado superior */}
           <div className="h-2" style={{ backgroundColor: passed ? colors.success : colors.error }} />
 
           <div className="p-8 text-center">
-            <h1 className="text-xl font-bold text-gray-900 mb-1">{resultado.nombreExamen}</h1>
-            <p className="text-xs text-gray-500 mb-6">
+            <h1 className="text-xl font-bold mb-1" style={{ color: colors.textPrimary }}>{resultado.nombreExamen}</h1>
+            <p className="text-xs mb-6" style={{ color: colors.textSecondary }}>
               Intento {resultado.numeroIntento} de {resultado.maxIntentos} · Nota mínima requerida: {resultado.notaMinima}%
             </p>
 
@@ -143,14 +147,14 @@ export function ExamResults() {
 
             <div className="mt-5 mb-2">
               {passed ? (
-                <div className="inline-flex items-center justify-center gap-2 px-4 py-1.5 rounded-full bg-green-50">
+                <div className="inline-flex items-center justify-center gap-2 px-4 py-1.5 rounded-full" style={{ backgroundColor: `color-mix(in srgb, ${colors.success} 15%, transparent)` }}>
                   <CheckCircle size={22} style={{ color: colors.success }} />
                   <span className="text-lg font-bold" style={{ color: colors.success }}>
                     APROBADO
                   </span>
                 </div>
               ) : (
-                <div className="inline-flex items-center justify-center gap-2 px-4 py-1.5 rounded-full bg-red-50">
+                <div className="inline-flex items-center justify-center gap-2 px-4 py-1.5 rounded-full" style={{ backgroundColor: `color-mix(in srgb, ${colors.error} 15%, transparent)` }}>
                   <XCircle size={22} style={{ color: colors.error }} />
                   <span className="text-lg font-bold" style={{ color: colors.error }}>
                     NO APROBADO
@@ -159,7 +163,7 @@ export function ExamResults() {
               )}
             </div>
 
-            <p className="text-sm text-gray-600 max-w-md mx-auto mt-3">
+            <p className="text-sm max-w-md mx-auto mt-3" style={{ color: colors.textSecondary }}>
               {passed
                 ? "¡Felicitaciones! Has superado el examen exitosamente."
                 : `Necesitas un ${resultado.notaMinima}% o más para aprobar. Revisa el desglose de preguntas a continuación e inténtalo nuevamente.`}
@@ -167,7 +171,7 @@ export function ExamResults() {
 
             {!passed && (
               <div className="mt-3 inline-block">
-                <span className="text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                <span className="text-xs font-semibold px-3 py-1 rounded-full bg-amber-500/10 text-amber-500 border border-amber-500/20">
                   Intentos restantes: {resultado.intentosRestantes}
                 </span>
               </div>
@@ -177,10 +181,10 @@ export function ExamResults() {
 
         {/* Desglose de preguntas */}
         {desglose.length > 0 && (
-          <div className="bg-white rounded-2xl border shadow-sm p-6 mb-6" style={{ borderColor: colors.border }}>
-            <h2 className="text-base font-bold text-gray-900 mb-4 flex items-center justify-between">
+          <div className="bg-card rounded-2xl border shadow-sm p-6 mb-6" style={{ borderColor: colors.border }}>
+            <h2 className="text-base font-bold mb-4 flex items-center justify-between" style={{ color: colors.textPrimary }}>
               <span>Desglose de Preguntas</span>
-              <span className="text-xs font-normal text-gray-500">
+              <span className="text-xs font-normal" style={{ color: colors.textSecondary }}>
                 {desglose.filter((q) => q.esCorrecta).length} de {desglose.length} acertadas
               </span>
             </h2>
@@ -195,8 +199,8 @@ export function ExamResults() {
                       ? `color-mix(in srgb, ${colors.success} 30%, transparent)`
                       : `color-mix(in srgb, ${colors.error} 30%, transparent)`,
                     backgroundColor: q.esCorrecta
-                      ? `color-mix(in srgb, ${colors.success} 4%, transparent)`
-                      : `color-mix(in srgb, ${colors.error} 4%, transparent)`,
+                      ? `color-mix(in srgb, ${colors.success} 8%, transparent)`
+                      : `color-mix(in srgb, ${colors.error} 8%, transparent)`,
                   }}
                 >
                   <div className="flex items-start gap-3">
@@ -208,7 +212,7 @@ export function ExamResults() {
                       )}
                     </div>
                     <div className="flex-1">
-                      <p className="text-sm font-semibold text-gray-900 mb-2">
+                      <p className="text-sm font-semibold mb-2" style={{ color: colors.textPrimary }}>
                         {i + 1}. {q.enunciadoPregunta}
                       </p>
                       <p className="text-xs mb-1" style={{ color: q.esCorrecta ? colors.success : colors.error }}>
@@ -234,17 +238,29 @@ export function ExamResults() {
         <div className="flex flex-wrap gap-3 justify-center">
           <button
             type="button"
-            onClick={() => navigate("/employee")}
-            className="flex items-center gap-2 px-6 py-2.5 rounded-xl border text-sm font-semibold transition-all hover:bg-gray-50"
-            style={{ borderColor: colors.border, color: colors.textSecondary }}
+            onClick={() => {
+              if (programaId) {
+                navigate(`/employee/programs/${programaId}`);
+              } else {
+                navigate("/employee");
+              }
+            }}
+            className="flex items-center gap-2 px-6 py-2.5 rounded-xl border text-sm font-semibold transition-all hover:bg-muted"
+            style={{ borderColor: colors.border, color: colors.textPrimary }}
           >
-            <ArrowLeft size={16} /> Volver a Mi Entrenamiento
+            <ArrowLeft size={16} /> {programaId ? "Volver al Programa" : "Volver a Mi Entrenamiento"}
           </button>
 
           {resultado.puedeReintentar && (
             <button
               type="button"
-              onClick={() => navigate(`/employee/exam/${resultado.idExamen}`)}
+              onClick={() => {
+                const params = new URLSearchParams();
+                if (idProgramaExamen) params.set("programaExamenId", String(idProgramaExamen));
+                if (programaId) params.set("programaId", String(programaId));
+                const qs = params.toString() ? `?${params.toString()}` : "";
+                navigate(`/employee/exam/${resultado.idExamen}${qs}`);
+              }}
               className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-bold text-white transition-all shadow hover:brightness-105"
               style={{ backgroundColor: colors.secondary }}
             >

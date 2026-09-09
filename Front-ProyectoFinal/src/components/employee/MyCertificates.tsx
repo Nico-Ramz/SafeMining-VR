@@ -1,117 +1,244 @@
-// @ts-nocheck
-import { Download, Share2, Award } from "lucide-react";
-import { PageHeader, colors, EmptyState } from "../shared";
+import { useState, useEffect } from "react";
+import { Download, Share2, Award, RefreshCw, AlertCircle } from "lucide-react";
+import { PageHeader, colors, EmptyState, OutlinedBtn, Toast } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
-
-const CERTIFICATES = [
-  {
-    id: 1,
-    program: "Inducción Básica de EPP",
-    company: "Minera Andina S.A.",
-    completionDate: "31 de marzo, 2025",
-    score: 94,
-    coordinator: "Elena Vega",
-  },
-  {
-    id: 2,
-    program: "Introducción a la Seguridad Minera",
-    company: "Minera Andina S.A.",
-    completionDate: "15 de diciembre, 2024",
-    score: 88,
-    coordinator: "Roberto Silva",
-  },
-];
+import { ProgramaService, EmpleadoCertificadoDTO } from "../../services/ProgramaService";
+import Loader from "../Loader/Loader";
 
 export function MyCertificates() {
   const { user } = useAuth();
+  const [certificates, setCertificates] = useState<EmpleadoCertificadoDTO[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const fetchCertificates = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await ProgramaService.getMisCertificados();
+      setCertificates(data || []);
+    } catch (err: any) {
+      console.error("Error al cargar certificados:", err);
+      setError(err?.message || "No se pudieron cargar los certificados.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchCertificates();
+  }, []);
+
+  const handleDownload = async (cert: EmpleadoCertificadoDTO) => {
+    if (!cert.idPrograma || !cert.idCapacitado) return;
+    setDownloadingId(cert.idCapacitadoPrograma);
+    try {
+      const blob = await ProgramaService.descargarCertificado(cert.idPrograma, cert.idCapacitado);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Certificado_${cert.nombrePrograma.replace(/\s+/g, "_")}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      setToastMessage("Certificado descargado exitosamente.");
+    } catch (err: any) {
+      console.error("Error al descargar certificado:", err);
+      alert(err?.message || "Ocurrió un error al descargar el certificado.");
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const handleShare = async (cert: EmpleadoCertificadoDTO) => {
+    const shareData = {
+      title: `Certificado: ${cert.nombrePrograma}`,
+      text: `¡He completado exitosamente el programa ${cert.nombrePrograma} en SafeMining VR con una puntuación de ${cert.puntuacionFinal}/100!`,
+      url: window.location.href,
+    };
+
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+      } catch (err) {
+        // Ignorar si el usuario canceló el diálogo nativo de compartir
+      }
+    } else {
+      try {
+        await navigator.clipboard.writeText(
+          `Certificado de Logro SafeMining VR: ${cert.nombrePrograma} - ${user?.name || "Empleado"} (${cert.fechaFinalizacion}) - Nota: ${cert.puntuacionFinal}/100`
+        );
+        setToastMessage("Información del certificado copiada al portapapeles.");
+      } catch (err) {
+        setToastMessage("No se pudo copiar la información al portapapeles.");
+      }
+    }
+  };
 
   return (
     <div>
-      <PageHeader title="Mis Certificados" subtitle={`${CERTIFICATES.length} certificados obtenidos`} />
+      {toastMessage && (
+        <Toast
+          message={toastMessage}
+          type="success"
+          onClose={() => setToastMessage(null)}
+        />
+      )}
 
-      {CERTIFICATES.length === 0 ? (
+      <PageHeader
+        title="Mis Certificados"
+        subtitle={
+          loading
+            ? "Cargando certificados..."
+            : `${certificates.length} certificado${certificates.length !== 1 ? "s" : ""} obtenido${certificates.length !== 1 ? "s" : ""}`
+        }
+        actions={
+          <OutlinedBtn onClick={fetchCertificates} disabled={loading}>
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Actualizar
+          </OutlinedBtn>
+        }
+      />
+
+      {loading ? (
+        <div className="flex flex-col items-center justify-center p-12 bg-white rounded-2xl border shadow-sm" style={{ borderColor: colors.border }}>
+          <Loader variant="container" />
+          <p className="mt-4 text-sm font-medium text-gray-500">Recuperando tus certificados de capacitación...</p>
+        </div>
+      ) : error ? (
+        <div className="p-8 bg-red-50 border border-red-200 rounded-2xl text-center">
+          <AlertCircle size={36} className="mx-auto text-red-500 mb-2" />
+          <p className="text-sm font-semibold text-red-700">{error}</p>
+          <button
+            onClick={fetchCertificates}
+            className="mt-4 px-4 py-2 bg-red-600 text-white text-xs font-semibold rounded-lg hover:bg-red-700 transition-colors"
+          >
+            Reintentar
+          </button>
+        </div>
+      ) : certificates.length === 0 ? (
         <EmptyState
           title="Aún no hay certificados"
-          subtitle="Completa un programa de entrenamiento para obtener tu primer certificado de logro."
+          subtitle="Completa y aprueba todos los elementos obligatorios de un programa de entrenamiento para obtener tu primer certificado de logro."
         />
       ) : (
-        <div className="grid grid-cols-2 gap-5">
-          {CERTIFICATES.map(cert => (
-            <div
-              key={cert.id}
-              className="bg-card rounded-2xl shadow-sm overflow-hidden border-2"
-              style={{ borderColor: colors.primary }}
-            >
-              {/* Certificate header stripe */}
-              <div className="h-1.5" style={{ background: `linear-gradient(90deg, ${colors.primary}, ${colors.secondary})` }} />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {certificates.map((cert) => {
+            const isDownloading = downloadingId === cert.idCapacitadoPrograma;
+            return (
+              <div
+                key={cert.idCapacitadoPrograma}
+                className="bg-card rounded-2xl shadow-sm overflow-hidden border-2 transition-all hover:shadow-md"
+                style={{ borderColor: colors.primary }}
+              >
+                {/* Franja de encabezado */}
+                <div
+                  className="h-1.5"
+                  style={{ background: `linear-gradient(90deg, ${colors.primary}, ${colors.secondary})` }}
+                />
 
-              <div className="p-6">
-                {/* Logo + branding */}
-                <div className="flex items-center justify-between mb-5">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white" style={{ backgroundColor: colors.secondary }}>⛏</div>
-                    <div>
-                      <div className="text-xs font-bold leading-tight" style={{ color: colors.primary }}>SafeMining VR</div>
-                      <div className="text-xs" style={{ color: colors.textSecondary }}>Plataforma de Entrenamiento</div>
+                <div className="p-6">
+                  {/* Logo + branding */}
+                  <div className="flex items-center justify-between mb-5">
+                    <div className="flex items-center gap-2">
+                      <div
+                        className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold"
+                        style={{ backgroundColor: colors.secondary }}
+                      >
+                        ⛏
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold leading-tight" style={{ color: colors.primary }}>
+                          SafeMining VR
+                        </div>
+                        <div className="text-xs" style={{ color: colors.textSecondary }}>
+                          Plataforma de Entrenamiento Minero
+                        </div>
+                      </div>
+                    </div>
+                    <div
+                      className="w-10 h-10 rounded-full flex items-center justify-center"
+                      style={{ backgroundColor: `color-mix(in srgb, ${colors.success} 10%, transparent)` }}
+                    >
+                      <Award size={20} style={{ color: colors.success }} />
                     </div>
                   </div>
+
+                  {/* Cuerpo del Certificado */}
                   <div
-                    className="w-10 h-10 rounded-full flex items-center justify-center"
-                    style={{ backgroundColor: `color-mix(in srgb, ${colors.success} 8%, transparent)` }}
+                    className="text-center p-5 rounded-xl mb-5"
+                    style={{ border: `1px dashed ${colors.border}`, backgroundColor: colors.bg }}
                   >
-                    <Award size={20} style={{ color: colors.success }} />
+                    <p className="text-xs uppercase tracking-widest mb-1 font-semibold" style={{ color: colors.textSecondary }}>
+                      Certificado de Finalización
+                    </p>
+                    <p className="text-base font-bold mb-1" style={{ color: colors.textPrimary }}>
+                      {user?.name ?? "Empleado"}
+                    </p>
+                    <p className="text-xs mb-2" style={{ color: colors.textSecondary }}>
+                      ha completado y aprobado exitosamente el programa
+                    </p>
+                    <p className="text-sm font-bold" style={{ color: colors.primary }}>
+                      {cert.nombrePrograma}
+                    </p>
                   </div>
-                </div>
 
-                {/* Certificate body */}
-                <div
-                  className="text-center p-5 rounded-xl mb-5"
-                  style={{ border: `1px dashed ${colors.border}`, backgroundColor: colors.bg }}
-                >
-                  <p className="text-xs uppercase tracking-widest mb-1" style={{ color: colors.textSecondary }}>Certificado de Finalización</p>
-                  <p className="text-base font-bold mb-1" style={{ color: colors.textPrimary }}>{user?.name ?? "Empleado"}</p>
-                  <p className="text-xs mb-3" style={{ color: colors.textSecondary }}>ha completado exitosamente</p>
-                  <p className="text-sm font-semibold" style={{ color: colors.primary }}>{cert.program}</p>
-                </div>
+                  {/* Metadatos */}
+                  <div className="grid grid-cols-2 gap-3 text-xs mb-5">
+                    <div>
+                      <p style={{ color: colors.textSecondary }}>Empresa</p>
+                      <p className="font-medium" style={{ color: colors.textPrimary }}>
+                        {cert.nombreEmpresa}
+                      </p>
+                    </div>
+                    <div>
+                      <p style={{ color: colors.textSecondary }}>Fecha de Aprobación</p>
+                      <p className="font-medium" style={{ color: colors.textPrimary }}>
+                        {cert.fechaFinalizacion}
+                      </p>
+                    </div>
+                    <div>
+                      <p style={{ color: colors.textSecondary }}>Puntuación Final</p>
+                      <p className="font-bold text-sm" style={{ color: colors.success }}>
+                        {cert.puntuacionFinal}/100
+                      </p>
+                    </div>
+                    <div>
+                      <p style={{ color: colors.textSecondary }}>Coordinador</p>
+                      <p className="font-medium" style={{ color: colors.textPrimary }}>
+                        {cert.nombreCoordinador}
+                      </p>
+                    </div>
+                  </div>
 
-                {/* Meta */}
-                <div className="grid grid-cols-2 gap-3 text-xs mb-5">
-                  <div>
-                    <p style={{ color: colors.textSecondary }}>Empresa</p>
-                    <p className="font-medium" style={{ color: colors.textPrimary }}>{cert.company}</p>
+                  {/* Acciones */}
+                  <div className="flex items-center gap-2 pt-4 border-t" style={{ borderColor: colors.border }}>
+                    <button
+                      type="button"
+                      disabled={isDownloading}
+                      onClick={() => handleDownload(cert)}
+                      className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold text-white transition-transform active:scale-95 disabled:opacity-75"
+                      style={{ backgroundColor: colors.primary }}
+                    >
+                      <Download size={15} className={isDownloading ? "animate-bounce" : ""} />
+                      {isDownloading ? "Descargando..." : "Descargar PDF"}
+                    </button>
+                    <button
+                      type="button"
+                      title="Compartir Certificado"
+                      onClick={() => handleShare(cert)}
+                      className="p-2.5 rounded-xl border hover:bg-muted transition-colors"
+                      style={{ borderColor: colors.border, color: colors.textSecondary }}
+                    >
+                      <Share2 size={16} />
+                    </button>
                   </div>
-                  <div>
-                    <p style={{ color: colors.textSecondary }}>Fecha de Finalización</p>
-                    <p className="font-medium" style={{ color: colors.textPrimary }}>{cert.completionDate}</p>
-                  </div>
-                  <div>
-                    <p style={{ color: colors.textSecondary }}>Puntuación Final</p>
-                    <p className="font-semibold" style={{ color: colors.success }}>{cert.score}/100</p>
-                  </div>
-                  <div>
-                    <p style={{ color: colors.textSecondary }}>Coordinador</p>
-                    <p className="font-medium" style={{ color: colors.textPrimary }}>{cert.coordinator}</p>
-                  </div>
-                </div>
-
-                {/* Footer */}
-                <div className="flex items-center gap-2 pt-4 border-t" style={{ borderColor: colors.border }}>
-                  <button
-                    className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold text-white"
-                    style={{ backgroundColor: colors.primary }}
-                  >
-                    <Download size={15} /> Descargar PDF
-                  </button>
-                  <button
-                    className="p-2.5 rounded-xl border"
-                    style={{ borderColor: colors.border, color: colors.textSecondary }}
-                  >
-                    <Share2 size={15} />
-                  </button>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

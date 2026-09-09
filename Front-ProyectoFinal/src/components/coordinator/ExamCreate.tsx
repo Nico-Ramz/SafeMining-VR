@@ -95,6 +95,7 @@ export function ExamCreate() {
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [durationMinutes, setDurationMinutes] = useState<number>(20);
   const [isRandom, setIsRandom] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   
@@ -127,6 +128,8 @@ export function ExamCreate() {
     loadQuestions();
   }, [loadQuestions]);
 
+  const [hasAttempts, setHasAttempts] = useState<boolean>(false);
+
   // Si estamos en modo edición, cargar datos del examen existente
   useEffect(() => {
     if (isEditing && id) {
@@ -136,7 +139,13 @@ export function ExamCreate() {
           if (exam) {
             setName(exam.nombreExamen || "");
             setDescription(exam.descripcionExamen || "");
+            setDurationMinutes(exam.tiempoLimiteExamen || 20);
             setIsRandom(Boolean(exam.ordenAleatorio));
+            const attemptsExist = Boolean(exam.hasAttempts || exam.canEdit === false);
+            setHasAttempts(attemptsExist);
+            if (attemptsExist) {
+              toast.error("Este examen ya fue rendido por usuarios y no puede ser modificado.");
+            }
             if (exam.preguntasDetalle && exam.preguntasDetalle.length > 0) {
               const unique = Array.from(new Map(exam.preguntasDetalle.map(q => [q.idPregunta, q])).values());
               setSelectedQuestions(unique);
@@ -154,12 +163,20 @@ export function ExamCreate() {
   }, [isEditing, id]);
 
   const handleSave = async () => {
+    if (hasAttempts) {
+      toast.error("No se puede guardar cambios: el examen ya fue rendido por usuarios.");
+      return;
+    }
     if (!name.trim()) {
       toast.error("El nombre del examen es obligatorio");
       return;
     }
     if (!description.trim()) {
       toast.error("La descripción es obligatoria");
+      return;
+    }
+    if (!durationMinutes || durationMinutes <= 0) {
+      toast.error("El tiempo límite debe ser mayor a 0 minutos");
       return;
     }
     if (selectedQuestions.length === 0) {
@@ -172,6 +189,7 @@ export function ExamCreate() {
       const payload: IExamenCreateRequest = {
         nombreExamen: name.trim(),
         descripcionExamen: description.trim(),
+        tiempoLimiteExamen: Number(durationMinutes),
         ordenAleatorio: isRandom,
         preguntasIds: selectedQuestions.map(q => q.idPregunta)
       };
@@ -289,6 +307,29 @@ export function ExamCreate() {
                     className="w-full px-4 py-2.5 rounded-xl border text-sm outline-none resize-none transition-colors"
                     style={{ borderColor: colors.border }}
                   />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1.5" style={{ color: colors.textPrimary }}>
+                    Tiempo Límite (minutos) *
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min={1}
+                      max={180}
+                      value={durationMinutes}
+                      onChange={(e) => setDurationMinutes(Math.max(1, parseInt(e.target.value) || 0))}
+                      placeholder="Ej. 20"
+                      className="w-full px-4 py-2.5 rounded-xl border text-sm outline-none transition-colors"
+                      style={{ borderColor: colors.border }}
+                    />
+                    <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-gray-400">
+                      min
+                    </span>
+                  </div>
+                  <span className="text-xs text-gray-500 mt-1 block">
+                    Tiempo máximo que tendrá el usuario para resolver y enviar la evaluación antes del corte automático.
+                  </span>
                 </div>
                 <div className="pt-2">
                   <FormControlLabel
@@ -444,8 +485,8 @@ export function ExamCreate() {
               </div>
 
               <div className="flex flex-col gap-3">
-                <PrimaryBtn onClick={handleSave} disabled={saving} className="w-full justify-center">
-                  {saving ? "Guardando..." : (isEditing ? "Guardar Cambios" : "Guardar Examen")}
+                <PrimaryBtn onClick={handleSave} disabled={saving || hasAttempts} className="w-full justify-center">
+                  {saving ? "Guardando..." : (isEditing ? (hasAttempts ? "Examen no editable (con intentos)" : "Guardar Cambios") : "Guardar Examen")}
                 </PrimaryBtn>
                 <button 
                   onClick={() => navigate(examsListPath)} 

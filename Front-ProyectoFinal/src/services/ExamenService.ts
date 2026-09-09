@@ -58,4 +58,14 @@ export const ExamenService = {
   ): Promise<ExamenResultadoResponseDTO> => {
     return apiService.get<ExamenResultadoResponseDTO>(`/examenes/${idExamen}/resultados/${idIntento}`);
   },
+
+  obtenerUltimoResultado: async (
+    idExamen: number | string,
+    idProgramaExamen?: number | string
+  ): Promise<ExamenResultadoResponseDTO> => {
+    const url = idProgramaExamen
+      ? `/examenes/${idExamen}/ultimo-resultado?programaExamenId=${idProgramaExamen}`
+      : `/examenes/${idExamen}/ultimo-resultado`;
+    return apiService.get<ExamenResultadoResponseDTO>(url);
+  },
 };

@@ -12,6 +12,7 @@ export interface ProgramaCardResponseDTO {
   completion: number;
   startDate?: string;
   endDate?: string;
+  hasAttempts?: boolean;
   canEdit: boolean;
   canAssign: boolean;
   canClose: boolean;
@@ -83,6 +84,8 @@ export interface ProgramaResponseDTO {
   creadoPorUsername?: string;
   asignarTodos: boolean;
   notificarAlAsignar: boolean;
+  hasAttempts?: boolean;
+  canEdit?: boolean;
   coordinadorIds: number[];
   coordinadorNombres: string[];
   itemsContenido: ProgramaItemContenidoDTO[];
@@ -142,7 +145,116 @@ export interface EmpleadoProgresoDTO {
   examenesRespondidos: number;
   ultimaActividad: string;
   certificadoDisponible: boolean;
+  asignacionActiva?: boolean;
   items: EmpleadoProgresoItemDTO[];
+}
+
+export interface EmpleadoAsignacionDTO {
+  idEmpleado: number;
+  nombre: string;
+  apellido: string;
+  nombreCompleto: string;
+  email: string;
+  rol: string;
+  yaAsignado: boolean;
+}
+
+export interface EmpleadoProgramaResumenDTO {
+  id: number;
+  name: string;
+  description?: string;
+  status: string;
+  progress: number;
+  deadline: string;
+  daysLeft?: number | null;
+  date: string;
+  startDate?: string;
+  endDate?: string;
+  noIniciadoPorFecha?: boolean;
+  finalizadoPorFecha?: boolean;
+  alertaDias?: boolean;
+  alertaUrgente?: boolean;
+}
+
+export interface EmpleadoDashboardDTO {
+  programasCompletados: number;
+  simulacionesPendientes: number;
+  certificadosObtenidos: number;
+  programas: EmpleadoProgramaResumenDTO[];
+}
+
+export interface EmpleadoItemDetalleDTO {
+  id: number;
+  itemId: number;
+  type: 'simulation' | 'exam';
+  name: string;
+  order: number;
+  isMandatory: boolean;
+  status: 'aprobado' | 'en progreso' | 'pendiente' | 'bloqueado' | 'agotado' | string;
+  attempts: number;
+  maxAttempts: number;
+  bestScore?: number | null;
+  locked: boolean;
+  lockReason?: string;
+  lastAttemptDate?: string | null;
+}
+
+export interface AsignacionProgramaResponseDTO {
+  mensaje: string;
+  totalAsignados?: number;
+  asignadosCount?: number;
+  omitidosCount?: number;
+  empleadosAsignados?: any[];
+  empleadosAsignadosIds?: number[];
+  empleadosOmitidosIds?: number[];
+  yaAsignadosOmitidos?: number;
+}
+
+export interface EmpleadoProgresoDetalleDTO {
+  id: number;
+  name: string;
+  description?: string;
+  status: string;
+  startDate: string;
+  endDate: string;
+  noIniciadoPorFecha?: boolean;
+  finalizadoPorFecha?: boolean;
+  coordinator: string;
+  overallProgress: number;
+  progress?: number;
+  deadline?: string;
+  certificateAvailable: boolean;
+  content: EmpleadoItemDetalleDTO[];
+  items?: EmpleadoItemDetalleDTO[];
+}
+
+export interface EmpleadoCertificadoDTO {
+  idCapacitadoPrograma: number;
+  idPrograma: number;
+  idCapacitado: number;
+  nombrePrograma: string;
+  nombreEmpresa: string;
+  fechaFinalizacion: string;
+  puntuacionFinal: number;
+  nombreCoordinador: string;
+}
+
+export interface EmpleadoProgramaDetalleDTO {
+  id: number;
+  name: string;
+  description?: string;
+  status: string;
+  startDate: string;
+  endDate: string;
+  noIniciadoPorFecha?: boolean;
+  finalizadoPorFecha?: boolean;
+  coordinator: string;
+  overallProgress: number;
+  progress?: number;
+  deadline?: string;
+  certificateAvailable: boolean;
+  content: EmpleadoItemDetalleDTO[];
+  items?: EmpleadoItemDetalleDTO[];
 }
 
 export const ProgramaService = {
@@ -206,4 +318,44 @@ export const ProgramaService = {
   getCatalogoContenidos: async (): Promise<CatalogoContenidoResponseDTO> => {
     return apiService.get<CatalogoContenidoResponseDTO>('/programas/catalogo-contenidos');
   },
+
+  getEmpleadosParaAsignacion: async (id: number | string): Promise<EmpleadoAsignacionDTO[]> => {
+    return apiService.get<EmpleadoAsignacionDTO[]>(`/programas/${id}/empleados-asignacion`);
+  },
+
+  asignarEmpleados: async (id: number | string, empleadoIds: number[]): Promise<AsignacionProgramaResponseDTO> => {
+    return apiService.post<AsignacionProgramaResponseDTO>(`/programas/${id}/asignar`, { empleadoIds });
+  },
+
+  asignarEmpleadosMasivo: async (id: number | string): Promise<AsignacionProgramaResponseDTO> => {
+    return apiService.post<AsignacionProgramaResponseDTO>(`/programas/${id}/asignar-masivo`);
+  },
+
+  revocarAsignacion: async (id: number | string, capacitadoId: number | string): Promise<AsignacionProgramaResponseDTO> => {
+    return apiService.post<AsignacionProgramaResponseDTO>(`/programas/${id}/capacitados/${capacitadoId}/revocar`);
+  },
+
+  descargarCertificado: async (id: number | string, capacitadoId?: number | string): Promise<Blob> => {
+    if (!capacitadoId || capacitadoId === 'me') {
+      return apiService.getBlob(`/programas/${id}/mi-certificado`);
+    }
+    return apiService.getBlob(`/programas/${id}/capacitados/${capacitadoId}/certificado`);
+  },
+
+  getMiDashboard: async (): Promise<EmpleadoDashboardDTO> => {
+    return apiService.get<EmpleadoDashboardDTO>('/programas/mi-dashboard');
+  },
+
+  getMiProgramaDetalle: async (id: number | string): Promise<EmpleadoProgramaDetalleDTO> => {
+    return apiService.get<EmpleadoProgramaDetalleDTO>(`/programas/mis-programas/${id}`);
+  },
+
+  habilitarIntentosAdicionales: async (id: number | string, capacitadoId: number | string): Promise<AsignacionProgramaResponseDTO> => {
+    return apiService.post<AsignacionProgramaResponseDTO>(`/programas/${id}/capacitados/${capacitadoId}/habilitar-intentos`);
+  },
+
+  getMisCertificados: async (): Promise<EmpleadoCertificadoDTO[]> => {
+    return apiService.get<EmpleadoCertificadoDTO[]>('/programas/mis-certificados');
+  },
 };
+

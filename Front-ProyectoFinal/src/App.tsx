@@ -11,7 +11,7 @@ function App() {
     <ThemeContextProvider>
       <QueryProvider>
         <AuthProvider>
-          <BrowserRouter>
+          <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <Toaster position="top-right" richColors />
             <div className="min-h-screen w-full p-0 bg-background text-foreground" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
               <Suspense fallback={<Loader variant="container" />}>

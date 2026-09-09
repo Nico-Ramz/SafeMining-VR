@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Info, Lock, Shield, Building2, User, KeyRound, CheckCircle2 } from "lucide-react";
 import { colors } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
@@ -12,18 +12,40 @@ import { PasswordRequirements } from "../shared/PasswordRequirements";
 export function MyProfile() {
   const { user } = useAuth();
 
-  // Extraer nombre y apellido del usuario o username
-  const rawName = user?.name || user?.username || "Carlos Mendoza";
-  const nameParts = rawName.split(" ");
-  const initialFirstName = nameParts[0] || "Carlos";
-  const initialLastName = nameParts.slice(1).join(" ") || "Mendoza";
-
   const [form, setForm] = useState({
-    firstName: initialFirstName,
-    lastName: initialLastName,
-    email: user?.email || "demo@safemining.com",
-    empresa: user?.company || user?.nombreEmpresa || "Minera Andina S.A.",
+    firstName: "",
+    lastName: "",
+    email: "",
+    empresa: "",
   });
+
+  const [loadingProfile, setLoadingProfile] = useState(true);
+
+  useEffect(() => {
+    ProfileService.getMyProfile()
+      .then(p => {
+        setForm({
+          firstName: p.nombre || p.username || "",
+          lastName: (p.apellido && p.apellido !== "Empleado" && p.apellido !== "Coordinador") ? p.apellido : "",
+          email: p.email || "",
+          empresa: p.empresa || "SafeMining VR",
+        });
+      })
+      .catch(err => {
+        console.error("Error al cargar perfil:", err);
+        const rawName = user?.name || user?.username || "";
+        const nameParts = rawName.split(" ");
+        setForm({
+          firstName: nameParts[0] || "",
+          lastName: nameParts.slice(1).join(" ") || "",
+          email: user?.email || "",
+          empresa: user?.company || "SafeMining VR",
+        });
+      })
+      .finally(() => {
+        setLoadingProfile(false);
+      });
+  }, [user]);
 
   const [passwords, setPasswords] = useState({
     current: "",
@@ -35,7 +57,7 @@ export function MyProfile() {
   const [savingPassword, setSavingPassword] = useState(false);
 
   // Calcular iniciales para el avatar
-  const initials = `${form.firstName.charAt(0) || "C"}${form.lastName.charAt(0) || "M"}`.toUpperCase();
+  const initials = `${(form.firstName || "U").charAt(0)}${(form.lastName || form.firstName || "").charAt(1) || ""}`.toUpperCase();
 
   // Mapear rol a nombre amigable en español
   const getRoleLabel = () => {
