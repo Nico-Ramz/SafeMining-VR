@@ -1,0 +1,834 @@
+package org.example.service;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.example.dto.*;
+import org.example.entity.*;
+import org.example.repository.*;
+import org.example.security.entity.AppUser;
+import org.example.security.repository.UserRepository;
+import org.example.security.service.EmailService;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ProgresoProgramaService {
+
+    private final ProgramaRepository programaRepository;
+    private final CapacitadoProgramaRepository capacitadoProgramaRepository;
+    private final EstadoCapacitadoProgramaRepository estadoCapacitadoProgramaRepository;
+    private final CapacitadoRepository capacitadoRepository;
+    private final UserRepository userRepository;
+    private final NotificacionesRepository notificacionesRepository;
+    private final IntentoExamenCapacitadoRepository intentoExamenCapacitadoRepository;
+    private final IntentoCapacitacionCapacitadoRepository intentoCapacitacionCapacitadoRepository;
+    private final EmailService emailService;
+
+    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("d MMM, yyyy", Locale.forLanguageTag("es-ES"));
+
+    // =========================================================================
+    // 1. EVALUAR Y ACTUALIZAR PROGRESO DEL PROGRAMA (HU-106, HU-107)
+    // =========================================================================
+
+    @Transactional
+    public CapacitadoPrograma evaluarYActualizarProgresoPrograma(Long idPrograma, Long idCapacitado) {
+        Programa p = programaRepository.findById(idPrograma)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Programa no encontrado con ID: " + idPrograma));
+
+        CapacitadoPrograma cp = capacitadoProgramaRepository
+                .findByProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(idPrograma, idCapacitado)
+                .orElse(null);
+
+        if (cp == null) {
+            log.warn("No existe asignación activa para capacitado #{} en programa #{}", idCapacitado, idPrograma);
+            return null;
+        }
+
+        int totalObligatorios = 0;
+        int obligatoriosAprobados = 0;
+        boolean algunObligatorioAgotado = false;
+        int totalIntentosRealizados = 0;
+
+        List<Float> notasExamenes = new ArrayList<>();
+        List<Float> notasSimulaciones = new ArrayList<>();
+
+        if (p.getProgramaExamenes() != null) {
+            for (ProgramaExamen pe : p.getProgramaExamenes()) {
+                if (pe.getFechaBajaPE() == null && pe.getExamen() != null) {
+                    boolean oblig = Boolean.TRUE.equals(pe.getObligatorioProgramaExamen());
+                    if (oblig) totalObligatorios++;
+                    int maxIntentos = pe.getMaxIntentosProgramaExamen() != null ? pe.getMaxIntentosProgramaExamen() : 3;
+
+                    List<IntentoExamenCapacitado> intentos = intentoExamenCapacitadoRepository
+                            .findByProgramaExamenIdProgramaExamenAndCapacitadoIdCapacitadoAndFechaBajaIECIsNullOrderByNumeroIntentoExamenDesc(pe.getIdProgramaExamen(), idCapacitado);
+
+                    int nroIntentos = intentos != null ? intentos.size() : 0;
+                    totalIntentosRealizados += nroIntentos;
+
+                    Float mejorNota = null;
+                    boolean aprobado = false;
+
+                    if (intentos != null) {
+                        for (IntentoExamenCapacitado iec : intentos) {
+                            if (iec.getResultadoIntentoExamen() != null && iec.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen() != null) {
+                                float puntaje = iec.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen();
+                                if (mejorNota == null || puntaje > mejorNota) {
+                                    mejorNota = puntaje;
+                                }
+                                float notaMinima = pe.getNotaMinimaProgramaExamen() != null ? pe.getNotaMinimaProgramaExamen() : 75.0f;
+                                if (puntaje >= notaMinima || (iec.getEstadoIntentoExamen() != null &&
+                                        "APROBADO".equalsIgnoreCase(iec.getEstadoIntentoExamen().getCodigoEstadoIntentoExamen()))) {
+                                    aprobado = true;
+                                }
+                            }
+                        }
+                    }
+
+                    if (mejorNota != null) notasExamenes.add(mejorNota);
+                    if (aprobado) {
+                        if (oblig) obligatoriosAprobados++;
+                    } else if (nroIntentos >= maxIntentos) {
+                        if (oblig) algunObligatorioAgotado = true;
+                    }
+                }
+            }
+        }
+
+        if (p.getProgramaCapacitaciones() != null) {
+            for (ProgramaCapacitacion pc : p.getProgramaCapacitaciones()) {
+                if (pc.getFechaBajaPC() == null && pc.getCapacitacion() != null) {
+                    boolean oblig = Boolean.TRUE.equals(pc.getObligatoriaPC());
+                    if (oblig) totalObligatorios++;
+                    int maxIntentos = pc.getMaxIntentosPC() != null ? pc.getMaxIntentosPC() : 3;
+
+                    List<IntentoCapacitacionCapacitado> intentos = intentoCapacitacionCapacitadoRepository
+                            .findByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNullOrderByNroDeIntentoDesc(pc.getIdProgramaCapacitacion(), idCapacitado);
+
+                    int nroIntentos = intentos != null ? intentos.size() : 0;
+                    totalIntentosRealizados += nroIntentos;
+
+                    Float mejorNota = null;
+                    boolean aprobado = false;
+
+                    if (intentos != null) {
+                        for (IntentoCapacitacionCapacitado icc : intentos) {
+                            if (icc.getNotaIntento() != null) {
+                                float puntaje = icc.getNotaIntento();
+                                if (mejorNota == null || puntaje > mejorNota) {
+                                    mejorNota = puntaje;
+                                }
+                                if (icc.getEstadoIntentoCapacitacionCapacitado() != null &&
+                                        "APROBADO".equalsIgnoreCase(icc.getEstadoIntentoCapacitacionCapacitado().getCodigoEstadoIntentoCC())) {
+                                    aprobado = true;
+                                }
+                            }
+                        }
+                    }
+
+                    if (mejorNota != null) notasSimulaciones.add(mejorNota);
+                    if (aprobado) {
+                        if (oblig) obligatoriosAprobados++;
+                    } else if (nroIntentos >= maxIntentos) {
+                        if (oblig) algunObligatorioAgotado = true;
+                    }
+                }
+            }
+        }
+
+        if (!notasExamenes.isEmpty()) {
+            float suma = 0.0f;
+            for (Float n : notasExamenes) suma += n;
+            cp.setNotaExamen(Math.round((suma / notasExamenes.size()) * 10.0f) / 10.0f);
+        }
+        if (!notasSimulaciones.isEmpty()) {
+            float suma = 0.0f;
+            for (Float n : notasSimulaciones) suma += n;
+            cp.setNotaSimulacion(Math.round((suma / notasSimulaciones.size()) * 10.0f) / 10.0f);
+        }
+
+        float notaFinal = 0.0f;
+        if (cp.getNotaExamen() != null && cp.getNotaSimulacion() != null) {
+            notaFinal = Math.round(((cp.getNotaExamen() + cp.getNotaSimulacion()) / 2.0f) * 10.0f) / 10.0f;
+        } else if (cp.getNotaExamen() != null) notaFinal = cp.getNotaExamen();
+        else if (cp.getNotaSimulacion() != null) notaFinal = cp.getNotaSimulacion();
+        cp.setNotaFinalCapacitadoP(notaFinal);
+
+        if (totalObligatorios > 0 && obligatoriosAprobados == totalObligatorios) {
+            EstadoCapacitadoPrograma estadoCompletado = getOrCreateEstadoCapacitadoPrograma("COMPLETADO", "Completado");
+            cp.setEstadoCapacitadoPrograma(estadoCompletado);
+            if (cp.getFechaFinCapacitadoP() == null) cp.setFechaFinCapacitadoP(LocalDateTime.now());
+            
+            if (cp.getCapacitado() != null && cp.getCapacitado().getUsuario() != null) {
+                String empEmail = cp.getCapacitado().getUsuario().getEmail();
+                String empNombre = (cp.getCapacitado().getNombreCapacitado() != null ? cp.getCapacitado().getNombreCapacitado() : "") + " " +
+                        (cp.getCapacitado().getApellidoCapacitado() != null ? cp.getCapacitado().getApellidoCapacitado() : "");
+                Notificaciones notif = Notificaciones.builder()
+                        .tituloN("¡Felicitaciones! Has completado el programa: " + p.getNombrePrograma())
+                        .descripcionN("Has completado satisfactoriamente el programa '" + p.getNombrePrograma() + "' con nota final " + notaFinal + "/100. Tu certificado ya está disponible.")
+                        .fechaNotificacion(LocalDateTime.now())
+                        .usuario(cp.getCapacitado().getUsuario())
+                        .programa(p)
+                        .build();
+                notificacionesRepository.save(notif);
+                if (empEmail != null && !empEmail.isBlank()) {
+                    emailService.sendNotificationEmail(empEmail, "¡Felicitaciones! Has aprobado el programa: " + p.getNombrePrograma(), "¡Programa de Capacitación Aprobado con Éxito!", "<p>Hola <strong>" + empNombre.trim() + "</strong>,</p><p>¡Felicitaciones! Has completado y aprobado satisfactoriamente todos los módulos del programa <strong>" + p.getNombrePrograma() + "</strong>.</p><p>Tu calificación final es de <strong>" + notaFinal + "/100</strong>.</p><p>Tu <strong>Certificado Oficial</strong> se encuentra disponible para su descarga en la sección <em>Mis Certificados</em>.</p>");
+                }
+            }
+            if (p.getCoordinadorProgramas() != null) {
+                String empNombre = cp.getCapacitado() != null ? (cp.getCapacitado().getNombreCapacitado() + " " + cp.getCapacitado().getApellidoCapacitado()).trim() : "Empleado";
+                for (CoordinadorPrograma coordP : p.getCoordinadorProgramas()) {
+                    if (coordP.getFechaBajaCP() == null && coordP.getCoordinador() != null && coordP.getCoordinador().getUsuario() != null && coordP.getCoordinador().getUsuario().getEmail() != null) {
+                        emailService.sendNotificationEmail(coordP.getCoordinador().getUsuario().getEmail(), "Empleado Completó Programa: " + p.getNombrePrograma(), "Finalización de Programa de Capacitación", "<p>El empleado <strong>" + empNombre + "</strong> ha completado exitosamente el programa <strong>" + p.getNombrePrograma() + "</strong> con calificación final de " + notaFinal + "/100.</p>");
+                    }
+                }
+            }
+        } else if (algunObligatorioAgotado) {
+            EstadoCapacitadoPrograma estadoReprobado = getOrCreateEstadoCapacitadoPrograma("REPROBADO", "Reprobado");
+            cp.setEstadoCapacitadoPrograma(estadoReprobado);
+            if (cp.getFechaFinCapacitadoP() == null) cp.setFechaFinCapacitadoP(LocalDateTime.now());
+            if (cp.getCapacitado() != null && cp.getCapacitado().getUsuario() != null) {
+                String empEmail = cp.getCapacitado().getUsuario().getEmail();
+                String empNombre = (cp.getCapacitado().getNombreCapacitado() != null ? cp.getCapacitado().getNombreCapacitado() : "") + " " +
+                        (cp.getCapacitado().getApellidoCapacitado() != null ? cp.getCapacitado().getApellidoCapacitado() : "");
+                Notificaciones notif = Notificaciones.builder()
+                        .tituloN("Programa de Capacitación Reprobado")
+                        .descripcionN("Has agotado los intentos máximos permitidos en el programa '" + p.getNombrePrograma() + "'. Consulta con tu coordinador para más información.")
+                        .fechaNotificacion(LocalDateTime.now())
+                        .usuario(cp.getCapacitado().getUsuario())
+                        .programa(p)
+                        .build();
+                notificacionesRepository.save(notif);
+                if (empEmail != null && !empEmail.isBlank()) {
+                    emailService.sendNotificationEmail(empEmail, "Programa No Aprobado: " + p.getNombrePrograma(), "Programa Reprobado por Intentos Agotados", "<p>Hola <strong>" + empNombre.trim() + "</strong>,</p><p>Has agotado los intentos máximos disponibles en el programa <strong>" + p.getNombrePrograma() + "</strong>.</p><p>Puedes comunicarte con tu coordinador para solicitar habilitación de intentos adicionales.</p>");
+                }
+            }
+            if (p.getCoordinadorProgramas() != null) {
+                String empNombre = cp.getCapacitado() != null ? (cp.getCapacitado().getNombreCapacitado() + " " + cp.getCapacitado().getApellidoCapacitado()).trim() : "Empleado";
+                for (CoordinadorPrograma coordP : p.getCoordinadorProgramas()) {
+                    if (coordP.getFechaBajaCP() == null && coordP.getCoordinador() != null && coordP.getCoordinador().getUsuario() != null && coordP.getCoordinador().getUsuario().getEmail() != null) {
+                        emailService.sendNotificationEmail(coordP.getCoordinador().getUsuario().getEmail(), "Empleado Reprobó Programa: " + p.getNombrePrograma(), "Programa Reprobado por Intentos Agotados", "<p>El empleado <strong>" + empNombre + "</strong> ha agotado los intentos en el programa <strong>" + p.getNombrePrograma() + "</strong> sin alcanzar la aprobación de los módulos obligatorios.</p>");
+                    }
+                }
+            }
+        } else if (totalIntentosRealizados > 0) {
+            cp.setEstadoCapacitadoPrograma(getOrCreateEstadoCapacitadoPrograma("EN_PROGRESO", "En progreso"));
+        }
+        return capacitadoProgramaRepository.save(cp);
+    }
+
+    // =========================================================================
+    // 2. OBTENER PROGRESO DE EMPLEADOS PARA COORDINADORES (HU-103)
+    // =========================================================================
+
+    @Transactional(readOnly = true)
+    public List<EmpleadoProgresoDTO> obtenerProgresoPrograma(Long id, Authentication authentication) {
+        Programa p = programaRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Programa no encontrado con ID: " + id));
+
+        List<CapacitadoPrograma> inscriptos = capacitadoProgramaRepository.findByProgramaIdProgramaAndFechaBajaCapacitadoPIsNull(id);
+
+        List<EmpleadoProgresoDTO> resultado = new ArrayList<>();
+
+        for (CapacitadoPrograma cp : inscriptos) {
+            Capacitado c = cp.getCapacitado();
+            if (c == null || c.getFechaBajaCapacitado() != null) continue;
+
+            String nom = c.getNombreCapacitado() != null ? c.getNombreCapacitado().trim() : "";
+            if (nom.toLowerCase().endsWith(" empleado")) {
+                nom = nom.substring(0, nom.length() - 9).trim();
+            }
+            if ("Empleado".equalsIgnoreCase(nom)) nom = "";
+            String ape = (c.getApellidoCapacitado() != null && !c.getApellidoCapacitado().isBlank()
+                    && !"Empleado".equalsIgnoreCase(c.getApellidoCapacitado().trim()))
+                    ? " " + c.getApellidoCapacitado().trim() : "";
+            String nombreCompleto = (nom + ape).trim();
+            if (nombreCompleto.isEmpty()) {
+                nombreCompleto = (c.getUsuario() != null && c.getUsuario().getUsername() != null)
+                        ? c.getUsuario().getUsername()
+                        : "Empleado";
+            }
+            String estadoCP = cp.getEstadoCapacitadoPrograma() != null
+                    ? cp.getEstadoCapacitadoPrograma().getNombreEstadoCP()
+                    : "Sin comenzar";
+
+            boolean completado = "COMPLETADO".equalsIgnoreCase(
+                    cp.getEstadoCapacitadoPrograma() != null ? cp.getEstadoCapacitadoPrograma().getCodigoEstadoCP() : ""
+            );
+
+            List<EmpleadoProgresoItemDTO> items = new ArrayList<>();
+            int totalItems = 0;
+            int itemsCompletados = 0;
+            int totalExamenesRespondidos = 0;
+            LocalDateTime fechaUltimaActividad = cp.getFechaInicioCapacitadoP();
+
+            // 1. Simulaciones del Programa
+            for (ProgramaCapacitacion pc : p.getProgramaCapacitaciones()) {
+                if (pc.getFechaBajaPC() == null && pc.getCapacitacion() != null) {
+                    totalItems++;
+                    List<IntentoCapacitacionCapacitado> intentosSim = intentoCapacitacionCapacitadoRepository
+                            .findByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNullOrderByNroDeIntentoDesc(pc.getIdProgramaCapacitacion(), c.getIdCapacitado());
+                    int nroIntentosSim = intentosSim != null ? intentosSim.size() : 0;
+                    Float mejorNotaSim = null;
+                    boolean simAprobada = false;
+                    LocalDateTime ultimaFechaSim = null;
+
+                    if (intentosSim != null && !intentosSim.isEmpty()) {
+                        for (IntentoCapacitacionCapacitado icc : intentosSim) {
+                            if (icc.getNotaIntento() != null) {
+                                float puntaje = icc.getNotaIntento();
+                                if (mejorNotaSim == null || puntaje > mejorNotaSim) {
+                                    mejorNotaSim = puntaje;
+                                }
+                            }
+                            if (icc.getEstadoIntentoCapacitacionCapacitado() != null &&
+                                    "APROBADO".equalsIgnoreCase(icc.getEstadoIntentoCapacitacionCapacitado().getCodigoEstadoIntentoCC())) {
+                                simAprobada = true;
+                            }
+                            if (icc.getFechaInicioIntentoCC() != null) {
+                                if (ultimaFechaSim == null || icc.getFechaInicioIntentoCC().isAfter(ultimaFechaSim)) {
+                                    ultimaFechaSim = icc.getFechaInicioIntentoCC();
+                                }
+                            }
+                        }
+                    }
+
+                    if (completado) {
+                        simAprobada = true;
+                        if (nroIntentosSim == 0) nroIntentosSim = 1;
+                        if (mejorNotaSim == null && cp.getNotaSimulacion() != null) {
+                            mejorNotaSim = cp.getNotaSimulacion();
+                        }
+                    }
+
+                    if (simAprobada) itemsCompletados++;
+
+                    items.add(EmpleadoProgresoItemDTO.builder()
+                            .nombreItem(pc.getCapacitacion().getNombreCapacitacion())
+                            .tipo("VR Sim")
+                            .resultado(simAprobada ? "Aprobado" : "Pendiente")
+                            .intentosUtilizados(nroIntentosSim)
+                            .intentosMaximos(pc.getMaxIntentosPC())
+                            .mejorNota(mejorNotaSim)
+                            .fechaCompletado(simAprobada && ultimaFechaSim != null ? ultimaFechaSim.format(DATE_FORMATTER) : (simAprobada && cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : null))
+                            .build());
+                }
+            }
+
+            // 2. Exámenes del Programa
+            for (ProgramaExamen pe : p.getProgramaExamenes()) {
+                if (pe.getFechaBajaPE() == null && pe.getExamen() != null) {
+                    totalItems++;
+                    List<IntentoExamenCapacitado> intentos = intentoExamenCapacitadoRepository
+                            .findByProgramaExamenIdProgramaExamenAndCapacitadoIdCapacitadoAndFechaBajaIECIsNullOrderByNumeroIntentoExamenDesc(pe.getIdProgramaExamen(), c.getIdCapacitado());
+
+                    int nroIntentos = intentos != null ? intentos.size() : 0;
+                    totalExamenesRespondidos += nroIntentos;
+
+                    Float mejorNota = null;
+                    boolean aprobado = false;
+                    LocalDateTime ultimaFechaIntento = null;
+
+                    if (intentos != null && !intentos.isEmpty()) {
+                        for (IntentoExamenCapacitado iec : intentos) {
+                            if (iec.getResultadoIntentoExamen() != null && iec.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen() != null) {
+                                float puntaje = iec.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen();
+                                if (mejorNota == null || puntaje > mejorNota) {
+                                    mejorNota = puntaje;
+                                }
+                            }
+                            if (iec.getEstadoIntentoExamen() != null && "APROBADO".equalsIgnoreCase(iec.getEstadoIntentoExamen().getCodigoEstadoIntentoExamen())) {
+                                aprobado = true;
+                            }
+                            if (iec.getFechaInicioIEC() != null) {
+                                if (ultimaFechaIntento == null || iec.getFechaInicioIEC().isAfter(ultimaFechaIntento)) {
+                                    ultimaFechaIntento = iec.getFechaInicioIEC();
+                                }
+                            }
+                        }
+                    }
+
+                    if (completado) {
+                        aprobado = true;
+                        if (nroIntentos == 0) nroIntentos = 1;
+                        if (mejorNota == null && cp.getNotaExamen() != null) {
+                            mejorNota = cp.getNotaExamen();
+                        }
+                    }
+
+                    if (aprobado) {
+                        itemsCompletados++;
+                    }
+
+                    String resultadoItem;
+                    if (aprobado) {
+                        resultadoItem = "Aprobado";
+                    } else if (nroIntentos >= (pe.getMaxIntentosProgramaExamen() != null ? pe.getMaxIntentosProgramaExamen() : 1)) {
+                        resultadoItem = "Bloqueado";
+                    } else if (nroIntentos > 0) {
+                        resultadoItem = "Desaprobado";
+                    } else {
+                        resultadoItem = "Pendiente";
+                    }
+
+                    if (ultimaFechaIntento != null && (fechaUltimaActividad == null || ultimaFechaIntento.isAfter(fechaUltimaActividad))) {
+                        fechaUltimaActividad = ultimaFechaIntento;
+                    }
+
+                    items.add(EmpleadoProgresoItemDTO.builder()
+                            .nombreItem(pe.getExamen().getNombreExamen())
+                            .tipo("Exam")
+                            .resultado(resultadoItem)
+                            .intentosUtilizados(nroIntentos)
+                            .intentosMaximos(pe.getMaxIntentosProgramaExamen())
+                            .mejorNota(mejorNota)
+                            .fechaCompletado(ultimaFechaIntento != null ? ultimaFechaIntento.format(DATE_FORMATTER) : (completado && cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : null))
+                            .build());
+                }
+            }
+
+            int progresoPct = completado ? 100 : (totalItems > 0 ? Math.round(((float) itemsCompletados / totalItems) * 100) : 0);
+
+            String strUltimaActividad = "Sin actividad";
+            if (cp.getFechaFinCapacitadoP() != null) {
+                strUltimaActividad = cp.getFechaFinCapacitadoP().format(DATE_FORMATTER);
+            } else if (fechaUltimaActividad != null) {
+                strUltimaActividad = fechaUltimaActividad.format(DATE_FORMATTER);
+            }
+
+            resultado.add(EmpleadoProgresoDTO.builder()
+                    .idEmpleado(c.getIdCapacitado())
+                    .nombreCompleto(nombreCompleto)
+                    .email(c.getEmailCapacitado())
+                    .estado(estadoCP)
+                    .porcentajeProgreso(progresoPct)
+                    .sesionesVREjecutadas(completado ? p.getProgramaCapacitaciones().size() : 0)
+                    .examenesRespondidos(completado ? Math.max(totalExamenesRespondidos, p.getProgramaExamenes().size()) : totalExamenesRespondidos)
+                    .ultimaActividad(strUltimaActividad)
+                    .certificadoDisponible(completado)
+                    .asignacionActiva(cp.getFechaBajaCapacitadoP() == null)
+                    .items(items)
+                    .build());
+        }
+
+        return resultado;
+    }
+
+    // =========================================================================
+    // 3. DASHBOARD Y CONSULTA DE PROGRAMAS DE EMPLEADO (HU-106)
+    // =========================================================================
+
+    @Transactional
+    public EmpleadoDashboardDTO obtenerDashboardEmpleado(Authentication authentication) {
+        AppUser currentUser = getCurrentUser(authentication);
+        Capacitado capacitado = getCapacitadoParaUsuario(currentUser);
+
+        List<CapacitadoPrograma> asignaciones = capacitadoProgramaRepository
+                .findByCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(capacitado.getIdCapacitado());
+
+        int completados = 0;
+        int simsPendientes = 0;
+        List<EmpleadoProgramaResumenDTO> programasResumen = new ArrayList<>();
+
+        if (asignaciones != null) {
+            for (CapacitadoPrograma cp : asignaciones) {
+                Programa p = cp.getPrograma();
+                if (p == null || p.getFechaBajaPrograma() != null) continue;
+
+                String codigoEstadoCP = cp.getEstadoCapacitadoPrograma() != null
+                        ? cp.getEstadoCapacitadoPrograma().getCodigoEstadoCP()
+                        : "SIN_COMENZAR";
+                String nombreEstado = cp.getEstadoCapacitadoPrograma() != null
+                        ? cp.getEstadoCapacitadoPrograma().getNombreEstadoCP()
+                        : "No iniciado";
+
+                boolean esCompletado = "COMPLETADO".equalsIgnoreCase(codigoEstadoCP);
+                if (esCompletado) {
+                    completados++;
+                }
+
+                int totalModulos = 0;
+                int modulosAprobados = 0;
+
+                if (p.getProgramaCapacitaciones() != null) {
+                    for (ProgramaCapacitacion pc : p.getProgramaCapacitaciones()) {
+                        if (pc.getFechaBajaPC() == null && pc.getCapacitacion() != null) {
+                            totalModulos++;
+                            boolean simAprobada = esCompletado || intentoCapacitacionCapacitadoRepository
+                                    .existsByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndEstadoIntentoCapacitacionCapacitadoCodigoEstadoIntentoCCAndFechaBajaIntentoCCIsNull(pc.getIdProgramaCapacitacion(), capacitado.getIdCapacitado(), "APROBADO");
+                            if (simAprobada) {
+                                modulosAprobados++;
+                            } else {
+                                simsPendientes++;
+                            }
+                        }
+                    }
+                }
+
+                if (p.getProgramaExamenes() != null) {
+                    for (ProgramaExamen pe : p.getProgramaExamenes()) {
+                        if (pe.getFechaBajaPE() == null && pe.getExamen() != null) {
+                            totalModulos++;
+                            if (esCompletado) {
+                                modulosAprobados++;
+                            } else {
+                                boolean aprobado = intentoExamenCapacitadoRepository
+                                        .existsByProgramaExamenIdProgramaExamenAndCapacitadoIdCapacitadoAndEstadoIntentoExamenCodigoEstadoIntentoExamenAndFechaBajaIECIsNull(pe.getIdProgramaExamen(), capacitado.getIdCapacitado(), "APROBADO");
+                                if (aprobado) modulosAprobados++;
+                            }
+                        }
+                    }
+                }
+
+                int progresoPct = esCompletado ? 100 : (totalModulos > 0 ? Math.round(((float) modulosAprobados / totalModulos) * 100) : 0);
+
+                Long diasRestantes = null;
+                if (p.getFechaFinEstimadaPrograma() != null) {
+                    diasRestantes = ChronoUnit.DAYS.between(LocalDate.now(), p.getFechaFinEstimadaPrograma());
+                }
+
+                LocalDate today = LocalDate.now();
+                boolean noIniciado = p.getFechaInicioPrograma() != null && today.isBefore(p.getFechaInicioPrograma());
+                boolean finalizado = p.getFechaFinEstimadaPrograma() != null && today.isAfter(p.getFechaFinEstimadaPrograma());
+                boolean alertaDias = diasRestantes != null && diasRestantes <= 7 && diasRestantes >= 0;
+                boolean alertaUrgente = diasRestantes != null && diasRestantes <= 3 && diasRestantes >= 0;
+
+                programasResumen.add(EmpleadoProgramaResumenDTO.builder()
+                        .id(p.getIdPrograma())
+                        .name(p.getNombrePrograma())
+                        .description(p.getDescripcionPrograma())
+                        .status(nombreEstado)
+                        .progress(progresoPct)
+                        .deadline(p.getFechaFinEstimadaPrograma() != null ? p.getFechaFinEstimadaPrograma().format(DATE_FORMATTER) : "Sin fecha límite")
+                        .daysLeft(diasRestantes)
+                        .date(p.getFechaInicioPrograma() != null ? p.getFechaInicioPrograma().toString() : "")
+                        .startDate(p.getFechaInicioPrograma() != null ? p.getFechaInicioPrograma().format(DATE_FORMATTER) : "")
+                        .endDate(p.getFechaFinEstimadaPrograma() != null ? p.getFechaFinEstimadaPrograma().format(DATE_FORMATTER) : "")
+                        .noIniciadoPorFecha(noIniciado)
+                        .finalizadoPorFecha(finalizado)
+                        .alertaDias(alertaDias)
+                        .alertaUrgente(alertaUrgente)
+                        .build());
+            }
+        }
+
+        // Certificados obtenidos: incluye todos los programas completados históricos
+        int certificados = (int) capacitadoProgramaRepository.findByCapacitadoIdCapacitado(capacitado.getIdCapacitado()).stream()
+                .filter(cp -> cp.getEstadoCapacitadoPrograma() != null &&
+                        "COMPLETADO".equalsIgnoreCase(cp.getEstadoCapacitadoPrograma().getCodigoEstadoCP()) &&
+                        cp.getPrograma() != null && cp.getPrograma().getFechaBajaPrograma() == null)
+                .count();
+
+        return EmpleadoDashboardDTO.builder()
+                .programasCompletados(completados)
+                .simulacionesPendientes(simsPendientes)
+                .certificadosObtenidos(certificados)
+                .programas(programasResumen)
+                .build();
+    }
+
+    // =========================================================================
+    // 4. DETALLE DE PROGRAMA PARA EL EMPLEADO (HU-106)
+    // =========================================================================
+
+    @Transactional
+    public EmpleadoProgramaDetalleDTO obtenerDetalleProgramaEmpleado(Long programaId, Authentication authentication) {
+        AppUser currentUser = getCurrentUser(authentication);
+        Capacitado capacitado = getCapacitadoParaUsuario(currentUser);
+
+        CapacitadoPrograma cp = capacitadoProgramaRepository
+                .findByProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(programaId, capacitado.getIdCapacitado())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Programa no encontrado o no asignado a este empleado."));
+
+        Programa p = cp.getPrograma();
+        if (p == null || p.getFechaBajaPrograma() != null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Programa dado de baja o no disponible.");
+        }
+
+        String nombreEstado = cp.getEstadoCapacitadoPrograma() != null
+                ? cp.getEstadoCapacitadoPrograma().getNombreEstadoCP()
+                : "No iniciado";
+        boolean esCompletado = cp.getEstadoCapacitadoPrograma() != null &&
+                "COMPLETADO".equalsIgnoreCase(cp.getEstadoCapacitadoPrograma().getCodigoEstadoCP());
+
+        String coordinadorNombre = p.getCoordinadorProgramas() != null ? p.getCoordinadorProgramas().stream()
+                .filter(cprog -> cprog.getFechaBajaCP() == null && cprog.getCoordinador() != null)
+                .map(cprog -> cprog.getCoordinador().getNombreCoordinador() + " " + cprog.getCoordinador().getApellidoCoordinador())
+                .findFirst()
+                .orElse("Coordinador del Programa") : "Coordinador del Programa";
+
+        List<EmpleadoItemDetalleDTO> rawItems = new ArrayList<>();
+
+        for (ProgramaCapacitacion pc : p.getProgramaCapacitaciones()) {
+            if (pc.getFechaBajaPC() == null && pc.getCapacitacion() != null) {
+                int maxIntentos = pc.getMaxIntentosPC() != null ? pc.getMaxIntentosPC() : 3;
+                List<IntentoCapacitacionCapacitado> intentos = intentoCapacitacionCapacitadoRepository
+                        .findByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNullOrderByNroDeIntentoDesc(pc.getIdProgramaCapacitacion(), capacitado.getIdCapacitado());
+
+                int nroIntentos = intentos != null ? intentos.size() : 0;
+                Float mejorNota = null;
+                boolean aprobado = false;
+                LocalDateTime ultimaFecha = null;
+
+                if (intentos != null) {
+                    for (IntentoCapacitacionCapacitado icc : intentos) {
+                        if (icc.getNotaIntento() != null) {
+                            float puntaje = icc.getNotaIntento();
+                            if (mejorNota == null || puntaje > mejorNota) {
+                                mejorNota = puntaje;
+                            }
+                        }
+                        if (icc.getEstadoIntentoCapacitacionCapacitado() != null &&
+                                "APROBADO".equalsIgnoreCase(icc.getEstadoIntentoCapacitacionCapacitado().getCodigoEstadoIntentoCC())) {
+                            aprobado = true;
+                        }
+                        if (icc.getFechaInicioIntentoCC() != null && (ultimaFecha == null || icc.getFechaInicioIntentoCC().isAfter(ultimaFecha))) {
+                            ultimaFecha = icc.getFechaInicioIntentoCC();
+                        }
+                    }
+                }
+
+                if (intentos != null && !intentos.isEmpty()) {
+                    // El estado y nota se derivan de los intentos reales registrados
+                } else if (esCompletado) {
+                    aprobado = true;
+                    if (nroIntentos == 0) nroIntentos = 1;
+                    if (mejorNota == null) mejorNota = cp.getNotaSimulacion() != null ? cp.getNotaSimulacion() : 100.0f;
+                }
+
+                String itemStatus;
+                if (aprobado) {
+                    itemStatus = "aprobado";
+                } else if (nroIntentos >= maxIntentos) {
+                    itemStatus = "agotado";
+                } else if (nroIntentos > 0) {
+                    itemStatus = "en progreso";
+                } else {
+                    itemStatus = "pendiente";
+                }
+                Capacitacion capItem = pc.getCapacitacion();
+                if (intentos != null && !intentos.isEmpty()) {
+                    for (IntentoCapacitacionCapacitado icc : intentos) {
+                        if (icc.getCapacitacion() != null) {
+                            capItem = icc.getCapacitacion();
+                            break;
+                        }
+                    }
+                }
+
+                rawItems.add(EmpleadoItemDetalleDTO.builder()
+                        .id(pc.getIdProgramaCapacitacion())
+                        .itemId(capItem.getIdCapacitacion())
+                        .type("simulation")
+                        .name(capItem.getNombreCapacitacion())
+                        .order(pc.getOrdenPC() != null ? pc.getOrdenPC() : 0)
+                        .isMandatory(Boolean.TRUE.equals(pc.getObligatoriaPC()))
+                        .status(itemStatus)
+                        .attempts(nroIntentos)
+                        .maxAttempts(maxIntentos)
+                        .bestScore(mejorNota)
+                        .locked(false)
+                        .lastAttemptDate(ultimaFecha != null ? ultimaFecha.format(DATE_FORMATTER) : (esCompletado && cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : null))
+                        .build());
+            }
+        }
+
+        for (ProgramaExamen pe : p.getProgramaExamenes()) {
+            if (pe.getFechaBajaPE() == null && pe.getExamen() != null) {
+                int maxIntentos = pe.getMaxIntentosProgramaExamen() != null ? pe.getMaxIntentosProgramaExamen() : 3;
+                List<IntentoExamenCapacitado> intentos = intentoExamenCapacitadoRepository
+                        .findByProgramaExamenIdProgramaExamenAndCapacitadoIdCapacitadoAndFechaBajaIECIsNullOrderByNumeroIntentoExamenDesc(pe.getIdProgramaExamen(), capacitado.getIdCapacitado());
+
+                int nroIntentos = intentos != null ? intentos.size() : 0;
+                Float mejorNota = null;
+                boolean aprobado = false;
+                LocalDateTime ultimaFecha = null;
+
+                if (intentos != null) {
+                    for (IntentoExamenCapacitado iec : intentos) {
+                        if (iec.getResultadoIntentoExamen() != null && iec.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen() != null) {
+                            float puntaje = iec.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen();
+                            if (mejorNota == null || puntaje > mejorNota) {
+                                mejorNota = puntaje;
+                            }
+                        }
+                        if (iec.getEstadoIntentoExamen() != null &&
+                                "APROBADO".equalsIgnoreCase(iec.getEstadoIntentoExamen().getCodigoEstadoIntentoExamen())) {
+                            aprobado = true;
+                        }
+                        if (iec.getFechaInicioIEC() != null && (ultimaFecha == null || iec.getFechaInicioIEC().isAfter(ultimaFecha))) {
+                            ultimaFecha = iec.getFechaInicioIEC();
+                        }
+                    }
+                }
+
+                if (intentos != null && !intentos.isEmpty()) {
+                    // El estado y nota se derivan de los intentos reales registrados
+                } else if (esCompletado) {
+                    aprobado = true;
+                    if (nroIntentos == 0) nroIntentos = 1;
+                    if (mejorNota == null) mejorNota = cp.getNotaExamen() != null ? cp.getNotaExamen() : 100.0f;
+                }
+
+                String itemStatus;
+                if (aprobado) {
+                    itemStatus = "aprobado";
+                } else if (nroIntentos >= maxIntentos) {
+                    itemStatus = "agotado";
+                } else if (nroIntentos > 0) {
+                    itemStatus = "en progreso";
+                } else {
+                    itemStatus = "pendiente";
+                }
+
+                rawItems.add(EmpleadoItemDetalleDTO.builder()
+                        .id(pe.getIdProgramaExamen())
+                        .itemId(pe.getExamen().getIdExamen())
+                        .type("exam")
+                        .name(pe.getExamen().getNombreExamen())
+                        .order(pe.getOrdenProgramaExamen() != null ? pe.getOrdenProgramaExamen() : 0)
+                        .isMandatory(Boolean.TRUE.equals(pe.getObligatorioProgramaExamen()))
+                        .status(itemStatus)
+                        .attempts(nroIntentos)
+                        .maxAttempts(maxIntentos)
+                        .bestScore(mejorNota)
+                        .locked(false)
+                        .lastAttemptDate(ultimaFecha != null ? ultimaFecha.format(DATE_FORMATTER) : (esCompletado && cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : null))
+                        .build());
+            }
+        }
+
+        // Ordenar secuencialmente por orden
+        rawItems.sort(Comparator.comparingInt(EmpleadoItemDetalleDTO::getOrder));
+
+        // Calcular bloqueo secuencial
+        List<EmpleadoItemDetalleDTO> finalItems = new ArrayList<>();
+        boolean previousItemCompleted = true;
+        int totalObligatorios = 0;
+        int obligatoriosAprobados = 0;
+
+        for (EmpleadoItemDetalleDTO item : rawItems) {
+            boolean isLocked = false;
+            String lockReason = null;
+
+            if (!previousItemCompleted && !esCompletado) {
+                isLocked = true;
+                lockReason = "Completa el módulo anterior primero";
+            }
+
+            if (item.isMandatory()) {
+                totalObligatorios++;
+                if ("aprobado".equalsIgnoreCase(item.getStatus())) {
+                    obligatoriosAprobados++;
+                }
+            }
+
+            boolean isCurrentCompleted = "aprobado".equalsIgnoreCase(item.getStatus());
+            if (item.isMandatory() && !isCurrentCompleted) {
+                previousItemCompleted = false;
+            }
+
+            finalItems.add(item.toBuilder()
+                    .locked(isLocked)
+                    .lockReason(lockReason)
+                    .build());
+        }
+
+        int totalItems = rawItems.size();
+        int itemsAprobados = 0;
+        for (EmpleadoItemDetalleDTO item : rawItems) {
+            if ("aprobado".equalsIgnoreCase(item.getStatus())) {
+                itemsAprobados++;
+            }
+        }
+
+        int progresoPct = esCompletado ? 100 : (totalItems > 0 ? Math.round(((float) itemsAprobados / totalItems) * 100) : 0);
+
+        Long diasRestantes = null;
+        if (p.getFechaFinEstimadaPrograma() != null) {
+            diasRestantes = ChronoUnit.DAYS.between(LocalDate.now(), p.getFechaFinEstimadaPrograma());
+        }
+
+        LocalDate today = LocalDate.now();
+        boolean noIniciado = p.getFechaInicioPrograma() != null && today.isBefore(p.getFechaInicioPrograma());
+        boolean finalizado = p.getFechaFinEstimadaPrograma() != null && today.isAfter(p.getFechaFinEstimadaPrograma());
+
+        return EmpleadoProgramaDetalleDTO.builder()
+                .id(p.getIdPrograma())
+                .name(p.getNombrePrograma())
+                .description(p.getDescripcionPrograma())
+                .status(nombreEstado)
+                .progress(progresoPct)
+                .overallProgress(progresoPct)
+                .coordinator(coordinadorNombre)
+                .deadline(p.getFechaFinEstimadaPrograma() != null ? p.getFechaFinEstimadaPrograma().format(DATE_FORMATTER) : "Sin fecha límite")
+                .endDate(p.getFechaFinEstimadaPrograma() != null ? p.getFechaFinEstimadaPrograma().format(DATE_FORMATTER) : "")
+                .daysLeft(diasRestantes)
+                .startDate(p.getFechaInicioPrograma() != null ? p.getFechaInicioPrograma().format(DATE_FORMATTER) : "")
+                .noIniciadoPorFecha(noIniciado)
+                .finalizadoPorFecha(finalizado)
+                .certificateAvailable(esCompletado)
+                .finalScore(cp.getNotaFinalCapacitadoP())
+                .examScore(cp.getNotaExamen())
+                .simulationScore(cp.getNotaSimulacion())
+                .items(finalItems)
+                .content(finalItems)
+                .build();
+    }
+
+    private EstadoCapacitadoPrograma getOrCreateEstadoCapacitadoPrograma(String codigo, String nombre) {
+        return estadoCapacitadoProgramaRepository.findByCodigoEstadoCP(codigo)
+                .orElseGet(() -> estadoCapacitadoProgramaRepository.save(EstadoCapacitadoPrograma.builder()
+                        .codigoEstadoCP(codigo)
+                        .nombreEstadoCP(nombre)
+                        .build()));
+    }
+
+    private AppUser getCurrentUser(Authentication authentication) {
+        if (authentication == null) {
+            throw new IllegalStateException("No hay un usuario autenticado en la sesión.");
+        }
+        return userRepository.findByUsername(authentication.getName())
+                .orElseThrow(() -> new IllegalStateException("Usuario autenticado no encontrado en base de datos."));
+    }
+
+    private Capacitado getCapacitadoParaUsuario(AppUser currentUser) {
+        if (currentUser == null) {
+            throw new IllegalStateException("Usuario no encontrado en la sesión.");
+        }
+        return capacitadoRepository.findByUsuario(currentUser)
+                .or(() -> capacitadoRepository.findByUsuarioId(currentUser.getId()))
+                .or(() -> {
+                    if (currentUser.getEmail() != null && !currentUser.getEmail().isBlank()) {
+                        return capacitadoRepository.findByEmailCapacitado(currentUser.getEmail());
+                    }
+                    return java.util.Optional.empty();
+                })
+                .orElseGet(() -> {
+                    String username = currentUser.getUsername() != null ? currentUser.getUsername() : "Usuario";
+                    String email = currentUser.getEmail() != null && !currentUser.getEmail().isBlank()
+                            ? currentUser.getEmail()
+                            : username + "@empresa.com";
+
+                    Capacitado c = Capacitado.builder()
+                            .nombreCapacitado(username)
+                            .apellidoCapacitado("")
+                            .emailCapacitado(email)
+                            .fechaAltaCapacitado(LocalDateTime.now())
+                            .usuario(currentUser)
+                            .empresa(currentUser.getEmpresa())
+                            .build();
+                    return capacitadoRepository.save(c);
+                });
+    }
+}

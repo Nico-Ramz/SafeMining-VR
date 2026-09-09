@@ -162,4 +162,62 @@ public class EmailService {
             throw new RuntimeException("Error al enviar correo de recuperación", e);
         }
     }
+    public void sendNotificationEmail(String toEmail, String subject, String title, String bodyHtml) {
+        if (toEmail == null || toEmail.trim().isEmpty()) {
+            return;
+        }
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+
+            helper.setFrom(senderEmail);
+            helper.setTo(toEmail.trim());
+            helper.setSubject(subject);
+
+            String template = """
+                    <!DOCTYPE html>
+                    <html>
+                    <body style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #F7F8F3; padding: 40px 20px; margin: 0;">
+                        <div style="max-width: 560px; margin: 0 auto; background-color: #FFFFFF; border-radius: 16px; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.08);">
+
+                            <!-- Header -->
+                            <div style="background: linear-gradient(135deg, #18365F 0%, #0F233E 100%); padding: 35px 30px; text-align: center;">
+                                <div style="display: inline-flex; align-items: center; justify-content: center; background-color: #F97316; width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 8px 16px rgba(249,115,22,0.3); margin-bottom: 15px;">
+                                    <span style="font-size: 28px; color: white;">⛏</span>
+                                </div>
+                                <h1 style="color: #FFFFFF; margin: 0; font-size: 24px; letter-spacing: -0.5px; font-weight: 800;">
+                                    SafeMining <span style="color: #F97316;">VR</span>
+                                </h1>
+                            </div>
+
+                            <!-- Body -->
+                            <div style="padding: 35px 30px;">
+                                <h2 style="margin: 0 0 16px 0; font-size: 20px; color: #0F172A; font-weight: 700;">
+                                    %TITLE%
+                                </h2>
+                                <div style="font-size: 15px; line-height: 1.6; color: #475569; margin: 0 0 25px 0;">
+                                    %BODY%
+                                </div>
+                            </div>
+
+                            <!-- Footer -->
+                            <div style="background-color: #F7F8F3; padding: 20px; text-align: center; border-top: 1px solid #D9E0E4;">
+                                <p style="margin: 0; font-size: 12px; color: #667085; font-weight: 500;">
+                                    © 2025 SafeMining VR. Plataforma de Capacitación y Evaluación en Minería Subterránea.
+                                </p>
+                            </div>
+
+                        </div>
+                    </body>
+                    </html>
+                    """
+                    .replace("%TITLE%", title)
+                    .replace("%BODY%", bodyHtml);
+
+            helper.setText(template, true);
+            mailSender.send(message);
+        } catch (Exception e) {
+            System.err.println("No se pudo enviar correo a " + toEmail + ": " + e.getMessage());
+        }
+    }
 }

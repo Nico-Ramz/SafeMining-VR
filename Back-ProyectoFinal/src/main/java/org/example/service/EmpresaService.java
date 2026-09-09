@@ -5,7 +5,11 @@ import org.example.dto.CreateCompanyAdminDTO;
 import org.example.dto.CreateCompanyUserDTO;
 import org.example.dto.EmpresaRequestDTO;
 import org.example.dto.EmpresaResponseDTO;
+import org.example.entity.Capacitado;
+import org.example.entity.Coordinador;
 import org.example.entity.Empresa;
+import org.example.repository.CapacitadoRepository;
+import org.example.repository.CoordinadorRepository;
 import org.example.repository.EmpresaRepository;
 import org.example.security.dto.UserResponseDTO;
 import org.example.security.entity.AppUser;
@@ -28,6 +32,8 @@ public class EmpresaService {
     private final EmpresaRepository empresaRepository;
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final CapacitadoRepository capacitadoRepository;
+    private final CoordinadorRepository coordinadorRepository;
     private final PasswordEncoder passwordEncoder;
     private final ValidationService validationService;
 
@@ -234,6 +240,37 @@ public class EmpresaService {
         }
 
         AppUser saved = userRepository.save(newUser);
+
+        // Crear automáticamente la entidad Capacitado para usuarios que tengan rol USER (empleados)
+        boolean hasUserRole = saved.getRoles() != null && saved.getRoles().stream()
+                .anyMatch(r -> "ROLE_USER".equalsIgnoreCase(r.getName()) || "USER".equalsIgnoreCase(r.getName()));
+        if (hasUserRole) {
+            Capacitado c = Capacitado.builder()
+                    .nombreCapacitado(saved.getUsername())
+                    .apellidoCapacitado("")
+                    .emailCapacitado(saved.getEmail())
+                    .fechaAltaCapacitado(LocalDateTime.now())
+                    .usuario(saved)
+                    .empresa(empresa)
+                    .build();
+            capacitadoRepository.save(c);
+        }
+
+        // Crear automáticamente la entidad Coordinador si el usuario tiene rol de coordinador
+        boolean isCoordinator = saved.getRoles() != null && saved.getRoles().stream()
+                .anyMatch(r -> "ROLE_COORDINATOR".equalsIgnoreCase(r.getName()) || "COORDINATOR".equalsIgnoreCase(r.getName()));
+        if (isCoordinator) {
+            Coordinador coord = Coordinador.builder()
+                    .nombreCoordinador(saved.getUsername())
+                    .apellidoCoordinador("")
+                    .emailCoordinador(saved.getEmail())
+                    .fechaAltaCoordinador(LocalDateTime.now())
+                    .usuario(saved)
+                    .empresa(empresa)
+                    .build();
+            coordinadorRepository.save(coord);
+        }
+
         return mapUserToDTO(saved);
     }
 
@@ -252,6 +289,18 @@ public class EmpresaService {
 
         user.setFechaHoraBaja(user.getFechaHoraBaja() == null ? LocalDateTime.now() : null);
         AppUser saved = userRepository.save(user);
+
+        // Sincronizar estado de baja en la entidad Capacitado si existe
+        capacitadoRepository.findByUsuario(saved).ifPresent(cap -> {
+            cap.setFechaBajaCapacitado(saved.getFechaHoraBaja());
+            capacitadoRepository.save(cap);
+        });
+
+        // Sincronizar estado de baja en la entidad Coordinador si existe
+        coordinadorRepository.findByUsuarioId(saved.getId()).ifPresent(coord -> {
+            coord.setFechaBajaCoordinador(saved.getFechaHoraBaja());
+            coordinadorRepository.save(coord);
+        });
 
         return mapUserToDTO(saved);
     }

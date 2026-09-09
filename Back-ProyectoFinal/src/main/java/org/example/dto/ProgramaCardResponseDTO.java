@@ -22,6 +22,7 @@ public class ProgramaCardResponseDTO {
     private String endDate;
 
     // Flags de visibilidad de botones según estado (HU-080 CA1)
+    private Boolean hasAttempts;
     private Boolean canEdit;
     private Boolean canAssign;
     private Boolean canClose;

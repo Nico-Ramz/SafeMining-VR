@@ -20,9 +20,11 @@ public interface ProgramaRepository extends JpaRepository<Programa, Long> {
 
     @Query("SELECT DISTINCT p FROM Programa p " +
            "WHERE p.fechaBajaPrograma IS NULL " +
+           "AND (:empresaId IS NULL OR p.empresa.idEmpresa = :empresaId) " +
            "AND (:search IS NULL OR :search = '' OR LOWER(p.nombrePrograma) LIKE LOWER(CONCAT('%', :search, '%'))) " +
            "AND (:estadoCodigo IS NULL OR :estadoCodigo = '' OR LOWER(p.estadoPrograma.codigoEstadoPrograma) = LOWER(:estadoCodigo))")
     Page<Programa> findProgramasCompany(
+            @Param("empresaId") Long empresaId,
             @Param("search") String search,
             @Param("estadoCodigo") String estadoCodigo,
             Pageable pageable
@@ -31,11 +33,13 @@ public interface ProgramaRepository extends JpaRepository<Programa, Long> {
     @Query("SELECT DISTINCT p FROM Programa p " +
            "LEFT JOIN p.coordinadorProgramas cp " +
            "WHERE p.fechaBajaPrograma IS NULL " +
+           "AND (:empresaId IS NULL OR p.empresa.idEmpresa = :empresaId) " +
            "AND (p.creadoPor.id = :userId OR (cp.coordinador.usuario.id = :userId AND cp.fechaBajaCP IS NULL)) " +
            "AND (:search IS NULL OR :search = '' OR LOWER(p.nombrePrograma) LIKE LOWER(CONCAT('%', :search, '%'))) " +
            "AND (:estadoCodigo IS NULL OR :estadoCodigo = '' OR LOWER(p.estadoPrograma.codigoEstadoPrograma) = LOWER(:estadoCodigo))")
     Page<Programa> findProgramasCoordinator(
             @Param("userId") Long userId,
+            @Param("empresaId") Long empresaId,
             @Param("search") String search,
             @Param("estadoCodigo") String estadoCodigo,
             Pageable pageable

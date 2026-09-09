@@ -21,4 +21,17 @@ public interface CapacitadoProgramaRepository extends JpaRepository<CapacitadoPr
     Optional<CapacitadoPrograma> findByProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(
             Long idPrograma, Long idCapacitado
     );
+
+    boolean existsByProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(
+            Long idPrograma, Long idCapacitado
+    );
+
+    Optional<CapacitadoPrograma> findByProgramaIdProgramaAndCapacitadoIdCapacitado(
+            Long idPrograma, Long idCapacitado
+    );
+
+    List<CapacitadoPrograma> findByCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(Long idCapacitado);
+
+    List<CapacitadoPrograma> findByCapacitadoIdCapacitado(Long idCapacitado);
 }
+

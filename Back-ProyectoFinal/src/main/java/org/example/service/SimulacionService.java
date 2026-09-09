@@ -13,8 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -29,6 +28,8 @@ public class SimulacionService {
     private final CapacitacionEmpresaRepository capacitacionEmpresaRepository;
     private final EmpresaRepository empresaRepository;
     private final UserRepository userRepository;
+    private final ProgramaCapacitacionRepository programaCapacitacionRepository;
+    private final ObjetivosCapacitacionProgramaRepository objetivosCapacitacionProgramaRepository;
 
     @Transactional
     public SimulacionDetalleDTO crearSimulacion(SimulacionCreacionDTO dto, String username) {
@@ -141,20 +142,369 @@ public class SimulacionService {
         return obtenerSimulacionPorId(capacitacion.getIdCapacitacion());
     }
 
+    @Transactional
+    public SimulacionDetalleDTO actualizarSimulacion(Long id, SimulacionCreacionDTO dto, String username) {
+        log.info("Actualizando simulación VR ID: {} por usuario: {}", id, username);
+
+        Capacitacion original = capacitacionRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Simulación no encontrada con ID: " + id));
+
+        // Si la simulación recibida ya estaba dada de baja por una edición previa, resolver a la versión activa
+        if (original.getFechaBajaCapacitacion() != null) {
+            final Capacitacion target = original;
+            Optional<Capacitacion> latestOpt = capacitacionRepository.findByFechaBajaCapacitacionIsNull().stream()
+                    .filter(other -> (target.getCodCapacitacion() != null && target.getCodCapacitacion().equalsIgnoreCase(other.getCodCapacitacion()))
+                            || target.getNombreCapacitacion().equalsIgnoreCase(other.getNombreCapacitacion()))
+                    .max(Comparator.comparingInt(other -> other.getVersionActualCapacitacion() != null ? other.getVersionActualCapacitacion() : 1));
+            if (latestOpt.isPresent()) {
+                original = latestOpt.get();
+            }
+        }
+
+        // CA4: Validaciones de campos obligatorios en español
+        if (dto.getNombre() == null || dto.getNombre().trim().isEmpty()) {
+            throw new IllegalArgumentException("El nombre de la simulación es obligatorio");
+        }
+        if (dto.getDescripcion() == null || dto.getDescripcion().trim().isEmpty()) {
+            throw new IllegalArgumentException("La descripción es obligatoria");
+        }
+        if (dto.getDuracion() == null || dto.getDuracion() <= 0) {
+            throw new IllegalArgumentException("La duración debe ser un número entero mayor a 0");
+        }
+        if (dto.getIdEscenaUnity() == null || dto.getIdEscenaUnity().trim().isEmpty()) {
+            throw new IllegalArgumentException("El ID de la escena Unity es obligatorio");
+        }
+
+        // CA3: Validar que la suma de los pesos de las métricas sea 100%
+        if (dto.getMetricas() != null && !dto.getMetricas().isEmpty()) {
+            double totalPeso = dto.getMetricas().stream()
+                    .mapToDouble(m -> m.getWeight() != null ? m.getWeight() : 0.0)
+                    .sum();
+            if (Math.abs(totalPeso - 100.0) > 0.001) {
+                throw new IllegalArgumentException("La suma de los pesos de las métricas de evaluación debe ser exactamente 100%");
+            }
+        }
+
+        AppUser usuario = null;
+        if (username != null) {
+            usuario = userRepository.findByUsername(username).orElse(null);
+        }
+
+        LocalDateTime ahora = LocalDateTime.now();
+
+        // Asegurar código estable
+        String simCode = original.getCodCapacitacion();
+        if (simCode == null || simCode.trim().isEmpty()) {
+            simCode = "SIM-" + original.getIdCapacitacion();
+            original.setCodCapacitacion(simCode);
+            capacitacionRepository.save(original);
+        }
+
+        // Verificar si hubo cambios en el contenido base de la simulación
+        List<EntornoVR> entornosExistentes = entornoVRRepository.findByCapacitacionIdCapacitacionAndFechaBajaIsNull(original.getIdCapacitacion());
+        String currentSceneId = !entornosExistentes.isEmpty() ? entornosExistentes.get(0).getEscenaUnity() : "";
+        String currentAssetUrl = !entornosExistentes.isEmpty() && entornosExistentes.get(0).getUrlBundle() != null ? entornosExistentes.get(0).getUrlBundle() : "";
+
+        List<CapacitacionObjetivos> capObjsExistentes = capacitacionObjetivosRepository.findByCapacitacionIdCapacitacionAndFechaBajaCapacitacionOIsNull(original.getIdCapacitacion());
+        
+        boolean coreContentChanged = isCoreContentChanged(original, currentSceneId, currentAssetUrl, capObjsExistentes, dto);
+
+        // Si solo se cambiaron las empresas asignadas o el estado activo/inactivo, sincronizar sin cambiar versión
+        if (!coreContentChanged) {
+            log.info("Actualización de simulación ID #{} sin cambios de contenido base. Sincronizando asignación a empresas sin modificar versionado.", original.getIdCapacitacion());
+
+            if (dto.getStatus() != null) {
+                original.setFechaBajaCapacitacion(dto.getStatus() ? null : ahora);
+            }
+            original.setFechaModCapacitacion(ahora);
+            capacitacionRepository.save(original);
+
+            // Sincronizar empresas en esta versión
+            sincronizarEmpresas(original, dto.getEmpresaIds(), usuario, ahora);
+
+            return obtenerSimulacionPorId(original.getIdCapacitacion(), username);
+        }
+
+        // 1. Calcular nueva versión automática (e.g. v1.0 -> v2.0)
+        int versionAnterior = original.getVersionActualCapacitacion() != null ? original.getVersionActualCapacitacion() : 1;
+        int nuevaVersionInt = versionAnterior + 1;
+        String nuevaVersionTexto;
+
+        if (dto.getVersion() != null && !dto.getVersion().trim().isEmpty() && !dto.getVersion().trim().equalsIgnoreCase(original.getVersionTexto())) {
+            nuevaVersionTexto = dto.getVersion().trim();
+        } else {
+            nuevaVersionTexto = nuevaVersionInt + ".0";
+        }
+
+        // 2. Crear nueva entidad Capacitacion con la nueva versión
+        Capacitacion nueva = Capacitacion.builder()
+                .codCapacitacion(simCode)
+                .nombreCapacitacion(dto.getNombre().trim())
+                .descripcionCapacitacion(dto.getDescripcion().trim())
+                .dificultadCapacitacion(dto.getDificultad() != null ? dto.getDificultad() : original.getDificultadCapacitacion())
+                .tiempoLimiteCapacitacion(dto.getDuracion() != null ? dto.getDuracion() : original.getTiempoLimiteCapacitacion())
+                .versionActualCapacitacion(nuevaVersionInt)
+                .versionTexto(nuevaVersionTexto)
+                .umbralAprobacionCapacitacion(original.getUmbralAprobacionCapacitacion() != null ? original.getUmbralAprobacionCapacitacion() : 75.0f)
+                .fechaAltaCapacitacion(ahora)
+                .fechaBajaCapacitacion(dto.getStatus() != null && !dto.getStatus() ? ahora : null)
+                .build();
+
+        nueva = capacitacionRepository.save(nueva);
+
+        // 3. Dar de baja la versión anterior para archivarla (los intentos previos quedan vinculados a la entidad original)
+        original.setFechaBajaCapacitacion(ahora);
+        original.setFechaModCapacitacion(ahora);
+        capacitacionRepository.save(original);
+
+        // 4. Crear nuevo EntornoVR para la nueva versión
+        EntornoVR entornoVR = EntornoVR.builder()
+                .nombre(nueva.getNombreCapacitacion())
+                .escenaUnity(dto.getIdEscenaUnity().trim())
+                .urlBundle(dto.getUrlAssetBundle())
+                .creadoEn(ahora)
+                .creadoPor(usuario != null ? usuario.getId() : null)
+                .capacitacion(nueva)
+                .build();
+        entornoVRRepository.save(entornoVR);
+
+        // 5. Crear nuevos Objetivos y CapacitacionObjetivos para la nueva versión
+        List<ObjetivosCapacitacion> nuevosObjetivos = new ArrayList<>();
+        int orden = 1;
+        if (dto.getMetricas() != null) {
+            for (SimulacionCreacionDTO.MetricaEvaluacionDTO m : dto.getMetricas()) {
+                ObjetivosCapacitacion objetivo = ObjetivosCapacitacion.builder()
+                        .codObjCapacitacion("OBJ-" + orden)
+                        .enunciadoOC(m.getName() != null && !m.getName().trim().isEmpty() ? m.getName().trim() : "Métrica " + orden)
+                        .descripcionOC(m.getDescription() != null ? m.getDescription().trim() : "")
+                        .pesoObjetivoDefault(m.getWeight() != null ? m.getWeight() : 0.0f)
+                        .umbralObjetivo(m.getThreshold() != null ? m.getThreshold() : 75.0f)
+                        .fechaInicioOC(ahora)
+                        .build();
+
+                objetivo = objetivosCapacitacionRepository.save(objetivo);
+                nuevosObjetivos.add(objetivo);
+
+                CapacitacionObjetivos capObj = CapacitacionObjetivos.builder()
+                        .ordenCapacitacionObjetivo(orden++)
+                        .fechaInicioCapacitacionO(ahora)
+                        .capacitacion(nueva)
+                        .objetivoscapacitacion(objetivo)
+                        .build();
+
+                capacitacionObjetivosRepository.save(capObj);
+            }
+        }
+
+        // 6. Asignar empresas a la nueva versión
+        sincronizarEmpresas(nueva, dto.getEmpresaIds(), usuario, ahora);
+
+        // 7. Actualizar asignaciones en programas activos (ProgramaCapacitacion)
+        // Quienes aún no rindieron tomarán automáticamente la nueva versión.
+        List<ProgramaCapacitacion> allPCs = programaCapacitacionRepository.findAll();
+        for (ProgramaCapacitacion pc : allPCs) {
+            if (pc.getFechaBajaPC() == null && pc.getCapacitacion() != null) {
+                boolean match = pc.getCapacitacion().getIdCapacitacion().equals(original.getIdCapacitacion()) ||
+                        (simCode != null && simCode.equalsIgnoreCase(pc.getCapacitacion().getCodCapacitacion())) ||
+                        original.getNombreCapacitacion().equalsIgnoreCase(pc.getCapacitacion().getNombreCapacitacion());
+                if (match) {
+                    pc.setCapacitacion(nueva);
+                    programaCapacitacionRepository.save(pc);
+
+                    // Reconfigurar objetivos del programa con los nuevos objetivos de la versión actualizada
+                    if (!nuevosObjetivos.isEmpty()) {
+                        if (pc.getObjetivosCapacitacionPrograma() != null) {
+                            for (ObjetivosCapacitacionPrograma ocpViejo : pc.getObjetivosCapacitacionPrograma()) {
+                                if (ocpViejo.getFechaBajaOCP() == null) {
+                                    ocpViejo.setFechaBajaOCP(ahora);
+                                    objetivosCapacitacionProgramaRepository.save(ocpViejo);
+                                }
+                            }
+                        }
+                        for (ObjetivosCapacitacion ocNuevo : nuevosObjetivos) {
+                            ObjetivosCapacitacionPrograma ocpNuevo = ObjetivosCapacitacionPrograma.builder()
+                                    .programaCapacitacion(pc)
+                                    .objetivosCapacitacion(ocNuevo)
+                                    .pesoObjetivoCapacitacionPrograma(ocNuevo.getPesoObjetivoDefault() != null ? ocNuevo.getPesoObjetivoDefault() : 0.0f)
+                                    .esObligatorio(true)
+                                    .fechaAltaOCP(ahora)
+                                    .build();
+                            objetivosCapacitacionProgramaRepository.save(ocpNuevo);
+                        }
+                    }
+                }
+            }
+        }
+
+        log.info("Simulación VR actualizada de v{} a v{} exitosamente (ID original #{}, nuevo ID #{})",
+                original.getVersionTexto(), nueva.getVersionTexto(), original.getIdCapacitacion(), nueva.getIdCapacitacion());
+
+        return obtenerSimulacionPorId(nueva.getIdCapacitacion(), username);
+    }
+
+    private boolean isCoreContentChanged(
+            Capacitacion original,
+            String currentSceneId,
+            String currentAssetUrl,
+            List<CapacitacionObjetivos> capObjsExistentes,
+            SimulacionCreacionDTO dto
+    ) {
+        if (!Objects.equals(dto.getNombre().trim(), original.getNombreCapacitacion().trim())) {
+            return true;
+        }
+        if (!Objects.equals(dto.getDescripcion().trim(), original.getDescripcionCapacitacion() != null ? original.getDescripcionCapacitacion().trim() : "")) {
+            return true;
+        }
+        if (dto.getDificultad() != null && !Objects.equals(dto.getDificultad().trim(), original.getDificultadCapacitacion() != null ? original.getDificultadCapacitacion().trim() : "")) {
+            return true;
+        }
+        if (dto.getDuracion() != null && !Objects.equals(dto.getDuracion(), original.getTiempoLimiteCapacitacion())) {
+            return true;
+        }
+        if (dto.getIdEscenaUnity() != null && !Objects.equals(dto.getIdEscenaUnity().trim(), currentSceneId.trim())) {
+            return true;
+        }
+        String dtoAssetUrl = dto.getUrlAssetBundle() != null ? dto.getUrlAssetBundle().trim() : "";
+        if (!Objects.equals(dtoAssetUrl, currentAssetUrl.trim())) {
+            return true;
+        }
+        List<SimulacionCreacionDTO.MetricaEvaluacionDTO> nuevasMetricas = dto.getMetricas() != null ? dto.getMetricas() : Collections.emptyList();
+        if (nuevasMetricas.size() != capObjsExistentes.size()) {
+            return true;
+        }
+        for (int i = 0; i < nuevasMetricas.size(); i++) {
+            SimulacionCreacionDTO.MetricaEvaluacionDTO nm = nuevasMetricas.get(i);
+            ObjetivosCapacitacion em = capObjsExistentes.get(i).getObjetivoscapacitacion();
+            if (em == null) return true;
+            if (!Objects.equals(nm.getName() != null ? nm.getName().trim() : "", em.getEnunciadoOC() != null ? em.getEnunciadoOC().trim() : "")) return true;
+            if (nm.getWeight() != null && !Objects.equals(nm.getWeight(), em.getPesoObjetivoDefault())) return true;
+            if (nm.getThreshold() != null && !Objects.equals(nm.getThreshold(), em.getUmbralObjetivo())) return true;
+        }
+
+        return false;
+    }
+
+    private void sincronizarEmpresas(Capacitacion capacitacion, List<Long> empresaIds, AppUser usuario, LocalDateTime ahora) {
+        List<CapacitacionEmpresa> existentes = capacitacionEmpresaRepository.findByCapacitacionIdCapacitacion(capacitacion.getIdCapacitacion());
+        Set<Long> targetIds = empresaIds != null ? new HashSet<>(empresaIds) : Collections.emptySet();
+
+        for (CapacitacionEmpresa ce : existentes) {
+            Long empId = ce.getEmpresa().getIdEmpresa();
+            if (!targetIds.contains(empId)) {
+                if (ce.getFechaBajaCE() == null) {
+                    ce.setFechaBajaCE(ahora);
+                    capacitacionEmpresaRepository.save(ce);
+                }
+            } else {
+                if (ce.getFechaBajaCE() != null) {
+                    ce.setFechaBajaCE(null);
+                    capacitacionEmpresaRepository.save(ce);
+                }
+            }
+        }
+
+        Set<Long> existingEmpIds = existentes.stream()
+                .map(ce -> ce.getEmpresa().getIdEmpresa())
+                .collect(Collectors.toSet());
+
+        for (Long targetId : targetIds) {
+            if (!existingEmpIds.contains(targetId)) {
+                Empresa empresa = empresaRepository.findById(targetId).orElse(null);
+                if (empresa != null && empresa.getFechaBajaEmpresa() == null) {
+                    CapacitacionEmpresa capEmp = CapacitacionEmpresa.builder()
+                            .fechaInicioCE(ahora)
+                            .contadorCapacitacionE(0)
+                            .capacitacion(capacitacion)
+                            .empresa(empresa)
+                            .usuarioAlta(usuario)
+                            .build();
+                    capacitacionEmpresaRepository.save(capEmp);
+                }
+            }
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<SimulacionResumenDTO> obtenerTodasSimulaciones() {
-        List<Capacitacion> list = capacitacionRepository.findAll();
-        return list.stream()
+        return obtenerTodasSimulaciones(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SimulacionResumenDTO> obtenerTodasSimulaciones(String username) {
+        AppUser user = null;
+        if (username != null) {
+            user = userRepository.findByUsername(username).orElse(null);
+        }
+
+        boolean isAdmin = user == null || user.getRoles() == null || user.getRoles().stream()
+                .anyMatch(r -> "ROLE_ADMIN".equals(r.getName()));
+
+        List<Capacitacion> list = capacitacionRepository.findByFechaBajaCapacitacionIsNull();
+
+        // Si no es admin y pertenece a una empresa, filtrar por asignación de empresa
+        if (!isAdmin && user.getEmpresa() != null) {
+            Long userEmpresaId = user.getEmpresa().getIdEmpresa();
+            List<CapacitacionEmpresa> capEmps = capacitacionEmpresaRepository.findByEmpresaIdEmpresaAndFechaBajaCEIsNull(userEmpresaId);
+
+            Set<Long> allowedCapIds = capEmps.stream()
+                    .map(ce -> ce.getCapacitacion().getIdCapacitacion())
+                    .collect(Collectors.toSet());
+
+            Set<String> allowedCodes = capEmps.stream()
+                    .map(ce -> ce.getCapacitacion().getCodCapacitacion())
+                    .filter(Objects::nonNull)
+                    .map(String::trim)
+                    .map(String::toUpperCase)
+                    .collect(Collectors.toSet());
+
+            Set<String> allowedNames = capEmps.stream()
+                    .map(ce -> ce.getCapacitacion().getNombreCapacitacion())
+                    .filter(Objects::nonNull)
+                    .map(String::trim)
+                    .map(String::toLowerCase)
+                    .collect(Collectors.toSet());
+
+            list = list.stream()
+                    .filter(c -> allowedCapIds.contains(c.getIdCapacitacion())
+                            || (c.getCodCapacitacion() != null && allowedCodes.contains(c.getCodCapacitacion().trim().toUpperCase()))
+                            || allowedNames.contains(c.getNombreCapacitacion().trim().toLowerCase()))
+                    .collect(Collectors.toList());
+        }
+
+        // Agrupar por clave única (código o nombre) para garantizar que siempre se retorne la última versión
+        Map<String, Capacitacion> latestMap = new LinkedHashMap<>();
+        for (Capacitacion c : list) {
+            String key = (c.getCodCapacitacion() != null && !c.getCodCapacitacion().trim().isEmpty())
+                    ? c.getCodCapacitacion().trim().toUpperCase()
+                    : c.getNombreCapacitacion().trim().toLowerCase();
+
+            Capacitacion existing = latestMap.get(key);
+            if (existing == null) {
+                latestMap.put(key, c);
+            } else {
+                int vExisting = existing.getVersionActualCapacitacion() != null ? existing.getVersionActualCapacitacion() : 1;
+                int vCurrent = c.getVersionActualCapacitacion() != null ? c.getVersionActualCapacitacion() : 1;
+                if (vCurrent > vExisting || (vCurrent == vExisting && c.getIdCapacitacion() > existing.getIdCapacitacion())) {
+                    latestMap.put(key, c);
+                }
+            }
+        }
+
+        return latestMap.values().stream()
                 .map(c -> {
-                    String status = c.getFechaBajaCapacitacion() == null ? "activo" : "inactivo";
+                    String status = "activo";
                     String durationStr = "~" + (c.getTiempoLimiteCapacitacion() != null ? c.getTiempoLimiteCapacitacion() : 10) + " min";
+                    String versionStr = c.getVersionTexto() != null ? c.getVersionTexto() : ((c.getVersionActualCapacitacion() != null ? c.getVersionActualCapacitacion() : 1) + ".0");
+                    if (!versionStr.toLowerCase().startsWith("v")) {
+                        versionStr = "v" + versionStr;
+                    }
                     return SimulacionResumenDTO.builder()
                             .id(c.getIdCapacitacion())
                             .name(c.getNombreCapacitacion())
                             .category(deducirCategoria(c.getNombreCapacitacion()))
                             .difficulty(c.getDificultadCapacitacion() != null ? c.getDificultadCapacitacion() : "Intermedio")
                             .duration(durationStr)
-                            .version(c.getVersionTexto() != null ? "v" + c.getVersionTexto() : "v1.0")
+                            .version(versionStr)
                             .status(status)
                             .build();
                 })
@@ -173,14 +523,44 @@ public class SimulacionService {
 
     @Transactional(readOnly = true)
     public SimulacionDetalleDTO obtenerSimulacionPorId(Long id) {
+        return obtenerSimulacionPorId(id, null);
+    }
+
+    @Transactional(readOnly = true)
+    public SimulacionDetalleDTO obtenerSimulacionPorId(Long id, String username) {
         Capacitacion c = capacitacionRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Simulación no encontrada con ID: " + id));
 
-        List<EntornoVR> entornos = entornoVRRepository.findByCapacitacionIdCapacitacionAndFechaBajaIsNull(id);
+        AppUser user = null;
+        if (username != null) {
+            user = userRepository.findByUsername(username).orElse(null);
+        }
+
+        boolean isAdmin = user == null || user.getRoles() == null || user.getRoles().stream()
+                .anyMatch(r -> "ROLE_ADMIN".equals(r.getName()));
+
+        if (!isAdmin && user.getEmpresa() != null) {
+            Long userEmpresaId = user.getEmpresa().getIdEmpresa();
+            boolean isAssigned = capacitacionEmpresaRepository.findByCapacitacionIdCapacitacionAndFechaBajaCEIsNull(c.getIdCapacitacion())
+                    .stream().anyMatch(ce -> ce.getEmpresa().getIdEmpresa().equals(userEmpresaId));
+
+            if (!isAssigned && c.getCodCapacitacion() != null) {
+                isAssigned = capacitacionEmpresaRepository.findByEmpresaIdEmpresaAndFechaBajaCEIsNull(userEmpresaId)
+                        .stream().anyMatch(ce -> c.getCodCapacitacion().equalsIgnoreCase(ce.getCapacitacion().getCodCapacitacion()));
+            }
+
+            if (!isAssigned) {
+                throw new org.springframework.security.access.AccessDeniedException("No tiene permisos para acceder a esta simulación.");
+            }
+        }
+
+        Long targetId = c.getIdCapacitacion();
+
+        List<EntornoVR> entornos = entornoVRRepository.findByCapacitacionIdCapacitacionAndFechaBajaIsNull(targetId);
         String sceneId = !entornos.isEmpty() ? entornos.get(0).getEscenaUnity() : "";
         String assetUrl = !entornos.isEmpty() ? entornos.get(0).getUrlBundle() : "";
 
-        List<CapacitacionObjetivos> capObjs = capacitacionObjetivosRepository.findByCapacitacionIdCapacitacionAndFechaBajaCapacitacionOIsNull(id);
+        List<CapacitacionObjetivos> capObjs = capacitacionObjetivosRepository.findByCapacitacionIdCapacitacionAndFechaBajaCapacitacionOIsNull(targetId);
         List<SimulacionCreacionDTO.MetricaEvaluacionDTO> metricas = capObjs.stream()
                 .map(co -> {
                     ObjetivosCapacitacion oc = co.getObjetivoscapacitacion();
@@ -194,10 +574,12 @@ public class SimulacionService {
                 })
                 .collect(Collectors.toList());
 
-        List<CapacitacionEmpresa> capEmps = capacitacionEmpresaRepository.findByCapacitacionIdCapacitacionAndFechaBajaCEIsNull(id);
+        List<CapacitacionEmpresa> capEmps = capacitacionEmpresaRepository.findByCapacitacionIdCapacitacionAndFechaBajaCEIsNull(targetId);
         List<Long> companyIds = capEmps.stream()
                 .map(ce -> ce.getEmpresa().getIdEmpresa())
                 .collect(Collectors.toList());
+
+        String versionDisplay = c.getVersionTexto() != null ? c.getVersionTexto() : ((c.getVersionActualCapacitacion() != null ? c.getVersionActualCapacitacion() : 1) + ".0");
 
         return SimulacionDetalleDTO.builder()
                 .id(c.getIdCapacitacion())
@@ -206,7 +588,7 @@ public class SimulacionService {
                 .category("General")
                 .difficulty(c.getDificultadCapacitacion())
                 .duration(c.getTiempoLimiteCapacitacion())
-                .version(c.getVersionTexto())
+                .version(versionDisplay)
                 .sceneId(sceneId)
                 .assetUrl(assetUrl)
                 .status(c.getFechaBajaCapacitacion() == null)

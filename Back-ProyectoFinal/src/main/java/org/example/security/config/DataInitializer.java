@@ -60,6 +60,9 @@ public class DataInitializer implements CommandLineRunner {
             estadoProgramaRepository.save(org.example.entity.EstadoPrograma.builder().codigoEstadoPrograma("COMPLETADO").nombreEstadoPrograma("Completado").build());
         }
 
+        if (estadoCapacitadoProgramaRepository.findByCodigoEstadoCP("PENDIENTE").isEmpty()) {
+            estadoCapacitadoProgramaRepository.save(org.example.entity.EstadoCapacitadoPrograma.builder().codigoEstadoCP("PENDIENTE").nombreEstadoCP("Pendiente").build());
+        }
         if (estadoCapacitadoProgramaRepository.findByCodigoEstadoCP("SIN_COMENZAR").isEmpty()) {
             estadoCapacitadoProgramaRepository.save(org.example.entity.EstadoCapacitadoPrograma.builder().codigoEstadoCP("SIN_COMENZAR").nombreEstadoCP("Sin comenzar").build());
         }
@@ -145,6 +148,7 @@ public class DataInitializer implements CommandLineRunner {
         assignPathsAndEndpointsToRole("ROLE_USER", 
             Arrays.asList(userEntrenamiento, userCertificados, profile, help),
             allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/employee") || 
+                                             e.getPath().startsWith("/api/v1/programas") || 
                                              e.getPath().startsWith("/api/v1/simulaciones") || 
                                              e.getPath().startsWith("/api/v1/examenes") || 
                                              e.getPath().startsWith("/api/v1/auth") || 

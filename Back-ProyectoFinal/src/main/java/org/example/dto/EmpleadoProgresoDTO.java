@@ -20,6 +20,7 @@ public class EmpleadoProgresoDTO {
     private Integer examenesRespondidos;
     private String ultimaActividad;
     private Boolean certificadoDisponible;
+    private Boolean asignacionActiva;
 
     @Builder.Default
     private List<EmpleadoProgresoItemDTO> items = new ArrayList<>();

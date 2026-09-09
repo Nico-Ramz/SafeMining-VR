@@ -21,7 +21,7 @@ public class SimulacionController {
     private final SimulacionService simulacionService;
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COMPANY', 'COORDINATOR') or @securityAccessService.hasAccess(authentication)")
     public ResponseEntity<SimulacionDetalleDTO> crearSimulacion(
             @RequestBody SimulacionCreacionDTO dto,
             Authentication authentication
@@ -33,15 +33,32 @@ public class SimulacionController {
 
     @GetMapping
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<List<SimulacionResumenDTO>> obtenerTodasSimulaciones() {
-        List<SimulacionResumenDTO> list = simulacionService.obtenerTodasSimulaciones();
+    public ResponseEntity<List<SimulacionResumenDTO>> obtenerTodasSimulaciones(Authentication authentication) {
+        String username = authentication != null ? authentication.getName() : null;
+        List<SimulacionResumenDTO> list = simulacionService.obtenerTodasSimulaciones(username);
         return ResponseEntity.ok(list);
     }
 
     @GetMapping("/{id}")
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<SimulacionDetalleDTO> obtenerSimulacionPorId(@PathVariable Long id) {
-        SimulacionDetalleDTO detalle = simulacionService.obtenerSimulacionPorId(id);
+    public ResponseEntity<SimulacionDetalleDTO> obtenerSimulacionPorId(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        SimulacionDetalleDTO detalle = simulacionService.obtenerSimulacionPorId(id, username);
         return ResponseEntity.ok(detalle);
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COMPANY', 'COORDINATOR') or @securityAccessService.hasAccess(authentication)")
+    public ResponseEntity<SimulacionDetalleDTO> actualizarSimulacion(
+            @PathVariable Long id,
+            @RequestBody SimulacionCreacionDTO dto,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        SimulacionDetalleDTO actualizada = simulacionService.actualizarSimulacion(id, dto, username);
+        return ResponseEntity.ok(actualizada);
     }
 }

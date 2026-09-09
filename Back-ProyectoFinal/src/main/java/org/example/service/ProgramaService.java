@@ -34,13 +34,25 @@ public class ProgramaService {
     private final CoordinadorRepository coordinadorRepository;
     private final CoordinadorProgramaRepository coordinadorProgramaRepository;
     private final CapacitadoProgramaRepository capacitadoProgramaRepository;
-    private final EstadoCapacitadoProgramaRepository estadoCapacitadoProgramaRepository;
-    private final CapacitadoRepository capacitadoRepository;
     private final CapacitacionRepository capacitacionRepository;
     private final ExamenRepository examenRepository;
     private final UserRepository userRepository;
+    private final IntentoCapacitacionCapacitadoRepository intentoCapacitacionCapacitadoRepository;
+    private final IntentoExamenCapacitadoRepository intentoExamenCapacitadoRepository;
+    private final CapacitacionEmpresaRepository capacitacionEmpresaRepository;
+    private final org.example.security.service.EmailService emailService;
+
+    private final CapacitadoProgramaService capacitadoProgramaService;
+    private final ProgresoProgramaService progresoProgramaService;
+    private final CertificadoService certificadoService;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("d MMM, yyyy", Locale.forLanguageTag("es-ES"));
+
+    public boolean tieneIntentos(Long programaId) {
+        if (programaId == null) return false;
+        return intentoCapacitacionCapacitadoRepository.existsByProgramaCapacitacionProgramaIdProgramaAndFechaBajaIntentoCCIsNull(programaId)
+                || intentoExamenCapacitadoRepository.existsByProgramaExamenProgramaIdProgramaAndFechaBajaIECIsNull(programaId);
+    }
 
     // =========================================================================
     // 1. LISTAR PROGRAMAS CON FILTROS, BÚSQUEDA Y DISCRIMINACIÓN DE ROL (HU-080)
@@ -53,21 +65,48 @@ public class ProgramaService {
             Pageable pageable,
             Authentication authentication
     ) {
+        return listarProgramas(statusFilter, search, pageable, authentication, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ProgramaCardResponseDTO> listarProgramas(
+            String statusFilter,
+            String search,
+            Pageable pageable,
+            Authentication authentication,
+            String activeRoleHeader
+    ) {
         AppUser currentUser = getCurrentUser(authentication);
-        boolean isCoordinator = isUserCoordinator(currentUser);
+        boolean isAdmin = isUserAdmin(currentUser);
+        Long empresaId = (currentUser.getEmpresa() != null && !isAdmin) ? currentUser.getEmpresa().getIdEmpresa() : null;
+
+        // Determinar si aplica restricción de coordinador:
+        // 1. Si el header indica explícitamente ROLE_COORDINATOR
+        // 2. O si el usuario tiene rol de coordinador pero NO tiene rol de empresa ni admin
+        boolean isOperatingAsCoordinator;
+        if (activeRoleHeader != null && !activeRoleHeader.isBlank()) {
+            isOperatingAsCoordinator = "ROLE_COORDINATOR".equalsIgnoreCase(activeRoleHeader.trim())
+                    || "COORDINATOR".equalsIgnoreCase(activeRoleHeader.trim());
+        } else {
+            boolean hasCompanyRole = currentUser.getRoles() != null && currentUser.getRoles().stream()
+                    .anyMatch(r -> "ROLE_COMPANY".equalsIgnoreCase(r.getName()) || "ROLE_ADMIN".equalsIgnoreCase(r.getName()));
+            isOperatingAsCoordinator = !hasCompanyRole && isUserCoordinator(currentUser);
+        }
 
         String estadoParam = normalizeStatusFilter(statusFilter);
 
         Page<Programa> programasPage;
-        if (isCoordinator) {
+        if (isOperatingAsCoordinator) {
             programasPage = programaRepository.findProgramasCoordinator(
                     currentUser.getId(),
+                    empresaId,
                     search,
                     estadoParam,
                     pageable
             );
         } else {
             programasPage = programaRepository.findProgramasCompany(
+                    empresaId,
                     search,
                     estadoParam,
                     pageable
@@ -105,11 +144,9 @@ public class ProgramaService {
         if (filter == null || filter.isBlank() || "todos".equalsIgnoreCase(filter)) {
             return true;
         }
-        // HU-080 CA3: "Activos" descarta los que tienen 0% o 100% si se desea estricto
         if ("activo".equalsIgnoreCase(filter) || "active".equalsIgnoreCase(filter)) {
             return "activo".equalsIgnoreCase(dto.getStatus());
         }
-        // HU-080 CA4: "Completados" -> programas cuyo % completitud es 100% o estado completado
         if ("completado".equalsIgnoreCase(filter) || "completed".equalsIgnoreCase(filter)) {
             return dto.getCompletion() != null && dto.getCompletion() == 100;
         }
@@ -120,7 +157,6 @@ public class ProgramaService {
         String codigoEstado = p.getEstadoPrograma() != null ? p.getEstadoPrograma().getCodigoEstadoPrograma() : "BORRADOR";
         String status = codigoEstado.toLowerCase();
 
-        // Conteos de contenido
         int simCount = (int) p.getProgramaCapacitaciones().stream()
                 .filter(pc -> pc.getFechaBajaPC() == null)
                 .count();
@@ -129,7 +165,6 @@ public class ProgramaService {
                 .filter(pe -> pe.getFechaBajaPE() == null)
                 .count();
 
-        // Empleados inscriptos y % de avance
         long enrolled = capacitadoProgramaRepository.countByProgramaIdProgramaAndFechaBajaCapacitadoPIsNull(p.getIdPrograma());
         long completed = capacitadoProgramaRepository.countByProgramaIdProgramaAndEstadoCapacitadoProgramaCodigoEstadoCPAndFechaBajaCapacitadoPIsNull(
                 p.getIdPrograma(), "COMPLETADO"
@@ -140,7 +175,6 @@ public class ProgramaService {
             status = "completado";
         }
 
-        // Coordinadores asignados
         String coordinatorStr = p.getCoordinadorProgramas().stream()
                 .filter(cp -> cp.getFechaBajaCP() == null && cp.getCoordinador() != null)
                 .map(cp -> cp.getCoordinador().getNombreCoordinador() + " " + cp.getCoordinador().getApellidoCoordinador())
@@ -149,7 +183,6 @@ public class ProgramaService {
             coordinatorStr = p.getCreadoPor() != null ? p.getCreadoPor().getUsername() : "Sin asignar";
         }
 
-        // Fechas legibles
         String createdStr = p.getFechaAltaPrograma() != null ? p.getFechaAltaPrograma().format(DATE_FORMATTER) : "-";
         String startStr = p.getFechaInicioPrograma() != null ? p.getFechaInicioPrograma().format(DATE_FORMATTER) : "-";
         String endStr = p.getFechaFinEstimadaPrograma() != null ? p.getFechaFinEstimadaPrograma().format(DATE_FORMATTER) : "-";
@@ -157,6 +190,8 @@ public class ProgramaService {
         boolean isDraft = "borrador".equalsIgnoreCase(status);
         boolean isActive = "activo".equalsIgnoreCase(status);
         boolean isClosed = "cerrado".equalsIgnoreCase(status);
+        boolean hasAttempts = tieneIntentos(p.getIdPrograma());
+        boolean canEdit = !isClosed && !hasAttempts;
 
         return ProgramaCardResponseDTO.builder()
                 .id(p.getIdPrograma())
@@ -170,7 +205,8 @@ public class ProgramaService {
                 .completion(completion)
                 .startDate(startStr)
                 .endDate(endStr)
-                .canEdit(isDraft)
+                .hasAttempts(hasAttempts)
+                .canEdit(canEdit)
                 .canAssign(!isClosed && !isDraft)
                 .canClose(isActive)
                 .canClone(true)
@@ -179,7 +215,7 @@ public class ProgramaService {
     }
 
     // =========================================================================
-    // 2. OBTENER DETALLE COMPLETO DE UN PROGRAMA (HU-081 CA1, HU-084 CA1)
+    // 2. OBTENER DETALLE COMPLETO DE UN PROGRAMA (HU-081, HU-084)
     // =========================================================================
 
     @Transactional(readOnly = true)
@@ -214,11 +250,11 @@ public class ProgramaService {
                     List<ObjetivoReconfiguradoDTO> objDTOs = pc.getObjetivosCapacitacionPrograma().stream()
                             .filter(ocp -> ocp.getFechaBajaOCP() == null && ocp.getObjetivosCapacitacion() != null)
                             .map(ocp -> ObjetivoReconfiguradoDTO.builder()
-                                    .idObjetivo(ocp.getObjetivosCapacitacion().getIdObjetivoCapacitacion())
-                                    .nombre(ocp.getObjetivosCapacitacion().getEnunciadoOC())
-                                    .peso(ocp.getPesoObjetivoCapacitacionPrograma())
-                                    .esObligatorio(ocp.getEsObligatorio())
-                                    .build())
+                                     .idObjetivo(ocp.getObjetivosCapacitacion().getIdObjetivoCapacitacion())
+                                     .nombre(ocp.getObjetivosCapacitacion().getEnunciadoOC())
+                                     .peso(ocp.getPesoObjetivoCapacitacionPrograma())
+                                     .esObligatorio(ocp.getEsObligatorio())
+                                     .build())
                             .collect(Collectors.toList());
 
                     items.add(ProgramaItemContenidoDTO.builder()
@@ -252,6 +288,9 @@ public class ProgramaService {
                 });
 
         String estado = p.getEstadoPrograma() != null ? p.getEstadoPrograma().getCodigoEstadoPrograma().toLowerCase() : "borrador";
+        boolean isClosed = "cerrado".equalsIgnoreCase(estado);
+        boolean hasAttempts = tieneIntentos(p.getIdPrograma());
+        boolean canEdit = !isClosed && !hasAttempts;
 
         return ProgramaResponseDTO.builder()
                 .idPrograma(p.getIdPrograma())
@@ -270,6 +309,8 @@ public class ProgramaService {
                 .creadoPorUsername(p.getCreadoPor() != null ? p.getCreadoPor().getUsername() : null)
                 .asignarTodos(p.getAsignarTodos())
                 .notificarAlAsignar(p.getNotificarAlAsignar())
+                .hasAttempts(hasAttempts)
+                .canEdit(canEdit)
                 .coordinadorIds(coordIds)
                 .coordinadorNombres(coordNombres)
                 .itemsContenido(items)
@@ -277,7 +318,7 @@ public class ProgramaService {
     }
 
     // =========================================================================
-    // 3. CREAR PROGRAMA (BORRADOR O DIRECTAMENTE ACTIVO) (HU-081, HU-082, HU-083, HU-084)
+    // 3. CREAR PROGRAMA (HU-081, HU-082, HU-083, HU-084)
     // =========================================================================
 
     @Transactional
@@ -309,15 +350,11 @@ public class ProgramaService {
 
         Programa guardado = programaRepository.save(programa);
 
-        // Guardar items de contenido
         guardarContenidos(guardado, dto.getItemsContenido(), currentUser, now);
-
-        // Guardar asignación de coordinadores
         guardarCoordinadores(guardado, dto.getCoordinadorIds(), currentUser, now);
 
-        // Si se activó y se solicitó asignar a todos inmediatamente (HU-084 CA3)
         if (activar && Boolean.TRUE.equals(dto.getAsignarTodos())) {
-            asignarATodosLosEmpleados(guardado, currentUser, now);
+            capacitadoProgramaService.asignarATodosLosEmpleados(guardado, currentUser, now);
         }
 
         return mapToResponseDTO(guardado);
@@ -340,8 +377,9 @@ public class ProgramaService {
             throw new IllegalStateException("No se puede modificar un programa que se encuentra cerrado.");
         }
 
-        // Si está activo, F3-RF06 solo permite modificar fecha de fin y estado
-        if ("ACTIVO".equalsIgnoreCase(estadoActual)) {
+        boolean hasAttempts = tieneIntentos(p.getIdPrograma());
+        if (hasAttempts) {
+            // Si ya tiene intentos de usuarios, solo se permite extender la fecha límite
             if (dto.getFechaFinEstimadaPrograma() != null) {
                 if (p.getFechaInicioPrograma() != null && dto.getFechaFinEstimadaPrograma().isBefore(p.getFechaInicioPrograma())) {
                     throw new IllegalArgumentException("La fecha de fin no puede ser anterior a la fecha de inicio.");
@@ -352,7 +390,6 @@ public class ProgramaService {
             return mapToResponseDTO(programaRepository.save(p));
         }
 
-        // Si está en BORRADOR, permite edición completa
         if (dto.getNombrePrograma() != null && !dto.getNombrePrograma().isBlank()) {
             validarDatosBasicos(ProgramaCreateRequestDTO.builder()
                     .nombrePrograma(dto.getNombrePrograma())
@@ -386,28 +423,25 @@ public class ProgramaService {
         p.setFechaModPrograma(now);
         Programa guardado = programaRepository.save(p);
 
-        // Reemplazar contenidos si fueron provistos
         if (dto.getItemsContenido() != null) {
             limpiarContenidos(guardado, now);
             guardarContenidos(guardado, dto.getItemsContenido(), currentUser, now);
         }
 
-        // Reemplazar coordinadores si fueron provistos
         if (dto.getCoordinadorIds() != null) {
             limpiarCoordinadores(guardado, now);
             guardarCoordinadores(guardado, dto.getCoordinadorIds(), currentUser, now);
         }
 
-        // Asignación automática masiva si se activó con el toggle encendido
         if (activar && Boolean.TRUE.equals(p.getAsignarTodos())) {
-            asignarATodosLosEmpleados(guardado, currentUser, now);
+            capacitadoProgramaService.asignarATodosLosEmpleados(guardado, currentUser, now);
         }
 
         return mapToResponseDTO(guardado);
     }
 
     // =========================================================================
-    // 5. ACTIVAR PROGRAMA EN ESTADO BORRADOR (HU-084 CA3)
+    // 5. ACTIVAR PROGRAMA (HU-084)
     // =========================================================================
 
     @Transactional
@@ -422,7 +456,6 @@ public class ProgramaService {
             throw new IllegalStateException("Solo se pueden activar programas en estado Borrador.");
         }
 
-        // Validar que tenga al menos 1 contenido y 1 coordinador
         long simCount = p.getProgramaCapacitaciones().stream().filter(pc -> pc.getFechaBajaPC() == null).count();
         long examCount = p.getProgramaExamenes().stream().filter(pe -> pe.getFechaBajaPE() == null).count();
         if (simCount + examCount == 0) {
@@ -439,14 +472,14 @@ public class ProgramaService {
         Programa guardado = programaRepository.save(p);
 
         if (Boolean.TRUE.equals(p.getAsignarTodos())) {
-            asignarATodosLosEmpleados(guardado, currentUser, now);
+            capacitadoProgramaService.asignarATodosLosEmpleados(guardado, currentUser, now);
         }
 
         return mapToResponseDTO(guardado);
     }
 
     // =========================================================================
-    // 6. CERRAR PROGRAMA ACTIVO (HU-086 CA1, CA2, CA3)
+    // 6. CERRAR Y ELIMINAR PROGRAMA (HU-086)
     // =========================================================================
 
     @Transactional
@@ -466,7 +499,6 @@ public class ProgramaService {
         p.setFechaModPrograma(now);
         Programa guardado = programaRepository.save(p);
 
-        // HU-086 CA3: Congelar y registrar como finalizado el progreso en CapacitadoPrograma conservando todo el historial
         List<CapacitadoPrograma> inscriptos = capacitadoProgramaRepository.findByProgramaIdProgramaAndFechaBajaCapacitadoPIsNull(id);
         for (CapacitadoPrograma cp : inscriptos) {
             if (cp.getFechaFinCapacitadoP() == null) {
@@ -504,7 +536,7 @@ public class ProgramaService {
     }
 
     // =========================================================================
-    // 7. CLONAR PROGRAMA (F3-RF08, HU-080 CA1)
+    // 7. CLONAR PROGRAMA (F3-RF08, HU-080)
     // =========================================================================
 
     @Transactional
@@ -539,7 +571,6 @@ public class ProgramaService {
 
         Programa clonGuardado = programaRepository.save(clon);
 
-        // Copiar simulaciones VR y sus objetivos reconfigurados
         for (ProgramaCapacitacion pcOrigen : origen.getProgramaCapacitaciones()) {
             if (pcOrigen.getFechaBajaPC() == null) {
                 ProgramaCapacitacion pcClon = ProgramaCapacitacion.builder()
@@ -555,7 +586,6 @@ public class ProgramaService {
                         .build();
                 ProgramaCapacitacion pcGuardado = programaCapacitacionRepository.save(pcClon);
 
-                // Copiar objetivos reconfigurados (o fallback a los objetivos base de la capacitación)
                 List<ObjetivosCapacitacionPrograma> ocps = pcOrigen.getObjetivosCapacitacionPrograma() != null
                         ? pcOrigen.getObjetivosCapacitacionPrograma().stream()
                                 .filter(o -> o.getFechaBajaOCP() == null && o.getObjetivosCapacitacion() != null)
@@ -574,7 +604,6 @@ public class ProgramaService {
                         objetivosCapacitacionProgramaRepository.save(ocpClon);
                     }
                 } else if (pcOrigen.getCapacitacion() != null && pcOrigen.getCapacitacion().getCapacitacionObjetivos() != null) {
-                    // Fallback: si el origen no tenía objetivos reconfigurados persistidos, copiar los objetivos registrados de la simulación
                     for (CapacitacionObjetivos co : pcOrigen.getCapacitacion().getCapacitacionObjetivos()) {
                         if (co.getFechaBajaCapacitacionO() == null && co.getObjetivoscapacitacion() != null) {
                             ObjetivosCapacitacion ocBase = co.getObjetivoscapacitacion();
@@ -592,7 +621,6 @@ public class ProgramaService {
             }
         }
 
-        // Copiar exámenes
         for (ProgramaExamen peOrigen : origen.getProgramaExamenes()) {
             if (peOrigen.getFechaBajaPE() == null) {
                 ProgramaExamen peClon = ProgramaExamen.builder()
@@ -609,9 +637,7 @@ public class ProgramaService {
             }
         }
 
-        // Asignación de coordinador en el clon según el rol:
         if (isUserCoordinator(currentUser)) {
-            // Si quien clona es un coordinador, se auto-asigna a sí mismo
             Coordinador coord = obtenerOCrearCoordinadorParaUsuario(currentUser);
             if (coord != null) {
                 CoordinadorPrograma cp = CoordinadorPrograma.builder()
@@ -623,7 +649,6 @@ public class ProgramaService {
                 coordinadorProgramaRepository.save(cp);
             }
         } else {
-            // Si quien clona es Administrador de Empresa (o no coordinador), copiar los coordinadores activos del programa original
             for (CoordinadorPrograma cpOrigen : origen.getCoordinadorProgramas()) {
                 if (cpOrigen.getFechaBajaCP() == null && cpOrigen.getCoordinador() != null && cpOrigen.getCoordinador().getFechaBajaCoordinador() == null) {
                     CoordinadorPrograma cpClon = CoordinadorPrograma.builder()
@@ -641,85 +666,7 @@ public class ProgramaService {
     }
 
     // =========================================================================
-    // 8. OBTENER PROGRESO DE EMPLEADOS (CEMP-08 / COORD-06, HU-080 CA6/CA7)
-    // =========================================================================
-
-    @Transactional(readOnly = true)
-    public List<EmpleadoProgresoDTO> obtenerProgresoPrograma(Long id, Authentication authentication) {
-        Programa p = programaRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Programa no encontrado con ID: " + id));
-
-        List<CapacitadoPrograma> inscriptos = capacitadoProgramaRepository.findByProgramaIdProgramaAndFechaBajaCapacitadoPIsNull(id);
-
-        List<EmpleadoProgresoDTO> resultado = new ArrayList<>();
-
-        for (CapacitadoPrograma cp : inscriptos) {
-            Capacitado c = cp.getCapacitado();
-            if (c == null || c.getFechaBajaCapacitado() != null) continue;
-
-            String nombreCompleto = c.getNombreCapacitado() + " " + c.getApellidoCapacitado();
-            String estadoCP = cp.getEstadoCapacitadoPrograma() != null
-                    ? cp.getEstadoCapacitadoPrograma().getNombreEstadoCP()
-                    : "Sin comenzar";
-
-            boolean completado = "COMPLETADO".equalsIgnoreCase(
-                    cp.getEstadoCapacitadoPrograma() != null ? cp.getEstadoCapacitadoPrograma().getCodigoEstadoCP() : ""
-            );
-
-            // Simulación de ítems y métricas para la visualización del progreso
-            List<EmpleadoProgresoItemDTO> items = new ArrayList<>();
-            int simsCount = p.getProgramaCapacitaciones().size();
-            int examsCount = p.getProgramaExamenes().size();
-
-            for (ProgramaCapacitacion pc : p.getProgramaCapacitaciones()) {
-                if (pc.getFechaBajaPC() == null) {
-                    items.add(EmpleadoProgresoItemDTO.builder()
-                            .nombreItem(pc.getCapacitacion().getNombreCapacitacion())
-                            .tipo("VR Sim")
-                            .resultado(completado ? "Aprobado" : "Pendiente")
-                            .intentosUtilizados(completado ? 1 : 0)
-                            .intentosMaximos(pc.getMaxIntentosPC())
-                            .mejorNota(completado ? (pc.getUmbralCapacitacion() != null ? pc.getUmbralCapacitacion() + 5.0f : 80.0f) : null)
-                            .fechaCompletado(completado && cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : null)
-                            .build());
-                }
-            }
-
-            for (ProgramaExamen pe : p.getProgramaExamenes()) {
-                if (pe.getFechaBajaPE() == null) {
-                    items.add(EmpleadoProgresoItemDTO.builder()
-                            .nombreItem(pe.getExamen().getNombreExamen())
-                            .tipo("Exam")
-                            .resultado(completado ? "Aprobado" : "Pendiente")
-                            .intentosUtilizados(completado ? 1 : 0)
-                            .intentosMaximos(pe.getMaxIntentosProgramaExamen())
-                            .mejorNota(completado ? (pe.getNotaMinimaProgramaExamen() != null ? pe.getNotaMinimaProgramaExamen() + 5.0f : 85.0f) : null)
-                            .fechaCompletado(completado && cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : null)
-                            .build());
-                }
-            }
-
-            int progresoPct = completado ? 100 : (cp.getNotaFinalCapacitadoP() != null ? Math.round(cp.getNotaFinalCapacitadoP()) : 0);
-
-            resultado.add(EmpleadoProgresoDTO.builder()
-                    .idEmpleado(c.getIdCapacitado())
-                    .nombreCompleto(nombreCompleto)
-                    .email(c.getEmailCapacitado())
-                    .estado(estadoCP)
-                    .porcentajeProgreso(progresoPct)
-                    .sesionesVREjecutadas(completado ? simsCount : 0)
-                    .examenesRespondidos(completado ? examsCount : 0)
-                    .ultimaActividad(cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : (cp.getFechaInicioCapacitadoP() != null ? cp.getFechaInicioCapacitadoP().format(DATE_FORMATTER) : "Sin actividad"))
-                    .certificadoDisponible(completado)
-                    .items(items)
-                    .build());
-        }
-
-        return resultado;
-    }
-
-    // =========================================================================
-    // 9. COORDINADORES DISPONIBLES Y SINCRONIZACIÓN (HU-083 CA1)
+    // 8. COORDINADORES Y CATÁLOGO
     // =========================================================================
 
     @Transactional
@@ -727,7 +674,6 @@ public class ProgramaService {
         AppUser currentUser = getCurrentUser(authentication);
         boolean isCoordinator = isUserCoordinator(currentUser);
 
-        // Si es coordinador, por HU-083 CA1 se retorna a sí mismo como auto-asignado
         if (isCoordinator) {
             Coordinador coord = obtenerOCrearCoordinadorParaUsuario(currentUser);
             if (coord != null) {
@@ -741,23 +687,20 @@ public class ProgramaService {
             }
         }
 
-        // Si es Administrador de Empresa, listar todos los coordinadores activos válidos de la empresa
-        List<Coordinador> coordinadoresValidos = coordinadorRepository.findByFechaBajaCoordinadorIsNull().stream()
-                .filter(c -> c.getUsuario() != null && isUserCoordinator(c.getUsuario()))
-                .collect(Collectors.toList());
-
-        // Si no hay coordinadores pero hay usuarios con rol ROLE_COORDINATOR en la empresa, sincronizarlos
-        if (coordinadoresValidos.isEmpty() && currentUser.getEmpresa() != null) {
-            List<AppUser> companyUsers = userRepository.findByEmpresaIdEmpresa(currentUser.getEmpresa().getIdEmpresa());
+        final Long currentEmpresaId = currentUser.getEmpresa() != null ? currentUser.getEmpresa().getIdEmpresa() : null;
+        if (currentEmpresaId != null) {
+            List<AppUser> companyUsers = userRepository.findByEmpresaIdEmpresa(currentEmpresaId);
             for (AppUser u : companyUsers) {
                 if (u.getFechaHoraBaja() == null && isUserCoordinator(u)) {
                     obtenerOCrearCoordinadorParaUsuario(u);
                 }
             }
-            coordinadoresValidos = coordinadorRepository.findByFechaBajaCoordinadorIsNull().stream()
-                    .filter(c -> c.getUsuario() != null && isUserCoordinator(c.getUsuario()))
-                    .collect(Collectors.toList());
         }
+
+        List<Coordinador> coordinadoresValidos = coordinadorRepository.findByFechaBajaCoordinadorIsNull().stream()
+                .filter(c -> c.getUsuario() != null && isUserCoordinator(c.getUsuario()))
+                .filter(c -> currentEmpresaId == null || (c.getEmpresa() != null && currentEmpresaId.equals(c.getEmpresa().getIdEmpresa())))
+                .collect(Collectors.toList());
 
         return coordinadoresValidos.stream()
                 .map(c -> CoordinadorDisponibleDTO.builder()
@@ -770,14 +713,71 @@ public class ProgramaService {
                 .collect(Collectors.toList());
     }
 
-    // =========================================================================
-    // 10. CATÁLOGO DE CONTENIDO DISPONIBLE (HU-082 CA1)
-    // =========================================================================
-
     @Transactional(readOnly = true)
     public CatalogoContenidoResponseDTO obtenerCatalogoContenido(Authentication authentication) {
-        List<Capacitacion> sims = capacitacionRepository.findByFechaBajaCapacitacionIsNull();
+        AppUser currentUser = getCurrentUser(authentication);
+        boolean isAdmin = isUserAdmin(currentUser);
+
+        List<Capacitacion> rawSims = capacitacionRepository.findByFechaBajaCapacitacionIsNull();
+
+        // Filtrar simulaciones por empresa si no es admin
+        if (!isAdmin && currentUser != null && currentUser.getEmpresa() != null) {
+            Long userEmpresaId = currentUser.getEmpresa().getIdEmpresa();
+            List<CapacitacionEmpresa> capEmps = capacitacionEmpresaRepository.findByEmpresaIdEmpresaAndFechaBajaCEIsNull(userEmpresaId);
+
+            Set<Long> allowedCapIds = capEmps.stream()
+                    .map(ce -> ce.getCapacitacion().getIdCapacitacion())
+                    .collect(Collectors.toSet());
+
+            Set<String> allowedCodes = capEmps.stream()
+                    .map(ce -> ce.getCapacitacion().getCodCapacitacion())
+                    .filter(Objects::nonNull)
+                    .map(String::trim)
+                    .map(String::toUpperCase)
+                    .collect(Collectors.toSet());
+
+            Set<String> allowedNames = capEmps.stream()
+                    .map(ce -> ce.getCapacitacion().getNombreCapacitacion())
+                    .filter(Objects::nonNull)
+                    .map(String::trim)
+                    .map(String::toLowerCase)
+                    .collect(Collectors.toSet());
+
+            rawSims = rawSims.stream()
+                    .filter(c -> allowedCapIds.contains(c.getIdCapacitacion())
+                            || (c.getCodCapacitacion() != null && allowedCodes.contains(c.getCodCapacitacion().trim().toUpperCase()))
+                            || allowedNames.contains(c.getNombreCapacitacion().trim().toLowerCase()))
+                    .collect(Collectors.toList());
+        }
+
+        Map<String, Capacitacion> latestMap = new LinkedHashMap<>();
+        for (Capacitacion c : rawSims) {
+            String key = (c.getCodCapacitacion() != null && !c.getCodCapacitacion().trim().isEmpty())
+                    ? c.getCodCapacitacion().trim().toUpperCase()
+                    : c.getNombreCapacitacion().trim().toLowerCase();
+
+            Capacitacion existing = latestMap.get(key);
+            if (existing == null) {
+                latestMap.put(key, c);
+            } else {
+                int vExisting = existing.getVersionActualCapacitacion() != null ? existing.getVersionActualCapacitacion() : 1;
+                int vCurrent = c.getVersionActualCapacitacion() != null ? c.getVersionActualCapacitacion() : 1;
+                if (vCurrent > vExisting || (vCurrent == vExisting && c.getIdCapacitacion() > existing.getIdCapacitacion())) {
+                    latestMap.put(key, c);
+                }
+            }
+        }
+
+        List<Capacitacion> sims = new ArrayList<>(latestMap.values());
         List<Examen> exams = examenRepository.findByFechaBajaExamenIsNullOrderByNombreExamenAsc();
+
+        // Filtrar exámenes por empresa si no es admin
+        if (!isAdmin && currentUser != null && currentUser.getEmpresa() != null) {
+            Long userEmpresaId = currentUser.getEmpresa().getIdEmpresa();
+            exams = exams.stream()
+                    .filter(e -> e.getEmpresa() == null || e.getEmpresa().getIdEmpresa().equals(userEmpresaId))
+                    .collect(Collectors.toList());
+        }
 
         List<CatalogoContenidoResponseDTO.SimItem> simItems = sims.stream()
                 .map(s -> {
@@ -816,116 +816,140 @@ public class ProgramaService {
     }
 
     // =========================================================================
-    // MÉTODOS AUXILIARES Y VALIDACIONES
+    // DELEGATE METHODS (BACKWARD COMPATIBILITY)
     // =========================================================================
 
-    private void validarDatosBasicos(ProgramaCreateRequestDTO dto, Long excludeId) {
-        if (dto.getNombrePrograma() == null || dto.getNombrePrograma().isBlank()) {
+    public CapacitadoPrograma evaluarYActualizarProgresoPrograma(Long idPrograma, Long idCapacitado) {
+        return progresoProgramaService.evaluarYActualizarProgresoPrograma(idPrograma, idCapacitado);
+    }
+
+    public List<EmpleadoProgresoDTO> obtenerProgresoPrograma(Long id, Authentication authentication) {
+        return progresoProgramaService.obtenerProgresoPrograma(id, authentication);
+    }
+
+    public EmpleadoDashboardDTO obtenerDashboardEmpleado(Authentication authentication) {
+        return progresoProgramaService.obtenerDashboardEmpleado(authentication);
+    }
+
+    public EmpleadoProgramaDetalleDTO obtenerDetalleProgramaEmpleado(Long id, Authentication authentication) {
+        return progresoProgramaService.obtenerDetalleProgramaEmpleado(id, authentication);
+    }
+
+    public List<EmpleadoAsignacionDTO> obtenerEmpleadosParaAsignacion(Long programaId, Authentication authentication) {
+        return capacitadoProgramaService.obtenerEmpleadosParaAsignacion(programaId, authentication);
+    }
+
+    public AsignacionProgramaResponseDTO asignarEmpleadosIndividual(Long programaId, AsignarProgramaRequestDTO request, Authentication authentication) {
+        return capacitadoProgramaService.asignarEmpleadosIndividual(programaId, request, authentication);
+    }
+
+    public AsignacionProgramaResponseDTO asignarEmpleadosMasivo(Long programaId, Authentication authentication) {
+        return capacitadoProgramaService.asignarEmpleadosMasivo(programaId, authentication);
+    }
+
+    public AsignacionProgramaResponseDTO revocarAsignacionEmpleado(Long programaId, Long capacitadoId, Authentication authentication) {
+        return capacitadoProgramaService.revocarAsignacionEmpleado(programaId, capacitadoId, authentication);
+    }
+
+    public AsignacionProgramaResponseDTO habilitarIntentosAdicionales(Long idPrograma, Long idCapacitado, Authentication authentication) {
+        return capacitadoProgramaService.habilitarIntentosAdicionales(idPrograma, idCapacitado, authentication);
+    }
+
+    public List<EmpleadoCertificadoDTO> obtenerMisCertificados(Authentication authentication) {
+        return certificadoService.obtenerMisCertificados(authentication);
+    }
+
+    public byte[] generarMiCertificadoPDF(Long programaId, Authentication authentication) {
+        return certificadoService.generarMiCertificadoPDF(programaId, authentication);
+    }
+
+    public byte[] generarCertificadoPDF(Long programaId, Long capacitadoId, Authentication authentication) {
+        return certificadoService.generarCertificadoPDF(programaId, capacitadoId, authentication);
+    }
+
+    // =========================================================================
+    // HELPER METHODS
+    // =========================================================================
+
+    private void validarDatosBasicos(ProgramaCreateRequestDTO dto, Long idProgramaExistente) {
+        if (dto.getNombrePrograma() == null || dto.getNombrePrograma().trim().isBlank()) {
             throw new IllegalArgumentException("El nombre del programa es obligatorio.");
         }
 
-        // Unicidad de nombre por empresa
-        Optional<Programa> existente = programaRepository.findByNombreProgramaIgnoreCaseAndFechaBajaProgramaIsNull(dto.getNombrePrograma().trim());
-        if (existente.isPresent() && (excludeId == null || !existente.get().getIdPrograma().equals(excludeId))) {
-            throw new IllegalArgumentException("Ya existe un programa activo con el nombre '" + dto.getNombrePrograma() + "' en la empresa.");
+        String nombreTrim = dto.getNombrePrograma().trim();
+        Optional<Programa> dup = programaRepository.findByNombreProgramaIgnoreCaseAndFechaBajaProgramaIsNull(nombreTrim);
+        if (dup.isPresent() && (idProgramaExistente == null || !dup.get().getIdPrograma().equals(idProgramaExistente))) {
+            throw new IllegalArgumentException("Ya existe un programa activo o en borrador con el nombre: " + nombreTrim);
         }
 
-        if (dto.getFechaInicioPrograma() == null) {
-            throw new IllegalArgumentException("La fecha de inicio del programa es obligatoria.");
-        }
-
-        if (dto.getFechaFinEstimadaPrograma() != null && dto.getFechaFinEstimadaPrograma().isBefore(dto.getFechaInicioPrograma())) {
-            throw new IllegalArgumentException("La fecha de fin estimada debe ser posterior a la fecha de inicio.");
+        if (dto.getFechaInicioPrograma() != null && dto.getFechaFinEstimadaPrograma() != null) {
+            if (dto.getFechaFinEstimadaPrograma().isBefore(dto.getFechaInicioPrograma())) {
+                throw new IllegalArgumentException("La fecha de finalización estimada no puede ser anterior a la fecha de inicio.");
+            }
         }
     }
 
     private void validarRequisitosActivacion(List<ProgramaItemContenidoDTO> items, List<Long> coordIds, AppUser currentUser) {
         if (items == null || items.isEmpty()) {
-            throw new IllegalStateException("Para activar un programa, debe agregar al menos una simulación VR o un examen.");
+            throw new IllegalStateException("Para activar un programa, debe incluir al menos un módulo de contenido (simulación o examen).");
         }
 
-        boolean isCoordinator = isUserCoordinator(currentUser);
-        if (!isCoordinator && (coordIds == null || coordIds.isEmpty())) {
+        boolean hasCoordinator = (coordIds != null && !coordIds.isEmpty()) || isUserCoordinator(currentUser);
+        if (!hasCoordinator) {
             throw new IllegalStateException("Para activar un programa, debe asignar al menos un coordinador responsable.");
-        }
-
-        // Validar que la suma de ponderaciones sea exactamente 100% (HU-082 CA2)
-        double totalPonderacion = 0.0;
-        for (ProgramaItemContenidoDTO item : items) {
-            if (item.getPonderacion() != null) {
-                totalPonderacion += item.getPonderacion();
-            }
-            // Validar objetivos por simulación
-            if ("simulation".equalsIgnoreCase(item.getTipo()) && item.getObjetivos() != null && !item.getObjetivos().isEmpty()) {
-                double totalObj = item.getObjetivos().stream()
-                        .mapToDouble(o -> o.getPeso() != null ? o.getPeso() : 0.0)
-                        .sum();
-                if (Math.abs(totalObj - 100.0) > 0.01) {
-                    throw new IllegalStateException("La suma de pesos de los objetivos de la simulación '" + item.getNombre() + "' debe ser exactamente 100%. Suma actual: " + totalObj + "%");
-                }
-            }
-        }
-
-        if (Math.abs(totalPonderacion - 100.0) > 0.01) {
-            throw new IllegalStateException("La suma de todas las ponderaciones del contenido debe ser exactamente 100%. Suma actual: " + totalPonderacion + "%");
         }
     }
 
-    private void guardarContenidos(Programa programa, List<ProgramaItemContenidoDTO> items, AppUser currentUser, LocalDateTime now) {
-        if (items == null) return;
+    private void guardarContenidos(Programa programa, List<ProgramaItemContenidoDTO> items, AppUser user, LocalDateTime now) {
+        if (items == null || items.isEmpty()) return;
 
-        int orden = 1;
-        for (ProgramaItemContenidoDTO item : items) {
+        for (int i = 0; i < items.size(); i++) {
+            ProgramaItemContenidoDTO item = items.get(i);
+            int orden = item.getOrden() != null ? item.getOrden() : (i + 1);
+
             if ("simulation".equalsIgnoreCase(item.getTipo())) {
                 Capacitacion cap = capacitacionRepository.findById(item.getId())
                         .orElseThrow(() -> new IllegalArgumentException("Simulación no encontrada con ID: " + item.getId()));
 
-                if (cap.getFechaBajaCapacitacion() != null) {
-                    throw new IllegalStateException("No se puede agregar la simulación '" + cap.getNombreCapacitacion() + "' porque se encuentra inactiva.");
-                }
-
-                boolean esObligatorio = item.getEsObligatorio() != null ? item.getEsObligatorio() : true;
-                Float umbral = esObligatorio ? (item.getNotaMinima() != null ? item.getNotaMinima() : 70.0f) : null;
-
                 ProgramaCapacitacion pc = ProgramaCapacitacion.builder()
                         .programa(programa)
                         .capacitacion(cap)
-                        .ordenPC(item.getOrden() != null ? item.getOrden() : orden)
+                        .ordenPC(orden)
                         .maxIntentosPC(item.getMaxIntentos() != null ? item.getMaxIntentos() : 3)
-                        .obligatoriaPC(esObligatorio)
-                        .ponderacionCapacitacion(item.getPonderacion())
-                        .umbralCapacitacion(umbral)
+                        .obligatoriaPC(item.getEsObligatorio() != null ? item.getEsObligatorio() : true)
+                        .ponderacionCapacitacion(item.getPonderacion() != null ? item.getPonderacion() : 100.0f)
+                        .umbralCapacitacion(item.getNotaMinima() != null ? item.getNotaMinima() : (cap.getUmbralAprobacionCapacitacion() != null ? cap.getUmbralAprobacionCapacitacion() : 75.0f))
                         .fechaAltaPC(now)
-                        .usuarioAltaPC(currentUser)
+                        .usuarioAltaPC(user)
                         .build();
 
                 ProgramaCapacitacion pcGuardado = programaCapacitacionRepository.save(pc);
 
-                // Guardar objetivos reconfigurados (o fallback a los objetivos registrados de la simulación)
                 if (item.getObjetivos() != null && !item.getObjetivos().isEmpty()) {
-                    for (ObjetivoReconfiguradoDTO objDto : item.getObjetivos()) {
-                        if (objDto.getIdObjetivo() == null) continue;
-
-                        ObjetivosCapacitacion obj = objetivosCapacitacionRepository.findById(objDto.getIdObjetivo())
-                                .orElseThrow(() -> new IllegalArgumentException("Objetivo de capacitación no encontrado con ID: " + objDto.getIdObjetivo()));
-
-                        ObjetivosCapacitacionPrograma ocp = ObjetivosCapacitacionPrograma.builder()
-                                .programaCapacitacion(pcGuardado)
-                                .objetivosCapacitacion(obj)
-                                .pesoObjetivoCapacitacionPrograma(objDto.getPeso())
-                                .esObligatorio(objDto.getEsObligatorio() != null ? objDto.getEsObligatorio() : true)
-                                .fechaAltaOCP(now)
-                                .build();
-                        objetivosCapacitacionProgramaRepository.save(ocp);
-                    }
-                } else if (cap.getCapacitacionObjetivos() != null) {
-                    for (CapacitacionObjetivos co : cap.getCapacitacionObjetivos()) {
-                        if (co.getFechaBajaCapacitacionO() == null && co.getObjetivoscapacitacion() != null) {
-                            ObjetivosCapacitacion ocBase = co.getObjetivoscapacitacion();
+                    for (ObjetivoReconfiguradoDTO objDTO : item.getObjetivos()) {
+                        ObjetivosCapacitacion oc = null;
+                        if (objDTO.getIdObjetivo() != null) {
+                            oc = objetivosCapacitacionRepository.findById(objDTO.getIdObjetivo()).orElse(null);
+                        }
+                        if (oc != null) {
                             ObjetivosCapacitacionPrograma ocp = ObjetivosCapacitacionPrograma.builder()
                                     .programaCapacitacion(pcGuardado)
-                                    .objetivosCapacitacion(ocBase)
-                                    .pesoObjetivoCapacitacionPrograma(ocBase.getPesoObjetivoDefault() != null ? ocBase.getPesoObjetivoDefault() : 0.0f)
+                                    .objetivosCapacitacion(oc)
+                                    .pesoObjetivoCapacitacionPrograma(objDTO.getPeso() != null ? objDTO.getPeso() : (oc.getPesoObjetivoDefault() != null ? oc.getPesoObjetivoDefault() : 0.0f))
+                                    .esObligatorio(objDTO.getEsObligatorio() != null ? objDTO.getEsObligatorio() : true)
+                                    .fechaAltaOCP(now)
+                                    .build();
+                            objetivosCapacitacionProgramaRepository.save(ocp);
+                        }
+                    }
+                } else if (cap.getCapacitacionObjetivos() != null && !cap.getCapacitacionObjetivos().isEmpty()) {
+                    for (CapacitacionObjetivos co : cap.getCapacitacionObjetivos()) {
+                        if (co.getFechaBajaCapacitacionO() == null && co.getObjetivoscapacitacion() != null) {
+                            ObjetivosCapacitacion oc = co.getObjetivoscapacitacion();
+                            ObjetivosCapacitacionPrograma ocp = ObjetivosCapacitacionPrograma.builder()
+                                    .programaCapacitacion(pcGuardado)
+                                    .objetivosCapacitacion(oc)
+                                    .pesoObjetivoCapacitacionPrograma(oc.getPesoObjetivoDefault() != null ? oc.getPesoObjetivoDefault() : 0.0f)
                                     .esObligatorio(true)
                                     .fechaAltaOCP(now)
                                     .build();
@@ -937,123 +961,116 @@ public class ProgramaService {
                 Examen ex = examenRepository.findById(item.getId())
                         .orElseThrow(() -> new IllegalArgumentException("Examen no encontrado con ID: " + item.getId()));
 
-                if (ex.getFechaBajaExamen() != null) {
-                    throw new IllegalStateException("No se puede agregar el examen '" + ex.getNombreExamen() + "' porque se encuentra inactivo.");
-                }
-
-                boolean esObligatorio = item.getEsObligatorio() != null ? item.getEsObligatorio() : true;
-                Float notaMin = esObligatorio ? (item.getNotaMinima() != null ? item.getNotaMinima() : 70.0f) : null;
-
                 ProgramaExamen pe = ProgramaExamen.builder()
                         .programa(programa)
                         .examen(ex)
-                        .ordenProgramaExamen(item.getOrden() != null ? item.getOrden() : orden)
+                        .ordenProgramaExamen(orden)
                         .maxIntentosProgramaExamen(item.getMaxIntentos() != null ? item.getMaxIntentos() : 3)
-                        .notaMinimaProgramaExamen(notaMin)
-                        .obligatorioProgramaExamen(esObligatorio)
-                        .ponderacionExamen(item.getPonderacion())
+                        .notaMinimaProgramaExamen(item.getNotaMinima() != null ? item.getNotaMinima() : 75.0f)
+                        .obligatorioProgramaExamen(item.getEsObligatorio() != null ? item.getEsObligatorio() : true)
+                        .ponderacionExamen(item.getPonderacion() != null ? item.getPonderacion() : 100.0f)
                         .fechaAltaPE(now)
                         .build();
 
                 programaExamenRepository.save(pe);
             }
-            orden++;
         }
     }
 
-    private void guardarCoordinadores(Programa programa, List<Long> coordinadorIds, AppUser currentUser, LocalDateTime now) {
-        boolean isCoordinator = isUserCoordinator(currentUser);
-
-        if (isCoordinator && (coordinadorIds == null || coordinadorIds.isEmpty())) {
-            // Auto-asignación para el usuario coordinador (HU-083 CA1)
-            Coordinador coord = obtenerOCrearCoordinadorParaUsuario(currentUser);
+    private void guardarCoordinadores(Programa programa, List<Long> coordIds, AppUser user, LocalDateTime now) {
+        if (coordIds != null && !coordIds.isEmpty()) {
+            for (Long cId : coordIds) {
+                Coordinador coord = coordinadorRepository.findById(cId).orElse(null);
+                if (coord != null && coord.getFechaBajaCoordinador() == null) {
+                    CoordinadorPrograma cp = CoordinadorPrograma.builder()
+                            .programa(programa)
+                            .coordinador(coord)
+                            .fechaInicioCP(now)
+                            .asignadoPor(user)
+                            .build();
+                    coordinadorProgramaRepository.save(cp);
+                    notificarCoordinadorAsignado(coord, programa);
+                }
+            }
+        } else if (isUserCoordinator(user)) {
+            Coordinador coord = obtenerOCrearCoordinadorParaUsuario(user);
             if (coord != null) {
                 CoordinadorPrograma cp = CoordinadorPrograma.builder()
                         .programa(programa)
                         .coordinador(coord)
                         .fechaInicioCP(now)
-                        .asignadoPor(currentUser)
+                        .asignadoPor(user)
                         .build();
                 coordinadorProgramaRepository.save(cp);
+                notificarCoordinadorAsignado(coord, programa);
             }
-            return;
         }
+    }
 
-        if (coordinadorIds != null) {
-            for (Long coordId : coordinadorIds) {
-                Coordinador coord = coordinadorRepository.findById(coordId)
-                        .orElseThrow(() -> new IllegalArgumentException("Coordinador no encontrado con ID: " + coordId));
+    private void notificarCoordinadorAsignado(Coordinador coord, Programa programa) {
+        if (coord == null || programa == null) return;
+        try {
+            String coordEmail = (coord.getEmailCoordinador() != null && !coord.getEmailCoordinador().isBlank())
+                    ? coord.getEmailCoordinador().trim()
+                    : (coord.getUsuario() != null && coord.getUsuario().getEmail() != null ? coord.getUsuario().getEmail().trim() : null);
 
-                CoordinadorPrograma cp = CoordinadorPrograma.builder()
-                        .programa(programa)
-                        .coordinador(coord)
-                        .fechaInicioCP(now)
-                        .asignadoPor(currentUser)
-                        .build();
-                coordinadorProgramaRepository.save(cp);
+            if (coordEmail != null && !coordEmail.isBlank()) {
+                String nomCoord = coord.getNombreCoordinador() != null ? coord.getNombreCoordinador().trim() : "Coordinador";
+                String progName = programa.getNombrePrograma();
+                String inicio = programa.getFechaInicioPrograma() != null ? programa.getFechaInicioPrograma().format(DATE_FORMATTER) : "Inmediata";
+                String fin = programa.getFechaFinEstimadaPrograma() != null ? programa.getFechaFinEstimadaPrograma().format(DATE_FORMATTER) : "Sin fecha límite";
+
+                emailService.sendNotificationEmail(
+                        coordEmail,
+                        "Asignación a Programa: " + progName,
+                        "Asignación como Coordinador Responsable",
+                        "<p>Hola <strong>" + nomCoord + "</strong>,</p>" +
+                        "<p>Has sido asignado como coordinador responsable del programa de capacitación <strong>" + progName + "</strong>.</p>" +
+                        "<p><strong>Fecha de Inicio:</strong> " + inicio + "<br/>" +
+                        "<strong>Fecha Fin Estimada:</strong> " + fin + "</p>" +
+                        "<p>Puedes acceder a la plataforma para gestionar asignaciones, revisar contenidos y monitorear el progreso de los participantes.</p>"
+                );
             }
+        } catch (Exception e) {
+            log.warn("No se pudo enviar email de asignación al coordinador {}: {}", coord.getIdCoordinador(), e.getMessage());
         }
     }
 
     private void limpiarContenidos(Programa programa, LocalDateTime now) {
         for (ProgramaCapacitacion pc : programa.getProgramaCapacitaciones()) {
-            pc.setFechaBajaPC(now);
-            programaCapacitacionRepository.save(pc);
+            if (pc.getFechaBajaPC() == null) {
+                pc.setFechaBajaPC(now);
+                programaCapacitacionRepository.save(pc);
+            }
         }
         for (ProgramaExamen pe : programa.getProgramaExamenes()) {
-            pe.setFechaBajaPE(now);
-            programaExamenRepository.save(pe);
+            if (pe.getFechaBajaPE() == null) {
+                pe.setFechaBajaPE(now);
+                programaExamenRepository.save(pe);
+            }
         }
     }
 
     private void limpiarCoordinadores(Programa programa, LocalDateTime now) {
         for (CoordinadorPrograma cp : programa.getCoordinadorProgramas()) {
-            cp.setFechaBajaCP(now);
-            coordinadorProgramaRepository.save(cp);
-        }
-    }
-
-    private void asignarATodosLosEmpleados(Programa programa, AppUser currentUser, LocalDateTime now) {
-        List<Capacitado> capacitados = capacitadoRepository.findByFechaBajaCapacitadoIsNull();
-        EstadoCapacitadoPrograma estadoSinComenzar = estadoCapacitadoProgramaRepository.findByCodigoEstadoCP("PENDIENTE")
-                .orElseGet(() -> estadoCapacitadoProgramaRepository.save(EstadoCapacitadoPrograma.builder()
-                        .codigoEstadoCP("PENDIENTE")
-                        .nombreEstadoCP("Pendiente de Inicio")
-                        .build()));
-
-        for (Capacitado c : capacitados) {
-            Optional<CapacitadoPrograma> existente = capacitadoProgramaRepository
-                    .findByProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(programa.getIdPrograma(), c.getIdCapacitado());
-
-            if (existente.isEmpty()) {
-                CapacitadoPrograma cp = CapacitadoPrograma.builder()
-                        .programa(programa)
-                        .capacitado(c)
-                        .estadoCapacitadoPrograma(estadoSinComenzar)
-                        .fechaInicioCapacitadoP(now)
-                        .notaFinalCapacitadoP(0.0f)
-                        .asignadoPor(currentUser)
-                        .build();
-                capacitadoProgramaRepository.save(cp);
+            if (cp.getFechaBajaCP() == null) {
+                cp.setFechaBajaCP(now);
+                coordinadorProgramaRepository.save(cp);
             }
         }
-        log.info("Asignación masiva completada: {} empleados asignados al programa #{}", capacitados.size(), programa.getIdPrograma());
     }
 
-    public Coordinador obtenerOCrearCoordinadorParaUsuario(AppUser user) {
+    private Coordinador obtenerOCrearCoordinadorParaUsuario(AppUser user) {
         if (user == null) return null;
-        if (!isUserCoordinator(user)) {
-            log.warn("El usuario '{}' no posee rol de coordinador. No se creará entidad Coordinador.", user.getUsername());
-            return null;
-        }
         return coordinadorRepository.findByUsuarioId(user.getId())
+                .or(() -> coordinadorRepository.findByUsuarioUsername(user.getUsername()))
                 .orElseGet(() -> {
                     String nombre = user.getUsername();
-                    String apellido = "Coordinador";
+                    String email = user.getEmail() != null ? user.getEmail() : user.getUsername() + "@empresa.com";
                     Coordinador nuevo = Coordinador.builder()
                             .nombreCoordinador(nombre)
-                            .apellidoCoordinador(apellido)
-                            .emailCoordinador(user.getEmail())
+                            .apellidoCoordinador("Coordinador")
+                            .emailCoordinador(email)
                             .fechaAltaCoordinador(LocalDateTime.now())
                             .usuario(user)
                             .empresa(user.getEmpresa())
@@ -1079,6 +1096,14 @@ public class ProgramaService {
     }
 
     private boolean isUserCoordinator(AppUser user) {
-        return user.getRoles().stream().anyMatch(r -> "ROLE_COORDINATOR".equals(r.getName()));
+        if (user == null || user.getRoles() == null) return false;
+        return user.getRoles().stream()
+                .anyMatch(r -> "ROLE_COORDINATOR".equalsIgnoreCase(r.getName()) || "COORDINATOR".equalsIgnoreCase(r.getName()));
+    }
+
+    private boolean isUserAdmin(AppUser user) {
+        if (user == null || user.getRoles() == null) return false;
+        return user.getRoles().stream()
+                .anyMatch(r -> "ROLE_ADMIN".equalsIgnoreCase(r.getName()) || "ADMIN".equalsIgnoreCase(r.getName()));
     }
 }

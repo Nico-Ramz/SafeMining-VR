@@ -33,6 +33,9 @@ public class ProgramaResponseDTO {
     private Boolean asignarTodos;
     private Boolean notificarAlAsignar;
 
+    private Boolean hasAttempts;
+    private Boolean canEdit;
+
     @Builder.Default
     private List<Long> coordinadorIds = new ArrayList<>();
 

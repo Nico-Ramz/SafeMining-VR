@@ -40,6 +40,9 @@ public class Examen implements SingleTenant {
     @Builder.Default
     private Integer versionExamen = 1;
 
+    @Column(name = "tiempo_limite_examen")
+    private Integer tiempoLimiteExamen;
+
     @Column(name = "orden_aleatorio")
     @Builder.Default
     private Boolean ordenAleatorio = false;

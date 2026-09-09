@@ -17,6 +17,7 @@ public class ExamenRendirResponseDTO {
     private Long idExamen;
     private String nombreExamen;
     private String descripcionExamen;
+    private Integer tiempoLimiteExamen;
     private Integer numeroIntento;
     private Integer maxIntentos;
     private Float notaMinima;

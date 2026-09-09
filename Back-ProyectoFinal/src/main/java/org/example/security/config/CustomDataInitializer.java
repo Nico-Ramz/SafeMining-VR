@@ -219,7 +219,8 @@ public class CustomDataInitializer implements CommandLineRunner {
             ur.setUsuario(user);
             ur.setRole(role);
             ur.setFechaAsignacion(LocalDateTime.now());
-            usuarioRolRepository.save(ur);
+            ur = usuarioRolRepository.save(ur);
+            user.getUsuarioRoles().add(ur);
 
             return user;
         });
@@ -347,6 +348,13 @@ public class CustomDataInitializer implements CommandLineRunner {
     }
 
     private void seedExamenesYPreguntas(Map<String, Empresa> empresas) {
+        examenRepository.findAll().forEach(e -> {
+            if (e.getTiempoLimiteExamen() == null || e.getTiempoLimiteExamen() <= 0) {
+                e.setTiempoLimiteExamen(20);
+                examenRepository.save(e);
+            }
+        });
+
         if (examenRepository.count() > 0) return;
 
         // Minera Andina S.A.
@@ -355,6 +363,7 @@ public class CustomDataInitializer implements CommandLineRunner {
                 .nombreExamen("Evaluación Teórica de Seguridad y Protocolos Subterráneos")
                 .descripcionExamen("Examen obligatorio para personal de interior mina enfocado en evacuación, autorrescatadores y refugios mineros.")
                 .versionExamen(1)
+                .tiempoLimiteExamen(20)
                 .ordenAleatorio(true)
                 .empresa(andina)
                 .build());
@@ -395,6 +404,7 @@ public class CustomDataInitializer implements CommandLineRunner {
                 .nombreExamen("Evaluación de Ventilación y Manejo de Gases Tóxicos")
                 .descripcionExamen("Evaluación técnica sobre monitoreo atmosférico, límites permisibles y ventilación en labores subterráneas.")
                 .versionExamen(1)
+                .tiempoLimiteExamen(15)
                 .ordenAleatorio(true)
                 .empresa(cerro)
                 .build());
@@ -435,6 +445,7 @@ public class CustomDataInitializer implements CommandLineRunner {
                 .nombreExamen("Examen de Prevención de Riesgos y Bloqueo LOTO")
                 .descripcionExamen("Control de conocimientos sobre las 5 reglas de oro de aislamiento de energías y uso de EPP para plantas y mina.")
                 .versionExamen(1)
+                .tiempoLimiteExamen(25)
                 .ordenAleatorio(true)
                 .empresa(yamana)
                 .build());
@@ -688,8 +699,9 @@ public class CustomDataInitializer implements CommandLineRunner {
         List<Coordinador> todos = coordinadorRepository.findAll();
         for (Coordinador c : todos) {
             if (c.getUsuario() != null && c.getFechaBajaCoordinador() == null) {
-                boolean esCoordinador = c.getUsuario().getRoles().stream()
-                        .anyMatch(r -> "ROLE_COORDINATOR".equals(r.getName()));
+                boolean esCoordinador = usuarioRolRepository.findByUsuarioId(c.getUsuario().getId()).stream()
+                        .filter(ur -> ur.getFechaBaja() == null && ur.getRole() != null)
+                        .anyMatch(ur -> "ROLE_COORDINATOR".equals(ur.getRole().getName()));
                 if (!esCoordinador) {
                     log.warn("Desactivando entidad Coordinador #{} asociada erróneamente al usuario '{}' (rol no-coordinador)",
                             c.getIdCoordinador(), c.getUsuario().getUsername());

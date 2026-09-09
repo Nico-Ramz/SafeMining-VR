@@ -178,6 +178,6 @@ public class PreguntaService {
 
     private boolean hasAttempts(Pregunta pregunta) {
         if (pregunta.getIdPregunta() == null) return false;
-        return intentoExamenCapacitadoRepository.existsByPreguntaIdAndActive(pregunta.getIdPregunta());
+        return intentoExamenCapacitadoRepository.existsByExamenExamenPreguntasPreguntaIdPreguntaAndFechaBajaIECIsNullAndExamenExamenPreguntasFechaBajaExamenPreguntaIsNull(pregunta.getIdPregunta());
     }
 }

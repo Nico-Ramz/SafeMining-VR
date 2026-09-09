@@ -21,6 +21,10 @@ public class ExamenCreateRequestDTO {
     @NotBlank(message = "La descripción del examen es obligatoria")
     private String descripcionExamen;
 
+    @jakarta.validation.constraints.NotNull(message = "El tiempo límite del examen es obligatorio")
+    @jakarta.validation.constraints.Min(value = 1, message = "El tiempo límite debe ser al menos 1 minuto")
+    private Integer tiempoLimiteExamen;
+
     @Builder.Default
     private Boolean ordenAleatorio = false;
 

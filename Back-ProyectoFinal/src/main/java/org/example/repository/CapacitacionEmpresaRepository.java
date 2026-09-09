@@ -8,6 +8,7 @@ import java.util.List;
 
 @Repository
 public interface CapacitacionEmpresaRepository extends JpaRepository<CapacitacionEmpresa, Long> {
+    List<CapacitacionEmpresa> findByCapacitacionIdCapacitacion(Long idCapacitacion);
     List<CapacitacionEmpresa> findByCapacitacionIdCapacitacionAndFechaBajaCEIsNull(Long idCapacitacion);
     List<CapacitacionEmpresa> findByEmpresaIdEmpresaAndFechaBajaCEIsNull(Long idEmpresa);
 }

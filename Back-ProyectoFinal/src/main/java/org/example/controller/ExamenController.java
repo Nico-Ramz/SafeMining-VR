@@ -80,4 +80,12 @@ public class ExamenController {
     ) {
         return ResponseEntity.ok(examenService.obtenerResultado(idIntento));
     }
+
+    @GetMapping("/{id}/ultimo-resultado")
+    public ResponseEntity<ExamenResultadoResponseDTO> obtenerUltimoResultado(
+            @PathVariable Long id,
+            @RequestParam(required = false) Long programaExamenId
+    ) {
+        return ResponseEntity.ok(examenService.obtenerUltimoResultado(id, programaExamenId));
+    }
 }

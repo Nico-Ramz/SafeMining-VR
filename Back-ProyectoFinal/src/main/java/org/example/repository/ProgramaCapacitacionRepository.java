@@ -9,4 +9,5 @@ import java.util.List;
 @Repository
 public interface ProgramaCapacitacionRepository extends JpaRepository<ProgramaCapacitacion, Long> {
     List<ProgramaCapacitacion> findByProgramaIdProgramaAndFechaBajaPCIsNullOrderByOrdenPCAsc(Long idPrograma);
+    List<ProgramaCapacitacion> findByCapacitacionIdCapacitacionAndFechaBajaPCIsNull(Long idCapacitacion);
 }

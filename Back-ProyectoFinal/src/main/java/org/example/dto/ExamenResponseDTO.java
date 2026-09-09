@@ -16,6 +16,7 @@ public class ExamenResponseDTO {
     private String nombreExamen;
     private String descripcionExamen;
     private int preguntas;
+    private Integer tiempoLimiteExamen;
     private int intentosMax;
     private int usedIn;
     private String estado;
@@ -23,5 +24,7 @@ public class ExamenResponseDTO {
     private Integer versionExamen;
     private Long idEmpresa;
     private String nombreEmpresa;
+    private Boolean hasAttempts;
+    private Boolean canEdit;
     private List<PreguntaResponseDTO> preguntasDetalle;
 }
