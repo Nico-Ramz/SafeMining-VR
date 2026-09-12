@@ -63,12 +63,21 @@ public class CertificadoService {
                             .map(cprog -> {
                                 Coordinador coord = cprog.getCoordinador();
                                 String nom = coord.getNombreCoordinador() != null ? coord.getNombreCoordinador().trim() : "";
+                                if (nom.toLowerCase().endsWith(" coordinador")) {
+                                    nom = nom.substring(0, nom.length() - 12).trim();
+                                }
+                                if ("Coordinador".equalsIgnoreCase(nom)) nom = "";
                                 String ape = (coord.getApellidoCoordinador() != null && !coord.getApellidoCoordinador().isBlank() && !"Coordinador".equalsIgnoreCase(coord.getApellidoCoordinador()))
-                                        ? " " + coord.getApellidoCoordinador().trim() : "";
-                                return nom + ape;
+                                        ? coord.getApellidoCoordinador().trim() : "";
+                                String full = (nom + (ape.isEmpty() ? "" : " " + ape)).trim();
+                                if (full.isEmpty() && coord.getUsuario() != null) {
+                                    full = coord.getUsuario().getUsername();
+                                }
+                                return full;
                             })
+                            .filter(s -> !s.isEmpty())
                             .findFirst()
-                            .orElse("Coordinador del Programa") : "Coordinador del Programa";
+                            .orElse("Sin asignar") : "Sin asignar";
 
                     String fechaFinStr = cp.getFechaFinCapacitadoP() != null
                             ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER)
@@ -151,14 +160,18 @@ public class CertificadoService {
                     if (nomCoord.toLowerCase().endsWith(" coordinador")) {
                         nomCoord = nomCoord.substring(0, nomCoord.length() - 12).trim();
                     }
+                    if ("Coordinador".equalsIgnoreCase(nomCoord)) nomCoord = "";
                     String apeCoord = (coord.getApellidoCoordinador() != null && !coord.getApellidoCoordinador().isBlank()
                             && !"Coordinador".equalsIgnoreCase(coord.getApellidoCoordinador().trim()))
-                            ? " " + coord.getApellidoCoordinador().trim() : "";
-                    String completoCoord = (nomCoord + apeCoord).trim();
-                    return completoCoord.isEmpty() ? "Coordinador de Seguridad" : completoCoord;
+                            ? coord.getApellidoCoordinador().trim() : "";
+                    String completoCoord = (nomCoord + (apeCoord.isEmpty() ? "" : " " + apeCoord)).trim();
+                    if (completoCoord.isEmpty() && coord.getUsuario() != null) {
+                        completoCoord = coord.getUsuario().getUsername();
+                    }
+                    return completoCoord.isEmpty() ? "Sin asignar" : completoCoord;
                 })
                 .findFirst()
-                .orElse("Coordinador de Seguridad") : "Coordinador de Seguridad";
+                .orElse("Sin asignar") : "Sin asignar";
 
         log.info("HU-103 Auditoría: Evento DESCARGA_CERTIFICADO ejecutado por usuario [{}] para empleado [{}] en programa [{}]",
                 currentUser.getUsername(), nombreEmpleado, nombrePrograma);

@@ -116,6 +116,10 @@ public class SimulacionEjecucionService {
                         .findByProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(programa.getIdPrograma(), capacitado.getIdCapacitado())
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes asignación activa en el programa correspondiente."));
 
+                if (programa.getEstadoPrograma() != null && "CERRADO".equalsIgnoreCase(programa.getEstadoPrograma().getCodigoEstadoPrograma())) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                            "El programa ha sido cerrado por la administración y no permite iniciar nuevas evaluaciones.");
+                }
                 LocalDate today = LocalDate.now();
                 if (programa.getFechaInicioPrograma() != null && today.isBefore(programa.getFechaInicioPrograma())) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -540,7 +544,9 @@ public class SimulacionEjecucionService {
 
         boolean aprobado = "APROBADO".equalsIgnoreCase(codigoEstado);
         int intentosRestantes = Math.max(0, maxIntentos - intento.getNroDeIntento());
-        boolean puedeReintentar = !aprobado && intentosRestantes > 0;
+        boolean programaCerrado = pc != null && pc.getPrograma() != null && pc.getPrograma().getEstadoPrograma() != null
+                && "CERRADO".equalsIgnoreCase(pc.getPrograma().getEstadoPrograma().getCodigoEstadoPrograma());
+        boolean puedeReintentar = !aprobado && intentosRestantes > 0 && !programaCerrado;
 
         List<ObjetivoRendirDTO> rendirDTOs = obtenerObjetivosRendir(capacitacion, pc);
         List<ObjetivoEvaluadoDTO> desglose = new ArrayList<>();

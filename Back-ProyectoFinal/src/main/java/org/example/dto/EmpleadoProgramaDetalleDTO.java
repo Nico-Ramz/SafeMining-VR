@@ -24,6 +24,8 @@ public class EmpleadoProgramaDetalleDTO {
     private String endDate;
     private Boolean noIniciadoPorFecha;
     private Boolean finalizadoPorFecha;
+    private Boolean isClosed;
+    private Boolean programaCerrado;
     private Boolean certificateAvailable;
     private Float finalScore;
     private Float examScore;

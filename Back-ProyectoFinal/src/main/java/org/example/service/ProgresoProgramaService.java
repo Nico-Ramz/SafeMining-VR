@@ -171,8 +171,16 @@ public class ProgresoProgramaService {
             
             if (cp.getCapacitado() != null && cp.getCapacitado().getUsuario() != null) {
                 String empEmail = cp.getCapacitado().getUsuario().getEmail();
-                String empNombre = (cp.getCapacitado().getNombreCapacitado() != null ? cp.getCapacitado().getNombreCapacitado() : "") + " " +
-                        (cp.getCapacitado().getApellidoCapacitado() != null ? cp.getCapacitado().getApellidoCapacitado() : "");
+                String empNom = cp.getCapacitado().getNombreCapacitado() != null ? cp.getCapacitado().getNombreCapacitado().trim() : "";
+                if (empNom.toLowerCase().endsWith(" empleado")) empNom = empNom.substring(0, empNom.length() - 9).trim();
+                if ("Empleado".equalsIgnoreCase(empNom)) empNom = "";
+                String empApe = (cp.getCapacitado().getApellidoCapacitado() != null && !cp.getCapacitado().getApellidoCapacitado().isBlank() && !"Empleado".equalsIgnoreCase(cp.getCapacitado().getApellidoCapacitado().trim()))
+                        ? cp.getCapacitado().getApellidoCapacitado().trim() : "";
+                String empNombre = (empNom + (empApe.isEmpty() ? "" : " " + empApe)).trim();
+                if (empNombre.isEmpty() && cp.getCapacitado().getUsuario() != null) {
+                    empNombre = cp.getCapacitado().getUsuario().getUsername();
+                }
+
                 Notificaciones notif = Notificaciones.builder()
                         .tituloN("¡Felicitaciones! Has completado el programa: " + p.getNombrePrograma())
                         .descripcionN("Has completado satisfactoriamente el programa '" + p.getNombrePrograma() + "' con nota final " + notaFinal + "/100. Tu certificado ya está disponible.")
@@ -182,11 +190,19 @@ public class ProgresoProgramaService {
                         .build();
                 notificacionesRepository.save(notif);
                 if (empEmail != null && !empEmail.isBlank()) {
-                    emailService.sendNotificationEmail(empEmail, "¡Felicitaciones! Has aprobado el programa: " + p.getNombrePrograma(), "¡Programa de Capacitación Aprobado con Éxito!", "<p>Hola <strong>" + empNombre.trim() + "</strong>,</p><p>¡Felicitaciones! Has completado y aprobado satisfactoriamente todos los módulos del programa <strong>" + p.getNombrePrograma() + "</strong>.</p><p>Tu calificación final es de <strong>" + notaFinal + "/100</strong>.</p><p>Tu <strong>Certificado Oficial</strong> se encuentra disponible para su descarga en la sección <em>Mis Certificados</em>.</p>");
+                    emailService.sendNotificationEmail(empEmail, "¡Felicitaciones! Has aprobado el programa: " + p.getNombrePrograma(), "¡Programa de Capacitación Aprobado con Éxito!", "<p>Hola <strong>" + empNombre + "</strong>,</p><p>¡Felicitaciones! Has completado y aprobado satisfactoriamente todos los módulos del programa <strong>" + p.getNombrePrograma() + "</strong>.</p><p>Tu calificación final es de <strong>" + notaFinal + "/100</strong>.</p><p>Tu <strong>Certificado Oficial</strong> se encuentra disponible para su descarga en la sección <em>Mis Certificados</em>.</p>");
                 }
             }
             if (p.getCoordinadorProgramas() != null) {
-                String empNombre = cp.getCapacitado() != null ? (cp.getCapacitado().getNombreCapacitado() + " " + cp.getCapacitado().getApellidoCapacitado()).trim() : "Empleado";
+                String empNom = cp.getCapacitado() != null && cp.getCapacitado().getNombreCapacitado() != null ? cp.getCapacitado().getNombreCapacitado().trim() : "";
+                if (empNom.toLowerCase().endsWith(" empleado")) empNom = empNom.substring(0, empNom.length() - 9).trim();
+                if ("Empleado".equalsIgnoreCase(empNom)) empNom = "";
+                String empApe = cp.getCapacitado() != null && cp.getCapacitado().getApellidoCapacitado() != null && !cp.getCapacitado().getApellidoCapacitado().isBlank() && !"Empleado".equalsIgnoreCase(cp.getCapacitado().getApellidoCapacitado().trim())
+                        ? cp.getCapacitado().getApellidoCapacitado().trim() : "";
+                String empNombre = (empNom + (empApe.isEmpty() ? "" : " " + empApe)).trim();
+                if (empNombre.isEmpty() && cp.getCapacitado() != null && cp.getCapacitado().getUsuario() != null) {
+                    empNombre = cp.getCapacitado().getUsuario().getUsername();
+                }
                 for (CoordinadorPrograma coordP : p.getCoordinadorProgramas()) {
                     if (coordP.getFechaBajaCP() == null && coordP.getCoordinador() != null && coordP.getCoordinador().getUsuario() != null && coordP.getCoordinador().getUsuario().getEmail() != null) {
                         emailService.sendNotificationEmail(coordP.getCoordinador().getUsuario().getEmail(), "Empleado Completó Programa: " + p.getNombrePrograma(), "Finalización de Programa de Capacitación", "<p>El empleado <strong>" + empNombre + "</strong> ha completado exitosamente el programa <strong>" + p.getNombrePrograma() + "</strong> con calificación final de " + notaFinal + "/100.</p>");
@@ -199,8 +215,16 @@ public class ProgresoProgramaService {
             if (cp.getFechaFinCapacitadoP() == null) cp.setFechaFinCapacitadoP(LocalDateTime.now());
             if (cp.getCapacitado() != null && cp.getCapacitado().getUsuario() != null) {
                 String empEmail = cp.getCapacitado().getUsuario().getEmail();
-                String empNombre = (cp.getCapacitado().getNombreCapacitado() != null ? cp.getCapacitado().getNombreCapacitado() : "") + " " +
-                        (cp.getCapacitado().getApellidoCapacitado() != null ? cp.getCapacitado().getApellidoCapacitado() : "");
+                String empNom = cp.getCapacitado().getNombreCapacitado() != null ? cp.getCapacitado().getNombreCapacitado().trim() : "";
+                if (empNom.toLowerCase().endsWith(" empleado")) empNom = empNom.substring(0, empNom.length() - 9).trim();
+                if ("Empleado".equalsIgnoreCase(empNom)) empNom = "";
+                String empApe = (cp.getCapacitado().getApellidoCapacitado() != null && !cp.getCapacitado().getApellidoCapacitado().isBlank() && !"Empleado".equalsIgnoreCase(cp.getCapacitado().getApellidoCapacitado().trim()))
+                        ? cp.getCapacitado().getApellidoCapacitado().trim() : "";
+                String empNombre = (empNom + (empApe.isEmpty() ? "" : " " + empApe)).trim();
+                if (empNombre.isEmpty() && cp.getCapacitado().getUsuario() != null) {
+                    empNombre = cp.getCapacitado().getUsuario().getUsername();
+                }
+
                 Notificaciones notif = Notificaciones.builder()
                         .tituloN("Programa de Capacitación Reprobado")
                         .descripcionN("Has agotado los intentos máximos permitidos en el programa '" + p.getNombrePrograma() + "'. Consulta con tu coordinador para más información.")
@@ -210,11 +234,19 @@ public class ProgresoProgramaService {
                         .build();
                 notificacionesRepository.save(notif);
                 if (empEmail != null && !empEmail.isBlank()) {
-                    emailService.sendNotificationEmail(empEmail, "Programa No Aprobado: " + p.getNombrePrograma(), "Programa Reprobado por Intentos Agotados", "<p>Hola <strong>" + empNombre.trim() + "</strong>,</p><p>Has agotado los intentos máximos disponibles en el programa <strong>" + p.getNombrePrograma() + "</strong>.</p><p>Puedes comunicarte con tu coordinador para solicitar habilitación de intentos adicionales.</p>");
+                    emailService.sendNotificationEmail(empEmail, "Programa No Aprobado: " + p.getNombrePrograma(), "Programa Reprobado por Intentos Agotados", "<p>Hola <strong>" + empNombre + "</strong>,</p><p>Has agotado los intentos máximos disponibles en el programa <strong>" + p.getNombrePrograma() + "</strong>.</p><p>Puedes comunicarte con tu coordinador para solicitar habilitación de intentos adicionales.</p>");
                 }
             }
             if (p.getCoordinadorProgramas() != null) {
-                String empNombre = cp.getCapacitado() != null ? (cp.getCapacitado().getNombreCapacitado() + " " + cp.getCapacitado().getApellidoCapacitado()).trim() : "Empleado";
+                String empNom = cp.getCapacitado() != null && cp.getCapacitado().getNombreCapacitado() != null ? cp.getCapacitado().getNombreCapacitado().trim() : "";
+                if (empNom.toLowerCase().endsWith(" empleado")) empNom = empNom.substring(0, empNom.length() - 9).trim();
+                if ("Empleado".equalsIgnoreCase(empNom)) empNom = "";
+                String empApe = cp.getCapacitado() != null && cp.getCapacitado().getApellidoCapacitado() != null && !cp.getCapacitado().getApellidoCapacitado().isBlank() && !"Empleado".equalsIgnoreCase(cp.getCapacitado().getApellidoCapacitado().trim())
+                        ? cp.getCapacitado().getApellidoCapacitado().trim() : "";
+                String empNombre = (empNom + (empApe.isEmpty() ? "" : " " + empApe)).trim();
+                if (empNombre.isEmpty() && cp.getCapacitado() != null && cp.getCapacitado().getUsuario() != null) {
+                    empNombre = cp.getCapacitado().getUsuario().getUsername();
+                }
                 for (CoordinadorPrograma coordP : p.getCoordinadorProgramas()) {
                     if (coordP.getFechaBajaCP() == null && coordP.getCoordinador() != null && coordP.getCoordinador().getUsuario() != null && coordP.getCoordinador().getUsuario().getEmail() != null) {
                         emailService.sendNotificationEmail(coordP.getCoordinador().getUsuario().getEmail(), "Empleado Reprobó Programa: " + p.getNombrePrograma(), "Programa Reprobado por Intentos Agotados", "<p>El empleado <strong>" + empNombre + "</strong> ha agotado los intentos en el programa <strong>" + p.getNombrePrograma() + "</strong> sin alcanzar la aprobación de los módulos obligatorios.</p>");
@@ -500,6 +532,10 @@ public class ProgresoProgramaService {
                 LocalDate today = LocalDate.now();
                 boolean noIniciado = p.getFechaInicioPrograma() != null && today.isBefore(p.getFechaInicioPrograma());
                 boolean finalizado = p.getFechaFinEstimadaPrograma() != null && today.isAfter(p.getFechaFinEstimadaPrograma());
+                boolean isClosed = p.getEstadoPrograma() != null && "CERRADO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma());
+                if (isClosed && !esCompletado) {
+                    nombreEstado = "Cerrado";
+                }
                 boolean alertaDias = diasRestantes != null && diasRestantes <= 7 && diasRestantes >= 0;
                 boolean alertaUrgente = diasRestantes != null && diasRestantes <= 3 && diasRestantes >= 0;
 
@@ -516,6 +552,7 @@ public class ProgresoProgramaService {
                         .endDate(p.getFechaFinEstimadaPrograma() != null ? p.getFechaFinEstimadaPrograma().format(DATE_FORMATTER) : "")
                         .noIniciadoPorFecha(noIniciado)
                         .finalizadoPorFecha(finalizado)
+                        .isClosed(isClosed)
                         .alertaDias(alertaDias)
                         .alertaUrgente(alertaUrgente)
                         .build());
@@ -555,17 +592,33 @@ public class ProgresoProgramaService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Programa dado de baja o no disponible.");
         }
 
+        boolean isProgramClosed = p.getEstadoPrograma() != null && "CERRADO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma());
         String nombreEstado = cp.getEstadoCapacitadoPrograma() != null
                 ? cp.getEstadoCapacitadoPrograma().getNombreEstadoCP()
                 : "No iniciado";
         boolean esCompletado = cp.getEstadoCapacitadoPrograma() != null &&
                 "COMPLETADO".equalsIgnoreCase(cp.getEstadoCapacitadoPrograma().getCodigoEstadoCP());
 
+        if (isProgramClosed && !esCompletado) {
+            nombreEstado = "Cerrado";
+        }
+
         String coordinadorNombre = p.getCoordinadorProgramas() != null ? p.getCoordinadorProgramas().stream()
                 .filter(cprog -> cprog.getFechaBajaCP() == null && cprog.getCoordinador() != null)
-                .map(cprog -> cprog.getCoordinador().getNombreCoordinador() + " " + cprog.getCoordinador().getApellidoCoordinador())
+                .map(cprog -> {
+                    Coordinador coord = cprog.getCoordinador();
+                    String nom = coord.getNombreCoordinador() != null ? coord.getNombreCoordinador().trim() : "";
+                    if (nom.toLowerCase().endsWith(" coordinador")) nom = nom.substring(0, nom.length() - 12).trim();
+                    if ("Coordinador".equalsIgnoreCase(nom)) nom = "";
+                    String ape = coord.getApellidoCoordinador() != null && !coord.getApellidoCoordinador().isBlank() && !"Coordinador".equalsIgnoreCase(coord.getApellidoCoordinador().trim())
+                            ? coord.getApellidoCoordinador().trim() : "";
+                    String full = (nom + (ape.isEmpty() ? "" : " " + ape)).trim();
+                    if (full.isEmpty() && coord.getUsuario() != null) full = coord.getUsuario().getUsername();
+                    return full;
+                })
+                .filter(s -> !s.isEmpty())
                 .findFirst()
-                .orElse("Coordinador del Programa") : "Coordinador del Programa";
+                .orElse("Sin asignar") : "Sin asignar";
 
         List<EmpleadoItemDetalleDTO> rawItems = new ArrayList<>();
 
@@ -721,7 +774,10 @@ public class ProgresoProgramaService {
             boolean isLocked = false;
             String lockReason = null;
 
-            if (!previousItemCompleted && !esCompletado) {
+            if (isProgramClosed && !"aprobado".equalsIgnoreCase(item.getStatus())) {
+                isLocked = true;
+                lockReason = "El programa ha sido cerrado por la administración.";
+            } else if (!previousItemCompleted && !esCompletado) {
                 isLocked = true;
                 lockReason = "Completa el módulo anterior primero";
             }
@@ -777,6 +833,8 @@ public class ProgresoProgramaService {
                 .startDate(p.getFechaInicioPrograma() != null ? p.getFechaInicioPrograma().format(DATE_FORMATTER) : "")
                 .noIniciadoPorFecha(noIniciado)
                 .finalizadoPorFecha(finalizado)
+                .isClosed(isProgramClosed)
+                .programaCerrado(isProgramClosed)
                 .certificateAvailable(esCompletado)
                 .finalScore(cp.getNotaFinalCapacitadoP())
                 .examScore(cp.getNotaExamen())

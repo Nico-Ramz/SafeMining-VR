@@ -76,8 +76,9 @@ public class CustomDataInitializer implements CommandLineRunner {
         // 6. Programas de Capacitación iniciales (F3)
         seedProgramas(empresas);
 
-        // 7. Saneamiento de coordinadores inválidos y aseguramiento de objetivos de programas
+        // 7. Saneamiento de coordinadores inválidos, nombres de personas y aseguramiento de objetivos de programas
         limpiarCoordinadoresInvalidos();
+        sanitizarNombresYRoles();
         seedObjetivosParaProgramaCapacitacionExistentes();
 
         log.info("Sembrado de datos completado exitosamente.");
@@ -735,6 +736,62 @@ public class CustomDataInitializer implements CommandLineRunner {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private void sanitizarNombresYRoles() {
+        for (Capacitado c : capacitadoRepository.findAll()) {
+            boolean changed = false;
+            if (c.getNombreCapacitado() != null) {
+                String nom = c.getNombreCapacitado().trim();
+                if (nom.toLowerCase().endsWith(" empleado")) {
+                    c.setNombreCapacitado(nom.substring(0, nom.length() - 9).trim());
+                    changed = true;
+                } else if (nom.toLowerCase().endsWith(" coordinador")) {
+                    c.setNombreCapacitado(nom.substring(0, nom.length() - 12).trim());
+                    changed = true;
+                } else if ("Empleado".equalsIgnoreCase(nom) || "Coordinador".equalsIgnoreCase(nom)) {
+                    c.setNombreCapacitado(c.getUsuario() != null ? c.getUsuario().getUsername() : "");
+                    changed = true;
+                }
+            }
+            if (c.getApellidoCapacitado() != null) {
+                String ape = c.getApellidoCapacitado().trim();
+                if ("Empleado".equalsIgnoreCase(ape) || "Coordinador".equalsIgnoreCase(ape)) {
+                    c.setApellidoCapacitado("");
+                    changed = true;
+                }
+            }
+            if (changed) {
+                capacitadoRepository.save(c);
+            }
+        }
+
+        for (Coordinador coord : coordinadorRepository.findAll()) {
+            boolean changed = false;
+            if (coord.getNombreCoordinador() != null) {
+                String nom = coord.getNombreCoordinador().trim();
+                if (nom.toLowerCase().endsWith(" coordinador")) {
+                    coord.setNombreCoordinador(nom.substring(0, nom.length() - 12).trim());
+                    changed = true;
+                } else if (nom.toLowerCase().endsWith(" empleado")) {
+                    coord.setNombreCoordinador(nom.substring(0, nom.length() - 9).trim());
+                    changed = true;
+                } else if ("Coordinador".equalsIgnoreCase(nom) || "Empleado".equalsIgnoreCase(nom)) {
+                    coord.setNombreCoordinador(coord.getUsuario() != null ? coord.getUsuario().getUsername() : "");
+                    changed = true;
+                }
+            }
+            if (coord.getApellidoCoordinador() != null) {
+                String ape = coord.getApellidoCoordinador().trim();
+                if ("Coordinador".equalsIgnoreCase(ape) || "Empleado".equalsIgnoreCase(ape)) {
+                    coord.setApellidoCoordinador("");
+                    changed = true;
+                }
+            }
+            if (changed) {
+                coordinadorRepository.save(coord);
             }
         }
     }

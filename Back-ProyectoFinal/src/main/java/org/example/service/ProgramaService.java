@@ -177,7 +177,22 @@ public class ProgramaService {
 
         String coordinatorStr = p.getCoordinadorProgramas().stream()
                 .filter(cp -> cp.getFechaBajaCP() == null && cp.getCoordinador() != null)
-                .map(cp -> cp.getCoordinador().getNombreCoordinador() + " " + cp.getCoordinador().getApellidoCoordinador())
+                .map(cp -> {
+                    Coordinador c = cp.getCoordinador();
+                    String nom = c.getNombreCoordinador() != null ? c.getNombreCoordinador().trim() : "";
+                    if (nom.toLowerCase().endsWith(" coordinador")) {
+                        nom = nom.substring(0, nom.length() - 12).trim();
+                    }
+                    if ("Coordinador".equalsIgnoreCase(nom)) nom = "";
+                    String ape = (c.getApellidoCoordinador() != null && !c.getApellidoCoordinador().isBlank() && !"Coordinador".equalsIgnoreCase(c.getApellidoCoordinador().trim()))
+                            ? c.getApellidoCoordinador().trim() : "";
+                    String full = (nom + (ape.isEmpty() ? "" : " " + ape)).trim();
+                    if (full.isEmpty() && c.getUsuario() != null) {
+                        full = c.getUsuario().getUsername();
+                    }
+                    return full;
+                })
+                .filter(s -> !s.isEmpty())
                 .collect(Collectors.joining(", "));
         if (coordinatorStr.isBlank()) {
             coordinatorStr = p.getCreadoPor() != null ? p.getCreadoPor().getUsername() : "Sin asignar";
@@ -236,8 +251,20 @@ public class ProgramaService {
         p.getCoordinadorProgramas().stream()
                 .filter(cp -> cp.getFechaBajaCP() == null && cp.getCoordinador() != null)
                 .forEach(cp -> {
-                    coordIds.add(cp.getCoordinador().getIdCoordinador());
-                    coordNombres.add(cp.getCoordinador().getNombreCoordinador() + " " + cp.getCoordinador().getApellidoCoordinador());
+                    Coordinador c = cp.getCoordinador();
+                    coordIds.add(c.getIdCoordinador());
+                    String nom = c.getNombreCoordinador() != null ? c.getNombreCoordinador().trim() : "";
+                    if (nom.toLowerCase().endsWith(" coordinador")) {
+                        nom = nom.substring(0, nom.length() - 12).trim();
+                    }
+                    if ("Coordinador".equalsIgnoreCase(nom)) nom = "";
+                    String ape = (c.getApellidoCoordinador() != null && !c.getApellidoCoordinador().isBlank() && !"Coordinador".equalsIgnoreCase(c.getApellidoCoordinador().trim()))
+                            ? c.getApellidoCoordinador().trim() : "";
+                    String full = (nom + (ape.isEmpty() ? "" : " " + ape)).trim();
+                    if (full.isEmpty() && c.getUsuario() != null) {
+                        full = c.getUsuario().getUsername();
+                    }
+                    coordNombres.add(full);
                 });
 
         List<ProgramaItemContenidoDTO> items = new ArrayList<>();
@@ -677,10 +704,17 @@ public class ProgramaService {
         if (isCoordinator) {
             Coordinador coord = obtenerOCrearCoordinadorParaUsuario(currentUser);
             if (coord != null) {
+                String nom = coord.getNombreCoordinador() != null ? coord.getNombreCoordinador().trim() : "";
+                if (nom.toLowerCase().endsWith(" coordinador")) {
+                    nom = nom.substring(0, nom.length() - 12).trim();
+                }
+                if ("Coordinador".equalsIgnoreCase(nom)) nom = "";
+                String ape = (coord.getApellidoCoordinador() != null && !"Coordinador".equalsIgnoreCase(coord.getApellidoCoordinador().trim()))
+                        ? coord.getApellidoCoordinador().trim() : "";
                 return Collections.singletonList(CoordinadorDisponibleDTO.builder()
                         .id(coord.getIdCoordinador())
-                        .nombre(coord.getNombreCoordinador())
-                        .apellido(coord.getApellidoCoordinador())
+                        .nombre(nom)
+                        .apellido(ape)
                         .email(coord.getEmailCoordinador())
                         .username(currentUser.getUsername())
                         .build());
@@ -703,13 +737,22 @@ public class ProgramaService {
                 .collect(Collectors.toList());
 
         return coordinadoresValidos.stream()
-                .map(c -> CoordinadorDisponibleDTO.builder()
-                        .id(c.getIdCoordinador())
-                        .nombre(c.getNombreCoordinador())
-                        .apellido(c.getApellidoCoordinador())
-                        .email(c.getEmailCoordinador())
-                        .username(c.getUsuario() != null ? c.getUsuario().getUsername() : null)
-                        .build())
+                .map(c -> {
+                    String nom = c.getNombreCoordinador() != null ? c.getNombreCoordinador().trim() : "";
+                    if (nom.toLowerCase().endsWith(" coordinador")) {
+                        nom = nom.substring(0, nom.length() - 12).trim();
+                    }
+                    if ("Coordinador".equalsIgnoreCase(nom)) nom = "";
+                    String ape = (c.getApellidoCoordinador() != null && !"Coordinador".equalsIgnoreCase(c.getApellidoCoordinador().trim()))
+                            ? c.getApellidoCoordinador().trim() : "";
+                    return CoordinadorDisponibleDTO.builder()
+                            .id(c.getIdCoordinador())
+                            .nombre(nom)
+                            .apellido(ape)
+                            .email(c.getEmailCoordinador())
+                            .username(c.getUsuario() != null ? c.getUsuario().getUsername() : null)
+                            .build();
+                })
                 .collect(Collectors.toList());
     }
 
@@ -1069,7 +1112,7 @@ public class ProgramaService {
                     String email = user.getEmail() != null ? user.getEmail() : user.getUsername() + "@empresa.com";
                     Coordinador nuevo = Coordinador.builder()
                             .nombreCoordinador(nombre)
-                            .apellidoCoordinador("Coordinador")
+                            .apellidoCoordinador("")
                             .emailCoordinador(email)
                             .fechaAltaCoordinador(LocalDateTime.now())
                             .usuario(user)

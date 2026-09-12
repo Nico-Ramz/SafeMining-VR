@@ -194,6 +194,9 @@ public class ExamenService {
 
             if (pe.getPrograma() != null) {
                 Programa prog = pe.getPrograma();
+                if (prog.getEstadoPrograma() != null && "CERRADO".equalsIgnoreCase(prog.getEstadoPrograma().getCodigoEstadoPrograma())) {
+                    throw new IllegalStateException("El programa ha sido cerrado por la administración y no permite rendir evaluaciones.");
+                }
                 LocalDate today = LocalDate.now();
                 if (prog.getFechaInicioPrograma() != null && today.isBefore(prog.getFechaInicioPrograma())) {
                     throw new IllegalStateException("El programa aún no ha iniciado. Estará disponible a partir del " + prog.getFechaInicioPrograma().toString() + ".");
@@ -440,7 +443,10 @@ public class ExamenService {
         }
 
         int intentosRestantes = Math.max(0, maxIntentos - intento.getNumeroIntentoExamen());
-        boolean puedeReintentar = !aprobado && intentosRestantes > 0;
+        boolean progCerrado = intento.getProgramaExamen() != null && intento.getProgramaExamen().getPrograma() != null
+                && intento.getProgramaExamen().getPrograma().getEstadoPrograma() != null
+                && "CERRADO".equalsIgnoreCase(intento.getProgramaExamen().getPrograma().getEstadoPrograma().getCodigoEstadoPrograma());
+        boolean puedeReintentar = !aprobado && intentosRestantes > 0 && !progCerrado;
 
         return ExamenResultadoResponseDTO.builder()
                 .idIntento(intento.getIdIntentoExamen())
@@ -537,7 +543,10 @@ public class ExamenService {
         boolean aprobado = intento.getEstadoIntentoExamen() != null &&
                 "APROBADO".equals(intento.getEstadoIntentoExamen().getCodigoEstadoIntentoExamen());
         int intentosRestantes = Math.max(0, maxIntentos - intento.getNumeroIntentoExamen());
-        boolean puedeReintentar = !aprobado && intentosRestantes > 0;
+        boolean progCerrado = intento.getProgramaExamen() != null && intento.getProgramaExamen().getPrograma() != null
+                && intento.getProgramaExamen().getPrograma().getEstadoPrograma() != null
+                && "CERRADO".equalsIgnoreCase(intento.getProgramaExamen().getPrograma().getEstadoPrograma().getCodigoEstadoPrograma());
+        boolean puedeReintentar = !aprobado && intentosRestantes > 0 && !progCerrado;
 
         return ExamenResultadoResponseDTO.builder()
                 .idIntento(intento.getIdIntentoExamen())

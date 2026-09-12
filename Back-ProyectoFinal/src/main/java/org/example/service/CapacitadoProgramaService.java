@@ -81,8 +81,15 @@ public class CapacitadoProgramaService {
 
         return capacitados.stream()
                 .map(c -> {
-                    String nombreComp = (c.getNombreCapacitado() != null ? c.getNombreCapacitado() : "") + " " +
-                            (c.getApellidoCapacitado() != null ? c.getApellidoCapacitado() : "");
+                    String nom = c.getNombreCapacitado() != null ? c.getNombreCapacitado().trim() : "";
+                    if (nom.toLowerCase().endsWith(" empleado")) nom = nom.substring(0, nom.length() - 9).trim();
+                    if ("Empleado".equalsIgnoreCase(nom)) nom = "";
+                    String ape = (c.getApellidoCapacitado() != null && !c.getApellidoCapacitado().isBlank() && !"Empleado".equalsIgnoreCase(c.getApellidoCapacitado().trim()))
+                            ? c.getApellidoCapacitado().trim() : "";
+                    String nombreComp = (nom + (ape.isEmpty() ? "" : " " + ape)).trim();
+                    if (nombreComp.isEmpty() && c.getUsuario() != null) {
+                        nombreComp = c.getUsuario().getUsername();
+                    }
                     String email = c.getEmailCapacitado() != null && !c.getEmailCapacitado().isBlank()
                             ? c.getEmailCapacitado()
                             : (c.getUsuario() != null ? c.getUsuario().getEmail() : "");
@@ -95,9 +102,9 @@ public class CapacitadoProgramaService {
 
                     return EmpleadoAsignacionDTO.builder()
                             .idEmpleado(c.getIdCapacitado())
-                            .nombre(c.getNombreCapacitado())
-                            .apellido(c.getApellidoCapacitado())
-                            .nombreCompleto(nombreComp.trim())
+                            .nombre(nom)
+                            .apellido(ape)
+                            .nombreCompleto(nombreComp)
                             .email(email)
                             .rol(rol)
                             .yaAsignado(asignadosIds.contains(c.getIdCapacitado()))
@@ -187,9 +194,16 @@ public class CapacitadoProgramaService {
             capacitadoProgramaRepository.save(cp);
 
             asignados.add(empId);
-            String nombreEmp = (c.getNombreCapacitado() != null ? c.getNombreCapacitado() : "") + " " +
-                    (c.getApellidoCapacitado() != null ? c.getApellidoCapacitado() : "");
-            nombresAsignados.add(nombreEmp.trim());
+            String nom = c.getNombreCapacitado() != null ? c.getNombreCapacitado().trim() : "";
+            if (nom.toLowerCase().endsWith(" empleado")) nom = nom.substring(0, nom.length() - 9).trim();
+            if ("Empleado".equalsIgnoreCase(nom)) nom = "";
+            String ape = (c.getApellidoCapacitado() != null && !c.getApellidoCapacitado().isBlank() && !"Empleado".equalsIgnoreCase(c.getApellidoCapacitado().trim()))
+                    ? c.getApellidoCapacitado().trim() : "";
+            String nombreEmp = (nom + (ape.isEmpty() ? "" : " " + ape)).trim();
+            if (nombreEmp.isEmpty() && c.getUsuario() != null) {
+                nombreEmp = c.getUsuario().getUsername();
+            }
+            nombresAsignados.add(nombreEmp);
 
             if (c.getUsuario() != null) {
                 String descNotif = "Se te ha asignado el programa de capacitación '" + programa.getNombrePrograma() +

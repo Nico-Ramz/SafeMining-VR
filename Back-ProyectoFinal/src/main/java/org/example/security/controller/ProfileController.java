@@ -52,8 +52,14 @@ public class ProfileController {
                 if (nombre.toLowerCase().endsWith(" empleado")) {
                     nombre = nombre.substring(0, nombre.length() - 9).trim();
                 }
+                if (nombre.toLowerCase().endsWith(" coordinador")) {
+                    nombre = nombre.substring(0, nombre.length() - 12).trim();
+                }
+                if ("Empleado".equalsIgnoreCase(nombre) || "Coordinador".equalsIgnoreCase(nombre)) {
+                    nombre = user.getUsername();
+                }
             }
-            if (cap.getApellidoCapacitado() != null && !cap.getApellidoCapacitado().isBlank() && !"Empleado".equalsIgnoreCase(cap.getApellidoCapacitado().trim())) {
+            if (cap.getApellidoCapacitado() != null && !cap.getApellidoCapacitado().isBlank() && !"Empleado".equalsIgnoreCase(cap.getApellidoCapacitado().trim()) && !"Coordinador".equalsIgnoreCase(cap.getApellidoCapacitado().trim())) {
                 apellido = cap.getApellidoCapacitado().trim();
             }
             if (cap.getEmpresa() != null && cap.getEmpresa().getRazonSocialEmpresa() != null) {
@@ -68,8 +74,14 @@ public class ProfileController {
                     if (nombre.toLowerCase().endsWith(" coordinador")) {
                         nombre = nombre.substring(0, nombre.length() - 12).trim();
                     }
+                    if (nombre.toLowerCase().endsWith(" empleado")) {
+                        nombre = nombre.substring(0, nombre.length() - 9).trim();
+                    }
+                    if ("Coordinador".equalsIgnoreCase(nombre) || "Empleado".equalsIgnoreCase(nombre)) {
+                        nombre = user.getUsername();
+                    }
                 }
-                if (coord.getApellidoCoordinador() != null && !coord.getApellidoCoordinador().isBlank() && !"Coordinador".equalsIgnoreCase(coord.getApellidoCoordinador().trim())) {
+                if (coord.getApellidoCoordinador() != null && !coord.getApellidoCoordinador().isBlank() && !"Coordinador".equalsIgnoreCase(coord.getApellidoCoordinador().trim()) && !"Empleado".equalsIgnoreCase(coord.getApellidoCoordinador().trim())) {
                     apellido = coord.getApellidoCoordinador().trim();
                 }
                 if (coord.getEmpresa() != null && coord.getEmpresa().getRazonSocialEmpresa() != null) {
