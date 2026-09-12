@@ -172,6 +172,8 @@ export interface EmpleadoProgramaResumenDTO {
   endDate?: string;
   noIniciadoPorFecha?: boolean;
   finalizadoPorFecha?: boolean;
+  isClosed?: boolean;
+  programaCerrado?: boolean;
   alertaDias?: boolean;
   alertaUrgente?: boolean;
 }
@@ -186,6 +188,7 @@ export interface EmpleadoDashboardDTO {
 export interface EmpleadoItemDetalleDTO {
   id: number;
   itemId: number;
+  tipo?: string;
   type: 'simulation' | 'exam';
   name: string;
   order: number;
@@ -219,6 +222,8 @@ export interface EmpleadoProgresoDetalleDTO {
   endDate: string;
   noIniciadoPorFecha?: boolean;
   finalizadoPorFecha?: boolean;
+  isClosed?: boolean;
+  programaCerrado?: boolean;
   coordinator: string;
   overallProgress: number;
   progress?: number;
@@ -248,6 +253,8 @@ export interface EmpleadoProgramaDetalleDTO {
   endDate: string;
   noIniciadoPorFecha?: boolean;
   finalizadoPorFecha?: boolean;
+  isClosed?: boolean;
+  programaCerrado?: boolean;
   coordinator: string;
   overallProgress: number;
   progress?: number;

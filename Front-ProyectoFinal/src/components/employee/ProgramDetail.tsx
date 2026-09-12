@@ -131,6 +131,7 @@ export function ProgramDetail() {
     }
   };
 
+  const isClosed = Boolean(programData?.isClosed || programData?.programaCerrado || programData?.status?.toLowerCase() === "cerrado");
   const contentItems = (programData?.content && programData.content.length > 0) ? programData.content : (programData?.items || []);
   const overallProg = programData?.overallProgress ?? programData?.progress ?? 0;
   const completedCount = contentItems.filter((c) => c.status === "aprobado").length;
@@ -191,7 +192,19 @@ export function ProgramDetail() {
       {/* Content View */}
       {!loading && !error && programData && (
         <>
-          {programData.noIniciadoPorFecha && (
+          {isClosed && (
+            <div className="mb-6 p-4 rounded-xl border border-rose-300 bg-rose-50 text-rose-900 text-sm flex items-start gap-3 shadow-xs">
+              <AlertCircle size={20} className="text-rose-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">Programa Cerrado</p>
+                <p className="text-xs text-rose-800 mt-0.5 leading-relaxed">
+                  Este programa de capacitación ha sido cerrado formalmente por la administración. No es posible realizar nuevos intentos ni continuar con las actividades evaluativas.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {!isClosed && programData.noIniciadoPorFecha && (
             <div className="mb-6 p-4 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-sm flex items-start gap-3 shadow-xs">
               <Clock size={20} className="text-amber-600 shrink-0 mt-0.5" />
               <div>
@@ -203,7 +216,7 @@ export function ProgramDetail() {
             </div>
           )}
 
-          {programData.finalizadoPorFecha && !programData.certificateAvailable && (
+          {!isClosed && programData.finalizadoPorFecha && !programData.certificateAvailable && (
             <div className="mb-6 p-4 rounded-xl border border-rose-300 bg-rose-50 text-rose-900 text-sm flex items-start gap-3 shadow-xs">
               <AlertCircle size={20} className="text-rose-600 shrink-0 mt-0.5" />
               <div>
@@ -498,6 +511,10 @@ export function ProgramDetail() {
                               >
                                 <Eye size={14} /> Ver Ficha
                               </button>
+                            ) : isClosed ? (
+                              <div className="px-3 py-2 rounded-lg text-xs font-semibold text-slate-500 bg-slate-100 border border-slate-200">
+                                Programa cerrado
+                              </div>
                             ) : programData.noIniciadoPorFecha ? (
                               <div className="px-3 py-2 rounded-lg text-xs font-semibold text-slate-500 bg-slate-100 border border-slate-200">
                                 Inicia el {programData.startDate}
@@ -531,7 +548,11 @@ export function ProgramDetail() {
                               </button>
                             )}
                             {!isApproved && (
-                              programData.noIniciadoPorFecha ? (
+                              isClosed ? (
+                                <div className="px-3 py-2 rounded-lg text-xs font-semibold text-slate-500 bg-slate-100 border border-slate-200">
+                                  Programa cerrado
+                                </div>
+                              ) : programData.noIniciadoPorFecha ? (
                                 <div className="px-3 py-2 rounded-lg text-xs font-semibold text-slate-500 bg-slate-100 border border-slate-200">
                                   Inicia el {programData.startDate}
                                 </div>

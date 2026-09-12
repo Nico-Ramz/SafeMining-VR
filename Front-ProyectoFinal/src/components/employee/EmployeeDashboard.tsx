@@ -205,6 +205,7 @@ export function EmployeeDashboard() {
             <div className="grid grid-cols-1 gap-4">
               {filteredPrograms.map((prog) => {
                 const isCompleted = prog.status === "completado" || prog.status === "Completado" || prog.progress === 100;
+                const isClosed = Boolean(prog.isClosed || prog.status?.toLowerCase() === "cerrado");
                 const inProgress = prog.status === "en_progreso" || prog.status === "En Progreso";
                 const isDownloading = downloadingId === prog.id;
                 const isNotStartedByDate = Boolean(prog.noIniciadoPorFecha);
@@ -227,13 +228,18 @@ export function EmployeeDashboard() {
                           >
                             {prog.name}
                           </h3>
-                          <StatusBadge status={prog.status} />
+                          <StatusBadge status={isClosed && !isCompleted ? "cerrado" : prog.status} />
                         </div>
                         
                         {isNotStartedByDate ? (
                           <div className="flex items-center gap-1.5 mt-1.5 text-xs text-amber-700 font-medium">
                             <Clock size={13} className="text-amber-600" />
                             <span>Aún no disponible · Inicia el {prog.startDate || prog.date}</span>
+                          </div>
+                        ) : isClosed && !isCompleted ? (
+                          <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-500 font-medium">
+                            <AlertCircle size={13} className="text-slate-400" />
+                            <span>Programa cerrado por la administración</span>
                           </div>
                         ) : (
                           <div className="flex flex-wrap items-center gap-2 mt-1">
@@ -268,6 +274,13 @@ export function EmployeeDashboard() {
                         <div className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-500 bg-slate-200/70 border border-slate-300 cursor-not-allowed shrink-0">
                           Inicia el {prog.startDate || prog.date}
                         </div>
+                      ) : isClosed && !isCompleted ? (
+                        <button
+                          onClick={() => navigate(`/employee/programs/${prog.id}`)}
+                          className="px-4 py-2 rounded-lg text-sm font-semibold border border-slate-300 text-slate-600 hover:bg-slate-50 transition-transform active:scale-95 shrink-0"
+                        >
+                          Ver Detalle
+                        </button>
                       ) : !isCompleted ? (
                         <button
                           onClick={() => navigate(`/employee/programs/${prog.id}`)}
