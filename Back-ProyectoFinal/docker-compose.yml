@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   db:
     image: postgres:15-alpine
@@ -13,6 +11,11 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d generic_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 5
 
   backend:
     build: .
@@ -26,7 +29,8 @@ services:
       - JWT_TOKEN=mi_clave_secreta_super_segura_para_el_template_12345
       - JWT_TIME=86400000
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:

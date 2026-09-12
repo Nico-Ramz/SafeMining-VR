@@ -73,3 +73,11 @@ jacocoTestCoverageVerification {
         }
     }
 }
+
+bootJar {
+    archiveFileName = 'app_safeMining.jar'
+}
+
+jar {
+    enabled = false
+}
