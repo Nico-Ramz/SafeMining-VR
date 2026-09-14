@@ -131,7 +131,7 @@ public class DataInitializer implements CommandLineRunner {
 
         // Assign to Roles (paths + endpoints)
         assignPathsAndEndpointsToRole("ROLE_ADMIN", 
-            Arrays.asList(adminPanel, adminEmpresas, adminSimulaciones, adminSeguridad, adminRoles, adminReportes, adminAuditoria, profile, help),
+            Arrays.asList(adminPanel, adminEmpresas, adminSimulaciones, adminSeguridad, adminReportes, adminAuditoria, profile, help),
             allEndpoints // Admin gets ALL endpoints
         );
 
