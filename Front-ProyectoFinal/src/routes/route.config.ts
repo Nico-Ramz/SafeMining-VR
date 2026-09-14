@@ -77,7 +77,7 @@ export const RUTAS_SISTEMA: AppRoute[] = [
     { path: '/admin/help', component: HelpManagement, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/audit', component: AdminAuditTrail, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/profile', component: MyProfile, isProtected: true, roles: ['ROLE_ADMIN'] },
-    { path: '/admin/role-management', component: DelegatedAccessPage, isProtected: true, roles: ['ROLE_ADMIN', 'ROLE_COMPANY'] },
+    { path: '/admin/role-management', component: DelegatedAccessPage, isProtected: true, roles: ['ROLE_COMPANY'] },
 
     // --- RUTAS DE COMPANY ---
     { path: '/company/users', component: CompanyUsers, isProtected: true, roles: ['ROLE_COMPANY'] },

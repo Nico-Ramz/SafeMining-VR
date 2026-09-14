@@ -1,8 +1,8 @@
 import { useMemo, useState, useEffect } from "react";
 import { AuditoriaService, AuditRecordDto } from "../../services/AuditoriaService";
-import { Download, Eye, Search, SlidersHorizontal } from "lucide-react";
+import { Download, Eye, Search, SlidersHorizontal, RotateCcw } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
-import { Card, PageHeader, colors } from "./index";
+import { Card, PageHeader, colors, OutlinedBtn } from "./index";
 import { AuditDetailModal } from "./AuditDetailModal";
 
 type AuditEventType = "ALTA" | "MODIFICACION" | "BAJA_LOGICA" | "ASIGNACION" | "REVOCACION" | "CLONACION" | "VERSIONADO" | "BLOQUEO" | "DESBLOQUEO" | "CIERRE";
@@ -129,7 +129,9 @@ export function AuditTrail() {
             <SlidersHorizontal size={19} style={{ color: colors.secondary }} />
             <h2 className="text-lg font-semibold" style={{ color: colors.textPrimary }}>Filtros de consulta</h2>
           </div>
-          <button onClick={clearFilters} className="text-sm font-medium text-slate-500 hover:text-slate-800 transition">Limpiar filtros</button>
+          <OutlinedBtn onClick={clearFilters}>
+            <RotateCcw size={14} /> Limpiar filtros
+          </OutlinedBtn>
         </div>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
           <FilterSelect label="Tipo de evento" value={eventType} onChange={setEventType} options={eventTypes} />

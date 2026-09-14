@@ -1,14 +1,12 @@
 import { useMemo, useState, useEffect } from "react";
-import { Download, Eye, Search, SlidersHorizontal } from "lucide-react";
+import { Download, Eye, Search, RotateCcw } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
-import { Card, PageHeader, colors } from "../shared";
+import { Card, PageHeader, colors, OutlinedBtn } from "../shared";
 import { AuditoriaService, AuditRecordDto } from "../../services/AuditoriaService";
 import { AuditDetailModal } from "../shared/AuditDetailModal";
 
 const all = "Todos";
 const eventTypes = [all, "ALTA", "MODIFICACION", "BAJA_LOGICA", "ASIGNACION", "REVOCACION", "CLONACION", "VERSIONADO", "BLOQUEO", "DESBLOQUEO", "CIERRE"];
-const entityTypes = [all, "Usuario", "Rol", "Permiso", "Empresa", "Simulación VR", "Programa", "Examen", "Pregunta", "Configuración", "Sesión", "Cuenta"];
-const companies = [all, "Minera Andina S.A.", "Cobre Norte Ltda.", "Litio Austral S.A.", "Global"];
 
 const formatDate = (value: string) => new Intl.DateTimeFormat("es-CL", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 
@@ -113,33 +111,30 @@ export function AdminAuditTrail() {
         actions={<button onClick={exportCsv} className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:opacity-90" style={{ backgroundColor: colors.secondary }}><Download size={17} />Exportar CSV</button>}
       />
 
-      <Card>
-        <div className="mb-5 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal size={19} style={{ color: colors.secondary }} />
-            <h2 className="text-lg font-semibold" style={{ color: colors.textPrimary }}>Filtros de auditoría (Admin)</h2>
-          </div>
-          <button onClick={clearFilters} className="text-sm font-medium text-slate-500 hover:text-slate-800 transition">Limpiar filtros</button>
-        </div>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
-          <FilterSelect label="Tipo de evento" value={eventType} onChange={setEventType} options={eventTypes} />
-          <FilterSelect label="Entidad" value={entityType} onChange={setEntityType} options={uniqueEntityTypes} />
-          <FilterSelect label="Empresa" value={company} onChange={setCompany} options={uniqueCompanies} />
-          <FilterInput label="Usuario responsable" value={responsible} onChange={setResponsible} placeholder="Ej. Carlos" />
-          <FilterInput label="Desde" type="date" value={from} onChange={setFrom} />
-          <FilterInput label="Hasta" type="date" value={to} onChange={setTo} />
-        </div>
-        <div className="mt-4 flex items-center gap-3 rounded-xl border p-2.5 bg-muted/20" style={{ borderColor: colors.border }}>
-          <Search size={18} style={{ color: colors.textSecondary }} />
+      {/* Toolbar */}
+      <div className="bg-white rounded-xl border p-4 mb-5 flex items-end gap-3 flex-wrap shadow-sm" style={{ borderColor: colors.border }}>
+        <div className="relative flex-1 min-w-[240px]">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: colors.textSecondary }} />
           <input
+            placeholder="Buscar por ID, entidad o detalle..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar por ID, entidad, usuario afectado o detalle..."
-            className="w-full bg-transparent text-sm outline-none"
-            style={{ color: colors.textPrimary }}
+            className="w-full pl-9 pr-4 py-2 rounded-lg border text-sm outline-none transition-colors"
+            style={{ borderColor: colors.border }}
           />
         </div>
-      </Card>
+        
+        <FilterSelect label="Evento" value={eventType} onChange={setEventType} options={eventTypes} />
+        <FilterSelect label="Entidad" value={entityType} onChange={setEntityType} options={uniqueEntityTypes} />
+        <FilterSelect label="Empresa" value={company} onChange={setCompany} options={uniqueCompanies} />
+        <FilterInput label="Resp." value={responsible} onChange={setResponsible} placeholder="Ej. Carlos" />
+        <FilterInput label="Desde" type="date" value={from} onChange={setFrom} />
+        <FilterInput label="Hasta" type="date" value={to} onChange={setTo} />
+
+        <OutlinedBtn onClick={clearFilters} className="py-2 px-3 h-[38px]">
+          <RotateCcw size={14} /> Limpiar
+        </OutlinedBtn>
+      </div>
 
       <Card className="overflow-hidden p-0">
         <div className="overflow-x-auto">
@@ -204,33 +199,33 @@ export function AdminAuditTrail() {
 
 function FilterSelect({ label, value, onChange, options, disabled }: { label: string; value: string; onChange: (v: string) => void; options: string[]; disabled?: boolean }) {
   return (
-    <label className="space-y-1 text-sm block">
-      <span className="font-medium text-xs uppercase tracking-wider" style={{ color: colors.textSecondary }}>{label}</span>
+    <div className="flex flex-col gap-1.5 w-full sm:w-auto min-w-[130px]">
+      <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: colors.textSecondary }}>{label}</label>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
-        className="w-full rounded-lg border bg-card px-3 py-2 text-sm outline-none transition cursor-pointer"
+        className="px-3 py-2 rounded-lg border text-sm outline-none bg-card cursor-pointer transition-colors"
         style={{ borderColor: colors.border, color: colors.textPrimary }}
       >
         {options.map((option) => <option key={option} value={option}>{option}</option>)}
       </select>
-    </label>
+    </div>
   );
 }
 
 function FilterInput({ label, value, onChange, placeholder, type = "text" }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string }) {
   return (
-    <label className="space-y-1 text-sm block">
-      <span className="font-medium text-xs uppercase tracking-wider" style={{ color: colors.textSecondary }}>{label}</span>
+    <div className="flex flex-col gap-1.5 w-full sm:w-auto min-w-[130px]">
+      <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: colors.textSecondary }}>{label}</label>
       <input
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-lg border bg-card px-3 py-2 text-sm outline-none transition"
+        className="px-3 py-2 rounded-lg border text-sm outline-none transition-colors bg-card"
         style={{ borderColor: colors.border, color: colors.textPrimary }}
       />
-    </label>
+    </div>
   );
 }

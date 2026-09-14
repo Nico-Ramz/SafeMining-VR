@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect } from "react";
-import { Download, Eye, Search, SlidersHorizontal } from "lucide-react";
+import { Download, Eye, Search, RotateCcw } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
-import { Card, PageHeader } from "../shared";
+import { Card, PageHeader, OutlinedBtn, colors } from "../shared";
 import { AuditoriaService, AuditRecordDto } from "../../services/AuditoriaService";
 import { AuditDetailModal } from "../shared/AuditDetailModal";
 
@@ -106,31 +106,29 @@ export function CompanyAuditTrail() {
         actions={<button onClick={exportCsv} className="inline-flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700"><Download size={17} />Exportar CSV</button>}
       />
 
-      <Card>
-        <div className="mb-5 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal size={19} className="text-teal-600" />
-            <h2 className="text-lg font-semibold text-slate-900">Filtros de empresa</h2>
-          </div>
-          <button onClick={clearFilters} className="text-sm font-medium text-slate-500 hover:text-slate-800 transition">Limpiar filtros</button>
-        </div>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-          <FilterSelect label="Tipo de evento" value={eventType} onChange={setEventType} options={eventTypes} />
-          <FilterSelect label="Entidad afectada" value={entityType} onChange={setEntityType} options={uniqueEntityTypes} />
-          <FilterInput label="Usuario responsable" value={responsible} onChange={setResponsible} placeholder="Ej. Carlos" />
-          <FilterInput label="Desde" type="date" value={from} onChange={setFrom} />
-          <FilterInput label="Hasta" type="date" value={to} onChange={setTo} />
-        </div>
-        <div className="mt-4 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-          <Search size={18} className="text-slate-400" />
+      {/* Toolbar */}
+      <div className="bg-white rounded-xl border p-4 mb-5 flex items-end gap-3 flex-wrap shadow-sm" style={{ borderColor: colors.border }}>
+        <div className="relative flex-1 min-w-[240px]">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: colors.textSecondary }} />
           <input
+            placeholder="Buscar por ID, entidad o detalle..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar por ID, entidad, responsable o detalle..."
-            className="w-full bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-500"
+            className="w-full pl-9 pr-4 py-2 rounded-lg border text-sm outline-none transition-colors"
+            style={{ borderColor: colors.border }}
           />
         </div>
-      </Card>
+        
+        <FilterSelect label="Evento" value={eventType} onChange={setEventType} options={eventTypes} />
+        <FilterSelect label="Entidad" value={entityType} onChange={setEntityType} options={uniqueEntityTypes} />
+        <FilterInput label="Resp." value={responsible} onChange={setResponsible} placeholder="Ej. Carlos" />
+        <FilterInput label="Desde" type="date" value={from} onChange={setFrom} />
+        <FilterInput label="Hasta" type="date" value={to} onChange={setTo} />
+
+        <OutlinedBtn onClick={clearFilters} className="py-2 px-3 h-[38px]">
+          <RotateCcw size={14} /> Limpiar
+        </OutlinedBtn>
+      </div>
 
       <Card className="overflow-hidden p-0">
         <div className="overflow-x-auto">
@@ -192,31 +190,33 @@ export function CompanyAuditTrail() {
 
 function FilterSelect({ label, value, onChange, options, disabled }: { label: string; value: string; onChange: (v: string) => void; options: string[]; disabled?: boolean }) {
   return (
-    <label className="block space-y-1 text-sm">
-      <span className="text-xs font-medium uppercase tracking-wider text-slate-500">{label}</span>
+    <div className="flex flex-col gap-1.5 w-full sm:w-auto min-w-[130px]">
+      <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: colors.textSecondary }}>{label}</label>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
-        className="w-full cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition"
+        className="px-3 py-2 rounded-lg border text-sm outline-none bg-card cursor-pointer transition-colors"
+        style={{ borderColor: colors.border, color: colors.textPrimary }}
       >
         {options.map((option) => <option key={option} value={option}>{option}</option>)}
       </select>
-    </label>
+    </div>
   );
 }
 
 function FilterInput({ label, value, onChange, placeholder, type = "text" }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string }) {
   return (
-    <label className="block space-y-1 text-sm">
-      <span className="text-xs font-medium uppercase tracking-wider text-slate-500">{label}</span>
+    <div className="flex flex-col gap-1.5 w-full sm:w-auto min-w-[130px]">
+      <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: colors.textSecondary }}>{label}</label>
       <input
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition"
+        className="px-3 py-2 rounded-lg border text-sm outline-none transition-colors bg-card"
+        style={{ borderColor: colors.border, color: colors.textPrimary }}
       />
-    </label>
+    </div>
   );
 }

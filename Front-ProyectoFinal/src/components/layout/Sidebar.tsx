@@ -15,7 +15,6 @@ const DEFAULT_PATHS_BY_ROLE: Record<string, { label: string; url: string; iconNa
     { label: "Empresas", url: "/admin/companies", iconName: "Building2", orden: 2 },
     { label: "Simulaciones", url: "/admin/simulations", iconName: "Play", orden: 3 },
     { label: "Seguridad & Accesos", url: "/seguridad", iconName: "Shield", orden: 4 },
-    { label: "Gestión de Cuentas", url: "/admin/role-management", iconName: "UsersRound", orden: 5 },
     { label: "Reportes Globales", url: "/admin/reports", iconName: "BarChart2", orden: 6 },
     { label: "Configuración", url: "/admin/config", iconName: "Settings", orden: 7 },
     { label: "Auditoría", url: "/admin/audit", iconName: "FileText", orden: 8 },
