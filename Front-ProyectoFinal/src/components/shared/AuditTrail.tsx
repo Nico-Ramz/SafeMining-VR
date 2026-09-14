@@ -23,20 +23,17 @@ interface AuditRecord {
   severity: "Informativo" | "Control" | "Crítico";
 }
 
-const records: AuditRecord[] = [
-  { id: "AUD-000741", date: "2026-06-22T15:18:00", eventType: "REVOCACION", entityType: "Programa", entityName: "Operación Segura de Scooptram", company: "Minera Andina S.A.", responsible: "María Quispe", affectedUser: "Diego Salvatierra", attribute: "empleado_asignado", previousValue: "asignado", newValue: "revocado", detail: "Revocación de programa", severity: "Control" },
-  { id: "AUD-000740", date: "2026-06-22T14:07:00", eventType: "VERSIONADO", entityType: "Examen", entityName: "Evaluación de Bloqueo y Etiquetado", company: "Minera Andina S.A.", responsible: "Andrea Torres", attribute: "version", previousValue: "v2", newValue: "v3", detail: "Creación de nueva versión de examen", severity: "Informativo" },
-  { id: "AUD-000739", date: "2026-06-21T11:26:00", eventType: "CLONACION", entityType: "Programa", entityName: "Inducción Mina Subterránea 2026", company: "Cobre Norte Ltda.", responsible: "Carlos Mendoza", attribute: "programa_origen_destino", previousValue: "PRG-018", newValue: "PRG-044", detail: "Clonación de programa", severity: "Informativo" },
-  { id: "AUD-000738", date: "2026-06-21T09:52:00", eventType: "MODIFICACION", entityType: "Configuración", entityName: "duracion_maxima_sesion", company: "Global", responsible: "Carlos Mendoza", attribute: "valorParametro", previousValue: "120 minutos", newValue: "90 minutos", detail: "Cambio de parámetro de configuración", severity: "Crítico" },
-  { id: "AUD-000737", date: "2026-06-20T18:34:00", eventType: "BLOQUEO", entityType: "Cuenta", entityName: "r.rojas@andina.cl", company: "Minera Andina S.A.", responsible: "Sistema de Autenticación", affectedUser: "Raúl Rojas", attribute: "estado_cuenta", previousValue: "activa", newValue: "bloqueada", detail: "Bloqueo automático de cuenta", severity: "Crítico" },
-  { id: "AUD-000736", date: "2026-06-20T10:12:00", eventType: "ASIGNACION", entityType: "Rol", entityName: "Coordinador de Faena", company: "Minera Andina S.A.", responsible: "María Quispe", affectedUser: "Andrea Torres", attribute: "rol_usuario", previousValue: "Empleado", newValue: "Coordinador de Faena", detail: "Asignación de rol a usuario", severity: "Control" },
-  { id: "AUD-000735", date: "2026-06-19T17:40:00", eventType: "MODIFICACION", entityType: "Simulación VR", entityName: "Rescate en Galería con Baja Visibilidad", company: "Minera Andina S.A.", responsible: "Carlos Mendoza", attribute: "version", previousValue: "4", newValue: "5", detail: "Actualización de simulación VR", severity: "Control" },
-  { id: "AUD-000734", date: "2026-06-19T12:05:00", eventType: "ALTA", entityType: "Empresa", entityName: "Litio Austral S.A.", company: "Litio Austral S.A.", responsible: "Carlos Mendoza", attribute: "estado", previousValue: "sin registro", newValue: "activa", detail: "Alta de nueva empresa", severity: "Control" },
-  { id: "AUD-000733", date: "2026-06-18T08:36:00", eventType: "REVOCACION", entityType: "Permiso", entityName: "export_reports", company: "Cobre Norte Ltda.", responsible: "Carlos Mendoza", affectedUser: "Nicolás Pereira", attribute: "permiso_endpoint", previousValue: "GET /reports/export habilitado", newValue: "revocado", detail: "Revocación de permiso de acceso", severity: "Crítico" },
-  { id: "AUD-000732", date: "2026-06-17T13:21:00", eventType: "MODIFICACION", entityType: "Pregunta", entityName: "Distancia mínima ante tronadura", company: "Minera Andina S.A.", responsible: "Andrea Torres", attribute: "respuesta_correcta", previousValue: "50 m", newValue: "100 m", detail: "Actualización de pregunta", severity: "Control" },
-  { id: "AUD-000731", date: "2026-06-16T19:02:00", eventType: "DESBLOQUEO", entityType: "Cuenta", entityName: "j.arias@andina.cl", company: "Minera Andina S.A.", responsible: "María Quispe", affectedUser: "Javiera Arias", attribute: "estado_cuenta", previousValue: "bloqueada", newValue: "activa", detail: "Desbloqueo de cuenta", severity: "Crítico" },
-  { id: "AUD-000730", date: "2026-06-15T10:55:00", eventType: "CIERRE", entityType: "Programa", entityName: "Manejo Defensivo en Rajo", company: "Litio Austral S.A.", responsible: "Sofía Herrera", attribute: "estado_programa", previousValue: "en progreso", newValue: "cerrado", detail: "Cierre de programa", severity: "Informativo" },
-];
+import { useEffect } from "react";
+import { AuditoriaService, AuditRecordDto } from "../../services/AuditoriaService";
+
+function mapDtoToRecord(dto: AuditRecordDto): AuditRecord {
+  return {
+    ...dto,
+    eventType: dto.eventType as AuditEventType,
+    entityType: dto.entityType as EntityType,
+    severity: (dto.eventType === "BAJA_LOGICA" || dto.eventType === "BLOQUEO" || dto.eventType === "REVOCACION") ? "Crítico" : (dto.eventType === "ALTA" || dto.eventType === "ASIGNACION" || dto.eventType === "MODIFICACION" ? "Control" : "Informativo"),
+  };
+}
 
 const all = "Todos";
 const eventTypes = [all, "ALTA", "MODIFICACION", "BAJA_LOGICA", "ASIGNACION", "REVOCACION", "CLONACION", "VERSIONADO", "BLOQUEO", "DESBLOQUEO", "CIERRE"];
@@ -56,6 +53,22 @@ export function AuditTrail() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [query, setQuery] = useState("");
+  
+  const [records, setRecords] = useState<AuditRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setLoading(true);
+    AuditoriaService.getHistorial(from, to)
+      .then((data) => {
+        setRecords(data.map(mapDtoToRecord));
+        setLoading(false);
+      })
+      .catch((error) => {
+        console.error("Error cargando datos:", error);
+        setLoading(false);
+      });
+  }, [from, to]);
 
   const visibleRecords = useMemo(() => records.filter((record) => {
     if (isCompanyAdmin && record.company !== companyScope) return false;
@@ -63,11 +76,11 @@ export function AuditTrail() {
     if (entityType !== all && record.entityType !== entityType) return false;
     if (!isCompanyAdmin && company !== all && record.company !== company) return false;
     if (responsible && !record.responsible.toLowerCase().includes(responsible.toLowerCase())) return false;
-    if (from && record.date.slice(0, 10) < from) return false;
-    if (to && record.date.slice(0, 10) > to) return false;
     const haystack = `${record.id} ${record.entityName} ${record.detail} ${record.affectedUser ?? ""}`.toLowerCase();
     return !query || haystack.includes(query.toLowerCase());
-  }), [company, companyScope, entityType, eventType, from, isCompanyAdmin, query, responsible, to]);
+  }), [records, company, companyScope, entityType, eventType, isCompanyAdmin, query, responsible]);
+
+  if (loading) return <div>Cargando...</div>;
 
   const exportCsv = () => {
     const header = ["ID", "Fecha", "Tipo", "Entidad", "Nombre", "Empresa", "Responsable", "Usuario afectado", "Atributo", "Valor anterior", "Valor nuevo", "Detalle"];

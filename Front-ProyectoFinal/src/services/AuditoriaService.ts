@@ -12,7 +12,12 @@ export interface AuditRecordDto {
 }
 
 export const AuditoriaService = {
-  getHistorial: async (): Promise<AuditRecordDto[]> => {
-    return apiService.get<AuditRecordDto[]>('/auditoria');
+  getHistorial: async (from?: string, to?: string): Promise<AuditRecordDto[]> => {
+    const params = new URLSearchParams();
+    if (from) params.append('from', from);
+    if (to) params.append('to', to);
+    const queryString = params.toString();
+    const url = `/auditoria${queryString ? `?${queryString}` : ''}`;
+    return apiService.get<AuditRecordDto[]>(url);
   },
 };

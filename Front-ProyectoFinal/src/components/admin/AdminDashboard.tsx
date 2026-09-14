@@ -1,60 +1,85 @@
-// @ts-nocheck
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { Building2, Play, Users, ClipboardList } from "lucide-react";
-import { TextField } from "@mui/material";
-import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { Building2, Play, Users, ClipboardList, Award, RefreshCw, AlertCircle } from "lucide-react";
+import { TextField, CircularProgress, Alert, Button } from "@mui/material";
+import {
+  LineChart,
+  Line,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
+} from "recharts";
 import { PageHeader, StatCard, StatusBadge, colors, Card } from "../shared";
+import { DashboardService } from "../../services/DashboardService";
+import { SysAdminDashboardDTO } from "../../types/dashboard.types";
 
-const executionData = [
-  { day: "2025-05-01", label: "1 May", sessions: 32 }, { day: "2025-05-05", label: "5 May", sessions: 45 }, { day: "2025-05-08", label: "8 May", sessions: 38 },
-  { day: "2025-05-12", label: "12 May", sessions: 62 }, { day: "2025-05-15", label: "15 May", sessions: 55 }, { day: "2025-05-18", label: "18 May", sessions: 70 },
-  { day: "2025-05-22", label: "22 May", sessions: 58 }, { day: "2025-05-25", label: "25 May", sessions: 83 }, { day: "2025-05-26", label: "26 May", sessions: 77 },
-];
-
-const companyData = [
-  { company: "Minera Andina", sessions: 245 },
-  { company: "Codelco Norte", sessions: 198 },
-  { company: "Gold Field Chile", sessions: 167 },
-  { company: "Antofagasta PLC", sessions: 134 },
-  { company: "Anglo American", sessions: 98 },
-];
-
-const topSimulations = [
-  { rank: 1, name: "Evacuación de Incendio – Subterráneo", category: "Incendio", executions: 432, approvalRate: 87, status: "active" },
-  { rank: 2, name: "Bloqueo/Etiquetado de Energía", category: "Energía", executions: 398, approvalRate: 79, status: "active" },
-  { rank: 3, name: "Entrada a Espacios Confinados", category: "Confinados", executions: 312, approvalRate: 91, status: "active" },
-  { rank: 4, name: "Respuesta a Derrames Químicos", category: "Químicos", executions: 276, approvalRate: 73, status: "active" },
-  { rank: 5, name: "Lista de Verificación de Seguridad de Equipos", category: "General", executions: 241, approvalRate: 95, status: "draft" },
-];
-
-const recentActivity = [
-  { time: "Hace 2 min", text: "Nueva empresa registrada: Yamana Gold Chile" },
-  { time: "Hace 14 min", text: "Usuario Juan Pérez completó simulación 'Evacuación de Incendios'" },
-  { time: "Hace 1 hora", text: "Programa 'Básicos de Seguridad Q2' activado por Laura Gómez" },
-  { time: "Hace 2 horas", text: "Certificado emitido a Ana Torres – Minera Andina" },
-  { time: "Hace 3 horas", text: "Simulación 'Derrame Químico' actualizada a v2.1" },
-  { time: "Hace 5 horas", text: "Copia de seguridad del sistema completada exitosamente" },
-  { time: "Ayer", text: "Anglo American: 12 nuevos empleados inscritos" },
-];
+const PIE_COLORS = ["#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#06B6D4"];
 
 export function AdminDashboard() {
   const navigate = useNavigate();
-  const [startDate, setStartDate] = useState("2025-05-01");
-  const [endDate, setEndDate] = useState("2025-05-31");
+  const [startDate, setStartDate] = useState<string>("");
+  const [endDate, setEndDate] = useState<string>("");
+  const [data, setData] = useState<SysAdminDashboardDTO | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const filteredExecutionData = executionData.filter(d => {
-    if (startDate && d.day < startDate) return false;
-    if (endDate && d.day > endDate) return false;
-    return true;
-  });
+  const fetchDashboardData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const filters = {
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+      };
+      const response = await DashboardService.getSysAdminDashboard(filters);
+      setData(response);
+    } catch (err: any) {
+      console.error("Error al cargar dashboard de SysAdmin:", err);
+      setError(err?.message || "No se pudo cargar la información del tablero del sistema");
+    } finally {
+      setLoading(false);
+    }
+  }, [startDate, endDate]);
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, [fetchDashboardData]);
 
   return (
-    <div>
-      <PageHeader title="Panel del Sistema" subtitle="Resumen y análisis de toda la plataforma" />
+    <div className="space-y-6">
+      <PageHeader
+        title="Panel del Sistema"
+        subtitle="Resumen global de adopción, rendimiento y estadísticas de SafeMining VR"
+        actions={
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<RefreshCw size={16} />}
+            onClick={fetchDashboardData}
+            disabled={loading}
+            sx={{
+              textTransform: "none",
+              borderRadius: "0.5rem",
+              borderColor: colors.border,
+              color: colors.textPrimary,
+              "&:hover": { borderColor: colors.primary, backgroundColor: "rgba(59, 130, 246, 0.05)" },
+            }}
+          >
+            Actualizar
+          </Button>
+        }
+      />
 
       {/* Date Filters */}
-      <div className="flex gap-4 mb-6">
+      <div className="flex flex-wrap items-center gap-4 p-4 rounded-xl border bg-card" style={{ borderColor: colors.border }}>
         <TextField
           label="Fecha Desde"
           type="date"
@@ -63,9 +88,10 @@ export function AdminDashboard() {
           onChange={(e) => setStartDate(e.target.value)}
           InputLabelProps={{ shrink: true }}
           sx={{
-            '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: colors.white, color: colors.textPrimary },
-            '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.border },
-            '& .MuiInputLabel-root': { color: colors.textSecondary }
+            minWidth: 180,
+            "& .MuiOutlinedInput-root": { borderRadius: "0.5rem", backgroundColor: colors.white, color: colors.textPrimary },
+            "& .MuiOutlinedInput-notchedOutline": { borderColor: colors.border },
+            "& .MuiInputLabel-root": { color: colors.textSecondary },
           }}
         />
         <TextField
@@ -76,117 +102,325 @@ export function AdminDashboard() {
           onChange={(e) => setEndDate(e.target.value)}
           InputLabelProps={{ shrink: true }}
           sx={{
-            '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: colors.white, color: colors.textPrimary },
-            '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.border },
-            '& .MuiInputLabel-root': { color: colors.textSecondary }
+            minWidth: 180,
+            "& .MuiOutlinedInput-root": { borderRadius: "0.5rem", backgroundColor: colors.white, color: colors.textPrimary },
+            "& .MuiOutlinedInput-notchedOutline": { borderColor: colors.border },
+            "& .MuiInputLabel-root": { color: colors.textSecondary },
           }}
         />
+        {(startDate || endDate) && (
+          <Button
+            size="small"
+            variant="text"
+            onClick={() => {
+              setStartDate("");
+              setEndDate("");
+            }}
+            sx={{ textTransform: "none", color: colors.textSecondary }}
+          >
+            Limpiar filtros
+          </Button>
+        )}
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-4 gap-5 mb-8">
-        <StatCard label="Empresas Activas" value="24" icon={<Building2 size={22} />} trend={{ value: "+3 este mes", up: true }} />
-        <StatCard label="Sesiones VR Totales" value="8,432" icon={<Play size={22} />} color={colors.secondary} trend={{ value: "+12% vs mes anterior", up: true }} />
-        <StatCard label="Usuarios Activos" value="1,284" icon={<Users size={22} />} trend={{ value: "+87 este mes", up: true }} />
-        <StatCard label="Programas en Progreso" value="63" icon={<ClipboardList size={22} />} trend={{ value: "-5 completados", up: false }} />
-      </div>
+      {/* Error Alert */}
+      {error && (
+        <Alert severity="error" icon={<AlertCircle size={20} />} onClose={() => setError(null)}>
+          {error}
+        </Alert>
+      )}
 
-      {/* Charts row */}
-      <div className="grid grid-cols-3 gap-5 mb-8">
-        <Card className="col-span-2">
-          <h3 className="font-semibold mb-4" style={{ color: colors.textPrimary }}>Ejecuciones de Sesiones VR – Últimos 30 Días</h3>
-          <ResponsiveContainer width="100%" height={200}>
-            <LineChart data={filteredExecutionData}>
-              <CartesianGrid strokeDasharray="3 3" stroke={colors.border} />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: colors.textSecondary }} />
-              <YAxis tick={{ fontSize: 11, fill: colors.textSecondary }} />
-              <Tooltip
-                contentStyle={{ backgroundColor: colors.white, color: colors.textPrimary, border: `1px solid ${colors.border}`, borderRadius: 8, boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }}
-                labelStyle={{ color: colors.textPrimary, fontWeight: 600 }}
-              />
-              <Line type="monotone" dataKey="sessions" stroke={colors.primary} strokeWidth={2.5} dot={{ r: 3, fill: colors.primary }} />
-            </LineChart>
-          </ResponsiveContainer>
-        </Card>
+      {/* Loading Indicator */}
+      {loading && !data && (
+        <div className="flex flex-col items-center justify-center py-24">
+          <CircularProgress size={48} sx={{ color: colors.primary }} />
+          <p className="mt-4 text-sm font-medium" style={{ color: colors.textSecondary }}>
+            Cargando métricas del sistema...
+          </p>
+        </div>
+      )}
 
-        <Card>
-          <h3 className="font-semibold mb-4" style={{ color: colors.textPrimary }}>Sesiones por Empresa</h3>
-          <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={companyData} layout="vertical" margin={{ left: -10 }}>
-              <XAxis type="number" tick={{ fontSize: 10, fill: colors.textSecondary }} />
-              <YAxis type="category" dataKey="company" width={100} tick={{ fontSize: 10, fill: colors.textSecondary }} />
-              <Tooltip
-                contentStyle={{ backgroundColor: colors.white, color: colors.textPrimary, border: `1px solid ${colors.border}`, borderRadius: 8 }}
-              />
-              <Bar dataKey="sessions" fill={colors.secondary} radius={[0, 4, 4, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </Card>
-      </div>
-
-      {/* Bottom row */}
-      <div className="grid grid-cols-3 gap-5">
-        {/* Top Simulations Table */}
-        <Card className="col-span-2">
-          <h3 className="font-semibold mb-4" style={{ color: colors.textPrimary }}>Simulaciones Más Ejecutadas</h3>
-          <table className="w-full text-sm">
-            <thead>
-              <tr style={{ borderBottom: `1px solid ${colors.border}` }}>
-                {["#", "Simulación", "Categoría", "Ejecuciones", "Tasa de Aprobación", "Estado", "Acción"].map(h => (
-                  <th key={h} className="pb-2 text-left text-xs font-semibold uppercase" style={{ color: colors.textSecondary }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {topSimulations.map(sim => (
-                <tr
-                  key={sim.rank}
-                  className="transition-colors hover:bg-muted/40"
-                  style={{ borderBottom: `1px solid ${colors.border}` }}
-                >
-                  <td className="py-2.5 pr-3">
-                    <span className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold" style={{ backgroundColor: `color-mix(in srgb, ${colors.primary} 8%, transparent)`, color: colors.primary }}>{sim.rank}</span>
-                  </td>
-                  <td className="py-2.5 font-medium pr-4" style={{ color: colors.textPrimary }}>{sim.name}</td>
-                  <td className="py-2.5 pr-4 text-xs" style={{ color: colors.textSecondary }}>{sim.category}</td>
-                  <td className="py-2.5 pr-4 font-semibold" style={{ color: colors.textPrimary }}>{sim.executions}</td>
-                  <td className="py-2.5 pr-4">
-                    <span className="font-semibold" style={{ color: sim.approvalRate >= 85 ? colors.success : sim.approvalRate >= 70 ? colors.warning : colors.error }}>
-                      {sim.approvalRate}%
-                    </span>
-                  </td>
-                  <td className="py-2.5 pr-4"><StatusBadge status={sim.status} /></td>
-                  <td className="py-2.5">
-                    <button
-                      onClick={() => navigate(`/admin/simulations/${sim.rank}/view`)}
-                      className="text-xs font-semibold hover:underline"
-                      style={{ color: colors.primary }}
-                    >
-                      Ver detalle
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-
-        {/* Recent Activity */}
-        <Card>
-          <h3 className="font-semibold mb-4" style={{ color: colors.textPrimary }}>Actividad Reciente</h3>
-          <div className="space-y-3">
-            {recentActivity.map((item, i) => (
-              <div key={i} className="flex gap-3">
-                <div className="w-1.5 h-1.5 rounded-full mt-1.5 flex-shrink-0" style={{ backgroundColor: i < 2 ? colors.secondary : colors.border }} />
-                <div>
-                  <p className="text-xs" style={{ color: colors.textPrimary }}>{item.text}</p>
-                  <p className="text-xs mt-0.5" style={{ color: colors.textSecondary }}>{item.time}</p>
-                </div>
-              </div>
-            ))}
+      {/* Main Content */}
+      {data && (
+        <>
+          {/* KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <StatCard
+              label="Empresas Activas"
+              value={data.empresasActivas?.toLocaleString() ?? 0}
+              icon={<Building2 size={22} />}
+              trend={data.tendenciaEmpresas}
+            />
+            <StatCard
+              label="Sesiones VR Totales"
+              value={data.sesionesVRTotales?.toLocaleString() ?? 0}
+              icon={<Play size={22} />}
+              color={colors.secondary}
+              trend={data.tendenciaSesiones}
+            />
+            <StatCard
+              label="Usuarios Activos"
+              value={data.usuariosActivos?.toLocaleString() ?? 0}
+              icon={<Users size={22} />}
+              trend={data.tendenciaUsuarios}
+            />
+            <StatCard
+              label="Programas en Progreso"
+              value={data.programasEnProgreso?.toLocaleString() ?? 0}
+              icon={<ClipboardList size={22} />}
+              trend={data.tendenciaProgramas}
+            />
+            <StatCard
+              label="Tasa Aprobación Global"
+              value={`${(data.tasaAprobacionGlobal ?? 0).toFixed(1)}%`}
+              icon={<Award size={22} />}
+              color={colors.success}
+            />
           </div>
-        </Card>
-      </div>
+
+          {/* Charts Row */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            {/* Chart 1: LineChart - VR Executions Timeline */}
+            <Card className="lg:col-span-2">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-semibold" style={{ color: colors.textPrimary }}>
+                  Ejecuciones de Sesiones VR – Últimos 30 Días
+                </h3>
+                <span className="text-xs font-medium px-2 py-0.5 rounded" style={{ backgroundColor: "rgba(59, 130, 246, 0.1)", color: colors.primary }}>
+                  Tendencia Diaria
+                </span>
+              </div>
+              {data.ejecucionesPorFecha && data.ejecucionesPorFecha.length > 0 ? (
+                <ResponsiveContainer width="100%" height={240}>
+                  <LineChart data={data.ejecucionesPorFecha} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={colors.border} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: colors.textSecondary }} />
+                    <YAxis tick={{ fontSize: 11, fill: colors.textSecondary }} allowDecimals={false} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: colors.white,
+                        color: colors.textPrimary,
+                        border: `1px solid ${colors.border}`,
+                        borderRadius: 8,
+                        boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
+                      }}
+                      labelStyle={{ color: colors.textPrimary, fontWeight: 600 }}
+                    />
+                    <Legend verticalAlign="top" height={36} />
+                    <Line
+                      type="monotone"
+                      dataKey="sessions"
+                      name="Sesiones VR"
+                      stroke={colors.primary}
+                      strokeWidth={2.5}
+                      dot={{ r: 3, fill: colors.primary }}
+                      activeDot={{ r: 5 }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="h-60 flex items-center justify-center text-sm" style={{ color: colors.textSecondary }}>
+                  No hay datos de sesiones para el período seleccionado
+                </div>
+              )}
+            </Card>
+
+            {/* Chart 2: PieChart - Status Distribution */}
+            <Card>
+              <h3 className="font-semibold mb-4" style={{ color: colors.textPrimary }}>
+                Distribución de Programas
+              </h3>
+              {data.distribucionProgramas && data.distribucionProgramas.length > 0 ? (
+                <ResponsiveContainer width="100%" height={240}>
+                  <PieChart>
+                    <Pie
+                      data={data.distribucionProgramas}
+                      cx="50%"
+                      cy="45%"
+                      innerRadius={50}
+                      outerRadius={75}
+                      paddingAngle={4}
+                      dataKey="value"
+                      nameKey="name"
+                    >
+                      {data.distribucionProgramas.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color || PIE_COLORS[index % PIE_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: colors.white,
+                        color: colors.textPrimary,
+                        border: `1px solid ${colors.border}`,
+                        borderRadius: 8,
+                      }}
+                    />
+                    <Legend verticalAlign="bottom" height={40} iconType="circle" wrapperStyle={{ fontSize: "11px" }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="h-60 flex items-center justify-center text-sm" style={{ color: colors.textSecondary }}>
+                  No hay datos de distribución disponibles
+                </div>
+              )}
+            </Card>
+          </div>
+
+          {/* Chart 3 & Tables Row */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            {/* Chart 3: BarChart - Sessions by Company */}
+            <Card className="lg:col-span-1">
+              <h3 className="font-semibold mb-4" style={{ color: colors.textPrimary }}>
+                Sesiones por Empresa
+              </h3>
+              {data.sesionesPorEmpresa && data.sesionesPorEmpresa.length > 0 ? (
+                <ResponsiveContainer width="100%" height={280}>
+                  <BarChart data={data.sesionesPorEmpresa} layout="vertical" margin={{ left: 10, right: 20 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={colors.border} horizontal={false} />
+                    <XAxis type="number" tick={{ fontSize: 10, fill: colors.textSecondary }} allowDecimals={false} />
+                    <YAxis type="category" dataKey="company" width={100} tick={{ fontSize: 10, fill: colors.textSecondary }} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: colors.white,
+                        color: colors.textPrimary,
+                        border: `1px solid ${colors.border}`,
+                        borderRadius: 8,
+                      }}
+                    />
+                    <Bar dataKey="sessions" name="Sesiones" fill={colors.secondary} radius={[0, 4, 4, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="h-64 flex items-center justify-center text-sm" style={{ color: colors.textSecondary }}>
+                  No hay datos de empresas registrados
+                </div>
+              )}
+            </Card>
+
+            {/* Top Simulations Table */}
+            <Card className="lg:col-span-2">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-semibold" style={{ color: colors.textPrimary }}>
+                  Simulaciones Más Ejecutadas
+                </h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr style={{ borderBottom: `1px solid ${colors.border}` }}>
+                      {["#", "Simulación", "Categoría", "Ejecuciones", "Tasa de Aprobación", "Estado", "Acción"].map((h) => (
+                        <th key={h} className="pb-2 text-left text-xs font-semibold uppercase" style={{ color: colors.textSecondary }}>
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.topSimulaciones && data.topSimulaciones.length > 0 ? (
+                      data.topSimulaciones.map((sim) => (
+                        <tr
+                          key={sim.id || sim.rank}
+                          className="transition-colors hover:bg-muted/40"
+                          style={{ borderBottom: `1px solid ${colors.border}` }}
+                        >
+                          <td className="py-2.5 pr-3">
+                            <span
+                              className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold"
+                              style={{
+                                backgroundColor: `color-mix(in srgb, ${colors.primary} 12%, transparent)`,
+                                color: colors.primary,
+                              }}
+                            >
+                              {sim.rank}
+                            </span>
+                          </td>
+                          <td className="py-2.5 font-medium pr-4" style={{ color: colors.textPrimary }}>
+                            {sim.name}
+                          </td>
+                          <td className="py-2.5 pr-4 text-xs" style={{ color: colors.textSecondary }}>
+                            {sim.category}
+                          </td>
+                          <td className="py-2.5 pr-4 font-semibold" style={{ color: colors.textPrimary }}>
+                            {sim.executions?.toLocaleString() ?? 0}
+                          </td>
+                          <td className="py-2.5 pr-4">
+                            <span
+                              className="font-semibold"
+                              style={{
+                                color:
+                                  sim.approvalRate >= 85
+                                    ? colors.success
+                                    : sim.approvalRate >= 70
+                                    ? colors.warning
+                                    : colors.error,
+                              }}
+                            >
+                              {(sim.approvalRate ?? 0).toFixed(1)}%
+                            </span>
+                          </td>
+                          <td className="py-2.5 pr-4">
+                            <StatusBadge status={sim.status || "active"} />
+                          </td>
+                          <td className="py-2.5">
+                            <button
+                              onClick={() => navigate(`/admin/simulations/${sim.id || sim.rank}/view`)}
+                              className="text-xs font-semibold hover:underline"
+                              style={{ color: colors.primary }}
+                            >
+                              Ver detalle
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={7} className="py-6 text-center text-sm" style={{ color: colors.textSecondary }}>
+                          No hay simulaciones registradas
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          </div>
+
+          {/* Recent Activity */}
+          <Card>
+            <h3 className="font-semibold mb-4" style={{ color: colors.textPrimary }}>
+              Actividad Reciente del Sistema
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {data.actividadReciente && data.actividadReciente.length > 0 ? (
+                data.actividadReciente.map((item, i) => (
+                  <div
+                    key={i}
+                    className="flex items-start gap-3 p-3 rounded-lg border transition-colors hover:bg-muted/30"
+                    style={{ borderColor: colors.border }}
+                  >
+                    <div
+                      className="w-2 h-2 rounded-full mt-1.5 flex-shrink-0"
+                      style={{ backgroundColor: i < 2 ? colors.secondary : colors.primary }}
+                    />
+                    <div>
+                      <p className="text-sm font-medium" style={{ color: colors.textPrimary }}>
+                        {item.text}
+                      </p>
+                      <p className="text-xs mt-0.5" style={{ color: colors.textSecondary }}>
+                        {item.time}
+                      </p>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="text-sm" style={{ color: colors.textSecondary }}>
+                  No hay actividad registrada recientemente
+                </p>
+              )}
+            </div>
+          </Card>
+        </>
+      )}
     </div>
   );
 }

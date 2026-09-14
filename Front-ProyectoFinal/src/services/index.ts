@@ -9,3 +9,4 @@ export * from './PathService';
 export * from './ExamenService';
 export * from './PreguntaService';
 export * from './ProgramaService';
+export * from './ReportesService';
