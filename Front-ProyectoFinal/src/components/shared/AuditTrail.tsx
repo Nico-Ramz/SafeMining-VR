@@ -1,30 +1,17 @@
-// @ts-nocheck
-import { useMemo, useState } from "react";
-import { Download, Filter, Lock, Search, ShieldCheck, SlidersHorizontal, History, Eye } from "lucide-react";
+import { useMemo, useState, useEffect } from "react";
+import { AuditoriaService, AuditRecordDto } from "../../services/AuditoriaService";
+import { Download, Eye, Search, SlidersHorizontal } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
-import { Card, PageHeader, colors } from "../shared";
+import { Card, PageHeader, colors } from "./index";
+import { AuditDetailModal } from "./AuditDetailModal";
 
 type AuditEventType = "ALTA" | "MODIFICACION" | "BAJA_LOGICA" | "ASIGNACION" | "REVOCACION" | "CLONACION" | "VERSIONADO" | "BLOQUEO" | "DESBLOQUEO" | "CIERRE";
 type EntityType = "Usuario" | "Rol" | "Permiso" | "Empresa" | "Simulación VR" | "Programa" | "Examen" | "Pregunta" | "Configuración" | "Sesión" | "Cuenta";
+type Severity = "Informativo" | "Control" | "Crítico";
 
-interface AuditRecord {
-  id: string;
-  date: string;
-  eventType: AuditEventType;
-  entityType: EntityType;
-  entityName: string;
-  company: string;
-  responsible: string;
-  affectedUser?: string;
-  attribute?: string;
-  previousValue?: string;
-  newValue?: string;
-  detail: string;
-  severity: "Informativo" | "Control" | "Crítico";
+interface AuditRecord extends AuditRecordDto {
+  severity: Severity;
 }
-
-import { useEffect } from "react";
-import { AuditoriaService, AuditRecordDto } from "../../services/AuditoriaService";
 
 function mapDtoToRecord(dto: AuditRecordDto): AuditRecord {
   return {
@@ -57,9 +44,32 @@ export function AuditTrail() {
   const [records, setRecords] = useState<AuditRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [details, setDetails] = useState<Record<string, { attribute: string; previousValue: string; newValue: string } | null>>({});
+  const [loadingDetails, setLoadingDetails] = useState<Record<string, boolean>>({});
+  const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
+
+  const viewDetail = (id: string, eventType: string) => {
+    if (eventType !== "MODIFICACION") return;
+    if (details[id]) {
+      setSelectedRecordId(id);
+      return;
+    }
+    
+    setLoadingDetails(prev => ({ ...prev, [id]: true }));
+    AuditoriaService.getDetalle(id).then(data => {
+      setDetails(prev => ({ ...prev, [id]: data || { attribute: "Sin cambios detectables", previousValue: "-", newValue: "-" } }));
+      setSelectedRecordId(id);
+    }).catch(() => {
+      setDetails(prev => ({ ...prev, [id]: { attribute: "Error", previousValue: "-", newValue: "-" } }));
+      setSelectedRecordId(id);
+    }).finally(() => {
+      setLoadingDetails(prev => ({ ...prev, [id]: false }));
+    });
+  };
+
   useEffect(() => {
     setLoading(true);
-    AuditoriaService.getHistorial(from, to)
+    AuditoriaService.getHistorial(from, to, eventType, entityType, responsible)
       .then((data) => {
         setRecords(data.map(mapDtoToRecord));
         setLoading(false);
@@ -68,7 +78,7 @@ export function AuditTrail() {
         console.error("Error cargando datos:", error);
         setLoading(false);
       });
-  }, [from, to]);
+  }, [from, to, eventType, entityType, responsible]);
 
   const visibleRecords = useMemo(() => records.filter((record) => {
     if (isCompanyAdmin && record.company !== companyScope) return false;
@@ -76,15 +86,13 @@ export function AuditTrail() {
     if (entityType !== all && record.entityType !== entityType) return false;
     if (!isCompanyAdmin && company !== all && record.company !== company) return false;
     if (responsible && !record.responsible.toLowerCase().includes(responsible.toLowerCase())) return false;
-    const haystack = `${record.id} ${record.entityName} ${record.detail} ${record.affectedUser ?? ""}`.toLowerCase();
+    const haystack = `${record.id} ${record.entityName} ${record.detail}`.toLowerCase();
     return !query || haystack.includes(query.toLowerCase());
   }), [records, company, companyScope, entityType, eventType, isCompanyAdmin, query, responsible]);
 
-  if (loading) return <div>Cargando...</div>;
-
   const exportCsv = () => {
-    const header = ["ID", "Fecha", "Tipo", "Entidad", "Nombre", "Empresa", "Responsable", "Usuario afectado", "Atributo", "Valor anterior", "Valor nuevo", "Detalle"];
-    const rows = visibleRecords.map((r) => [r.id, formatDate(r.date), r.eventType, r.entityType, r.entityName, r.company, r.responsible, r.affectedUser ?? "", r.attribute ?? "", r.previousValue ?? "", r.newValue ?? "", r.detail]);
+    const header = ["ID", "Fecha", "Tipo", "Entidad", "Nombre", "Empresa", "Responsable", "Detalle"];
+    const rows = visibleRecords.map((r) => [r.id, formatDate(r.date), r.eventType, r.entityType, r.entityName, r.company, r.responsible, r.detail]);
     const csv = [header, ...rows].map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -95,7 +103,17 @@ export function AuditTrail() {
     URL.revokeObjectURL(url);
   };
 
-  const severityClass = (severity: AuditRecord["severity"]) => severity === "Crítico" ? "bg-red-50 text-red-700 border-red-200" : severity === "Control" ? "bg-orange-50 text-orange-700 border-orange-200" : "bg-slate-50 text-slate-700 border-slate-200";
+  const severityClass = (severity: Severity) => severity === "Crítico" ? "bg-red-50 text-red-700 border-red-200" : severity === "Control" ? "bg-orange-50 text-orange-700 border-orange-200" : "bg-slate-50 text-slate-700 border-slate-200";
+
+  const clearFilters = () => {
+    setEventType(all);
+    setEntityType(all);
+    setCompany(isCompanyAdmin ? companyScope : all);
+    setResponsible("");
+    setFrom("");
+    setTo("");
+    setQuery("");
+  };
 
   return (
     <div className="space-y-6">
@@ -106,9 +124,12 @@ export function AuditTrail() {
       />
 
       <Card>
-        <div className="mb-5 flex items-center gap-2">
-          <SlidersHorizontal size={19} style={{ color: colors.secondary }} />
-          <h2 className="text-lg font-semibold" style={{ color: colors.textPrimary }}>Filtros de consulta</h2>
+        <div className="mb-5 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal size={19} style={{ color: colors.secondary }} />
+            <h2 className="text-lg font-semibold" style={{ color: colors.textPrimary }}>Filtros de consulta</h2>
+          </div>
+          <button onClick={clearFilters} className="text-sm font-medium text-slate-500 hover:text-slate-800 transition">Limpiar filtros</button>
         </div>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
           <FilterSelect label="Tipo de evento" value={eventType} onChange={setEventType} options={eventTypes} />
@@ -142,7 +163,14 @@ export function AuditTrail() {
                 <th className="px-5 py-3">Cambio registrado</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/50">
+            <tbody className={`divide-y divide-border/50 transition-opacity duration-200 ${loading ? "opacity-50 pointer-events-none" : "opacity-100"}`}>
+              {visibleRecords.length === 0 && !loading && (
+                <tr>
+                  <td colSpan={5} className="px-5 py-8 text-center text-slate-500">
+                    No se encontraron registros que coincidan con los filtros.
+                  </td>
+                </tr>
+              )}
               {visibleRecords.map((record) => (
                 <tr key={record.id} className="align-top transition-colors hover:bg-muted/40">
                   <td className="px-5 py-4">
@@ -155,21 +183,18 @@ export function AuditTrail() {
                   <td className="px-5 py-4">
                     <p className="font-semibold text-sm" style={{ color: colors.textPrimary }}>{record.entityType}</p>
                     <p className="max-w-[220px] text-xs" style={{ color: colors.textSecondary }}>{record.entityName}</p>
-                    {record.affectedUser && <p className="mt-1 text-xs" style={{ color: colors.textSecondary }}>Afectado: {record.affectedUser}</p>}
                   </td>
                   <td className="px-5 py-4 font-medium" style={{ color: colors.textPrimary }}>{record.company}</td>
                   <td className="px-5 py-4 font-mono text-xs" style={{ color: colors.textSecondary }}>{record.responsible}</td>
                   <td className="px-5 py-4">
                     <p className="max-w-[360px] text-sm leading-relaxed" style={{ color: colors.textPrimary }}>{record.detail}</p>
-                    {record.attribute && (
-                      <div className="mt-2 grid grid-cols-[110px_1fr] gap-y-1 text-xs">
-                        <span style={{ color: colors.textSecondary }}>Atributo</span>
-                        <span style={{ color: colors.textPrimary }}>{record.attribute}</span>
-                        <span style={{ color: colors.textSecondary }}>Anterior</span>
-                        <span style={{ color: colors.textSecondary }}>{record.previousValue}</span>
-                        <span style={{ color: colors.textSecondary }}>Nuevo</span>
-                        <span className="font-semibold" style={{ color: colors.textPrimary }}>{record.newValue}</span>
-                      </div>
+                    {record.eventType === "MODIFICACION" && (
+                      <button 
+                        onClick={() => viewDetail(record.id, record.eventType)}
+                        className="mt-2 flex items-center gap-1 text-xs font-medium text-orange-600 hover:text-orange-700 transition"
+                      >
+                        <Eye size={14} /> {loadingDetails[record.id] ? "Cargando..." : "Ver cambios"}
+                      </button>
                     )}
                   </td>
                 </tr>
@@ -178,6 +203,10 @@ export function AuditTrail() {
           </table>
         </div>
       </Card>
+      
+      {selectedRecordId && details[selectedRecordId] && (
+        <AuditDetailModal details={details[selectedRecordId]!} onClose={() => setSelectedRecordId(null)} />
+      )}
     </div>
   );
 }

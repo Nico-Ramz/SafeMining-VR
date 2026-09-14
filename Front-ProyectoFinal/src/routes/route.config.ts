@@ -24,7 +24,6 @@ import { SimulationView } from "../components/shared/SimulationView";
 
 // -- COMPONENTES DE COMPANY --
 import { CompanyUsers } from "../components/company/CompanyUsers";
-import { CompanyRoles } from "../components/company/CompanyRoles";
 import { ProgramsList } from "../components/company/ProgramsList";
 import { ProgramCreate } from "../components/company/ProgramCreate";
 import { ProgramSummary } from "../components/company/ProgramSummary";
@@ -82,7 +81,6 @@ export const RUTAS_SISTEMA: AppRoute[] = [
 
     // --- RUTAS DE COMPANY ---
     { path: '/company/users', component: CompanyUsers, isProtected: true, roles: ['ROLE_COMPANY'] },
-    { path: '/company/roles', component: CompanyRoles, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/programs', component: ProgramsList, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/programs/new', component: ProgramCreate, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/programs/:id', component: ProgramCreate, isProtected: true, roles: ['ROLE_COMPANY'] },

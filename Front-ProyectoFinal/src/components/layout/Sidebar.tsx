@@ -25,7 +25,6 @@ const DEFAULT_PATHS_BY_ROLE: Record<string, { label: string; url: string; iconNa
   ROLE_COMPANY: [
     { label: "Panel Empresa", url: "/company", iconName: "LayoutDashboard", orden: 1 },
     { label: "Usuarios", url: "/company/users", iconName: "Users", orden: 2 },
-    { label: "Roles y Permisos", url: "/company/roles", iconName: "Shield", orden: 3 },
     { label: "Programas", url: "/company/programs", iconName: "Briefcase", orden: 4 },
     { label: "Simulaciones", url: "/company/simulations", iconName: "Play", orden: 5 },
     { label: "Exámenes", url: "/company/exams", iconName: "FileText", orden: 6 },
