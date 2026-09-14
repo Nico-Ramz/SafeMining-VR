@@ -19,4 +19,6 @@ public interface EmpresaRepository extends JpaRepository<Empresa, Long> {
     Optional<Empresa> findByMailEmpresa(String mailEmpresa);
 
     List<Empresa> findByFechaBajaEmpresaIsNull();
+
+    long countByFechaBajaEmpresaIsNull();
 }

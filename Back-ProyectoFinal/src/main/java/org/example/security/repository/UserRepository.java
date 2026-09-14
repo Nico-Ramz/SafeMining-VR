@@ -12,4 +12,6 @@ public interface UserRepository extends JpaRepository<AppUser, Long> {
     boolean existsByEmail(String email);
     Optional<AppUser> findByEmail(String email);
     List<AppUser> findByEmpresaIdEmpresa(Long idEmpresa);
+    long countByFechaHoraBajaIsNull();
+    long countByEmpresaIdEmpresaAndFechaHoraBajaIsNull(Long empresaId);
 }

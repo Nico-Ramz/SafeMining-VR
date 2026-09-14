@@ -18,6 +18,18 @@ public interface ProgramaRepository extends JpaRepository<Programa, Long> {
 
     List<Programa> findByFechaBajaProgramaIsNull();
 
+    long countByFechaBajaProgramaIsNull();
+
+    long countByEstadoProgramaCodigoEstadoProgramaIgnoreCaseAndFechaBajaProgramaIsNull(String codigo);
+
+    List<Programa> findByEstadoProgramaCodigoEstadoProgramaIgnoreCaseAndFechaBajaProgramaIsNull(String codigo);
+
+    long countByEmpresaIdEmpresaAndFechaBajaProgramaIsNull(Long empresaId);
+
+    long countByEmpresaIdEmpresaAndEstadoProgramaCodigoEstadoProgramaIgnoreCaseAndFechaBajaProgramaIsNull(Long empresaId, String codigo);
+
+    List<Programa> findByEmpresaIdEmpresaAndFechaBajaProgramaIsNull(Long empresaId);
+
     @Query("SELECT DISTINCT p FROM Programa p " +
            "WHERE p.fechaBajaPrograma IS NULL " +
            "AND (:empresaId IS NULL OR p.empresa.idEmpresa = :empresaId) " +

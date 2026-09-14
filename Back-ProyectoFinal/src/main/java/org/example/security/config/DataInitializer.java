@@ -36,6 +36,9 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) throws Exception {
+        // Limpieza de endpoints asignados por error a roles equivocados
+        cleanWrongEndpoints();
+
         // Inicializar catálogos de programas
         initCatalogos();
 
@@ -44,6 +47,17 @@ public class DataInitializer implements CommandLineRunner {
 
         // Inicializar rutas y roles
         initPathsAndRoles();
+    }
+
+    private void cleanWrongEndpoints() {
+        org.example.security.entity.Permiso baseCompany = permisoRepository.findByModulo("ACCESOS_BASE_ROLE_COMPANY").orElse(null);
+        if (baseCompany != null) {
+            List<PermisoEndpoint> pes = permisoEndpointRepository.findAll().stream()
+                    .filter(pe -> pe.getPermiso().getId().equals(baseCompany.getId()) &&
+                            (pe.getEndpoint().getPath().contains("/dashboard/coordinador")))
+                    .collect(Collectors.toList());
+            permisoEndpointRepository.deleteAll(pes);
+        }
     }
 
     private void initCatalogos() {
@@ -94,6 +108,7 @@ public class DataInitializer implements CommandLineRunner {
         FrontendPath compRoles = createPath("Roles", "/company/roles", "Shield", 4);
         FrontendPath compProgramas = createPath("Programas", "/company/programs", "Briefcase", 5);
         FrontendPath compExamenes = createPath("Exámenes", "/company/exams", "FileText", 6);
+        FrontendPath compReportes = createPath("Reportes de Empresa", "/company/reports", "BarChart2", 7);
         FrontendPath compAuditoria = createPath("Auditoría", "/company/audit", "FileText", 8);
 
         // COORDINATOR PATHS
@@ -101,6 +116,7 @@ public class DataInitializer implements CommandLineRunner {
         FrontendPath coordProgramas = createPath("Mis Programas", "/coordinator/programs", "Briefcase", 2);
         FrontendPath coordEmpleados = createPath("Empleados", "/coordinator/employees", "Users", 3);
         FrontendPath coordExamenes = createPath("Exámenes", "/coordinator/exams", "FileText", 4);
+        FrontendPath coordReportes = createPath("Reportes", "/coordinator/reports", "BarChart2", 6);
 
         // USER PATHS
         FrontendPath userEntrenamiento = createPath("Mi Entrenamiento", "/employee", "GraduationCap", 1);
@@ -120,7 +136,7 @@ public class DataInitializer implements CommandLineRunner {
         );
 
         assignPathsAndEndpointsToRole("ROLE_COMPANY", 
-            Arrays.asList(compPanel, compUsuarios, compSimulaciones, compRoles, compProgramas, compExamenes, compAuditoria, adminRoles, profile, help),
+            Arrays.asList(compPanel, compUsuarios, compSimulaciones, compRoles, compProgramas, compExamenes, compAuditoria, compReportes, adminRoles, profile, help),
             allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/empresa") || 
                                              e.getPath().startsWith("/api/v1/programas") || 
                                              e.getPath().startsWith("/api/v1/simulaciones") || 
@@ -130,11 +146,17 @@ public class DataInitializer implements CommandLineRunner {
                                              e.getPath().startsWith("/api/v1/auth") || 
                                              e.getPath().startsWith("/api/v1/admin/security") || 
                                              e.getPath().startsWith("/api/v1/auditoria") || 
-                                             e.getPath().startsWith("/api/v1/profile")).collect(Collectors.toList())
+                                             e.getPath().startsWith("/api/v1/profile") ||
+                                             e.getPath().startsWith("/api/v1/reportes/empleados") ||
+                                             e.getPath().startsWith("/api/reportes/empleados") ||
+                                             e.getPath().startsWith("/api/v1/reportes/programas") ||
+                                             e.getPath().startsWith("/api/reportes/programas") ||
+                                             e.getPath().startsWith("/api/v1/dashboard/empresa") ||
+                                             e.getPath().startsWith("/api/dashboard/empresa")).collect(Collectors.toList())
         );
 
         assignPathsAndEndpointsToRole("ROLE_COORDINATOR", 
-            Arrays.asList(coordPanel, coordProgramas, coordEmpleados, coordExamenes, profile, help),
+            Arrays.asList(coordPanel, coordProgramas, coordEmpleados, coordExamenes, coordReportes, profile, help),
             allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/coordinator") || 
                                              e.getPath().startsWith("/api/v1/programas") || 
                                              e.getPath().startsWith("/api/v1/simulaciones") || 
@@ -142,7 +164,13 @@ public class DataInitializer implements CommandLineRunner {
                                              e.getPath().startsWith("/api/v1/programa-examen") || 
                                              e.getPath().startsWith("/api/v1/preguntas") || 
                                              e.getPath().startsWith("/api/v1/auth") || 
-                                             e.getPath().startsWith("/api/v1/profile")).collect(Collectors.toList())
+                                             e.getPath().startsWith("/api/v1/profile") ||
+                                             e.getPath().startsWith("/api/v1/reportes/empleados") ||
+                                             e.getPath().startsWith("/api/reportes/empleados") ||
+                                             e.getPath().startsWith("/api/v1/reportes/programas") ||
+                                             e.getPath().startsWith("/api/reportes/programas") ||
+                                             e.getPath().startsWith("/api/v1/dashboard/coordinador") ||
+                                             e.getPath().startsWith("/api/dashboard/coordinador")).collect(Collectors.toList())
         );
 
         assignPathsAndEndpointsToRole("ROLE_USER", 
@@ -193,7 +221,8 @@ public class DataInitializer implements CommandLineRunner {
             perm.setAdminOnly(true);
         }
 
-        // Asignar Frontend Paths
+        // Limpiar Frontend Paths antiguos para evitar que queden guardados por error
+        perm.getFrontendPaths().clear();
         perm.getFrontendPaths().addAll(paths);
         permisoRepository.save(perm);
 

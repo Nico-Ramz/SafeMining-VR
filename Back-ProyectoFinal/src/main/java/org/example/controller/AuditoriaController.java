@@ -24,7 +24,9 @@ public class AuditoriaController {
     // si el usuario NO es ROLE_ADMIN.
     @GetMapping
     @PreAuthorize("@securityAccessService.hasAccess(authentication)")
-    public ResponseEntity<List<AuditoriaService.AuditRecordResponse>> getAudit() {
-        return ResponseEntity.ok(auditoriaService.obtenerHistorial());
+    public ResponseEntity<List<AuditoriaService.AuditRecordResponse>> getAudit(
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to) {
+        return ResponseEntity.ok(auditoriaService.obtenerHistorial(from, to));
     }
 }

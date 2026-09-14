@@ -13,4 +13,6 @@ public interface CapacitadoRepository extends JpaRepository<Capacitado, Long> {
     Optional<Capacitado> findByUsuarioId(Long usuarioId);
     Optional<Capacitado> findByEmailCapacitado(String emailCapacitado);
     java.util.List<Capacitado> findByFechaBajaCapacitadoIsNull();
+    long countByFechaBajaCapacitadoIsNull();
+    long countByEmpresaIdEmpresaAndFechaBajaCapacitadoIsNull(Long empresaId);
 }

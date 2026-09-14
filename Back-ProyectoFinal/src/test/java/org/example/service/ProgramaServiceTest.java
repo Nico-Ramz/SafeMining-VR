@@ -278,7 +278,7 @@ class ProgramaServiceTest {
         Page<Programa> page = new PageImpl<>(List.of(p));
         Pageable pageable = PageRequest.of(0, 10);
 
-        when(programaRepository.findProgramasCoordinator(eq(20L), isNull(), isNull(), eq(pageable)))
+        when(programaRepository.findProgramasCoordinator(eq(20L), eq(1L), isNull(), isNull(), eq(pageable)))
                 .thenReturn(page);
         when(capacitadoProgramaRepository.countByProgramaIdProgramaAndFechaBajaCapacitadoPIsNull(1L)).thenReturn(5L);
         when(capacitadoProgramaRepository.countByProgramaIdProgramaAndEstadoCapacitadoProgramaCodigoEstadoCPAndFechaBajaCapacitadoPIsNull(1L, "COMPLETADO")).thenReturn(4L);
@@ -291,6 +291,6 @@ class ProgramaServiceTest {
         assertEquals("Programa Asignado", card.getName());
         assertEquals(5, card.getEnrolled());
         assertEquals(80, card.getCompletion());
-        verify(programaRepository).findProgramasCoordinator(eq(20L), isNull(), isNull(), eq(pageable));
+        verify(programaRepository).findProgramasCoordinator(eq(20L), eq(1L), isNull(), isNull(), eq(pageable));
     }
 }

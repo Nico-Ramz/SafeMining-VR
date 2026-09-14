@@ -33,5 +33,15 @@ public interface CapacitadoProgramaRepository extends JpaRepository<CapacitadoPr
     List<CapacitadoPrograma> findByCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(Long idCapacitado);
 
     List<CapacitadoPrograma> findByCapacitadoIdCapacitado(Long idCapacitado);
+
+    List<CapacitadoPrograma> findByProgramaIdProgramaInAndFechaBajaCapacitadoPIsNull(List<Long> programaIds);
+
+    long countByProgramaIdProgramaInAndFechaBajaCapacitadoPIsNull(List<Long> programaIds);
+
+    long countByProgramaIdProgramaInAndEstadoCapacitadoProgramaCodigoEstadoCPAndFechaBajaCapacitadoPIsNull(
+            List<Long> programaIds, String codigoEstadoCP
+    );
+
+    List<CapacitadoPrograma> findTop10ByProgramaFechaBajaProgramaIsNullAndFechaBajaCapacitadoPIsNullOrderByFechaInicioCapacitadoPDesc();
 }
 

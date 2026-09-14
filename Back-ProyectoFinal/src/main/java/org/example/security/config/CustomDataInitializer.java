@@ -81,6 +81,12 @@ public class CustomDataInitializer implements CommandLineRunner {
         sanitizarNombresYRoles();
         seedObjetivosParaProgramaCapacitacionExistentes();
 
+        // 8. Permisos modulares para Reportes (I1)
+        setupPermisosReportes();
+
+        // 9. Permisos modulares para Dashboard (I2)
+        setupPermisosDashboard();
+
         log.info("Sembrado de datos completado exitosamente.");
     }
 
@@ -115,6 +121,240 @@ public class CustomDataInitializer implements CommandLineRunner {
                         .build();
                 permisoEndpointRepository.save(pe);
             }
+        }
+    }
+
+    private void setupPermisosReportes() {
+        // 1. Permiso modular para reportes de empresa
+        Permiso permisoReportesEmpresa = permisoRepository.findByModulo("REPORTES_EMPRESA").orElse(null);
+        if (permisoReportesEmpresa == null) {
+            permisoReportesEmpresa = Permiso.builder()
+                    .modulo("REPORTES_EMPRESA")
+                    .adminOnly(false)
+                    .build();
+            permisoReportesEmpresa = permisoRepository.save(permisoReportesEmpresa);
+        }
+        // Forzar limpieza y reasignación correcta
+        permisoReportesEmpresa.getFrontendPaths().clear();
+        FrontendPath compPath = frontendPathRepository.findByUrl("/company/reports").orElse(null);
+        if (compPath != null) permisoReportesEmpresa.getFrontendPaths().add(compPath);
+        permisoRepository.save(permisoReportesEmpresa);
+
+        // Permiso modular para reportes de coordinador
+        Permiso permisoReportesCoord = permisoRepository.findByModulo("REPORTES_COORDINADOR").orElse(null);
+        if (permisoReportesCoord == null) {
+            permisoReportesCoord = Permiso.builder()
+                    .modulo("REPORTES_COORDINADOR")
+                    .adminOnly(false)
+                    .build();
+            permisoReportesCoord = permisoRepository.save(permisoReportesCoord);
+        }
+        // Forzar limpieza y reasignación correcta
+        permisoReportesCoord.getFrontendPaths().clear();
+        FrontendPath coordPath = frontendPathRepository.findByUrl("/coordinator/reports").orElse(null);
+        if (coordPath != null) permisoReportesCoord.getFrontendPaths().add(coordPath);
+        permisoRepository.save(permisoReportesCoord);
+
+        // Asociar endpoints de empleados y programas (tanto /api/v1 como /api)
+        List<Endpoint> reportEndpoints = endpointRepository.findAll().stream()
+                .filter(e -> e.getPath().contains("/reportes/empleados") || e.getPath().contains("/reportes/programas"))
+                .collect(Collectors.toList());
+
+        for (Endpoint endpoint : reportEndpoints) {
+            boolean hasEndpointEmp = permisoEndpointRepository
+                    .findByPermisoIdAndEndpointId(permisoReportesEmpresa.getId(), endpoint.getId()).isPresent();
+            if (!hasEndpointEmp) {
+                PermisoEndpoint pe = PermisoEndpoint.builder()
+                        .permiso(permisoReportesEmpresa)
+                        .endpoint(endpoint)
+                        .fechaAsignacion(LocalDateTime.now())
+                        .build();
+                permisoEndpointRepository.save(pe);
+            }
+            
+            boolean hasEndpointCoord = permisoEndpointRepository
+                    .findByPermisoIdAndEndpointId(permisoReportesCoord.getId(), endpoint.getId()).isPresent();
+            if (!hasEndpointCoord) {
+                PermisoEndpoint pe = PermisoEndpoint.builder()
+                        .permiso(permisoReportesCoord)
+                        .endpoint(endpoint)
+                        .fechaAsignacion(LocalDateTime.now())
+                        .build();
+                permisoEndpointRepository.save(pe);
+            }
+        }
+
+        asignarPermisoARolSiNoExiste("ROLE_COMPANY", permisoReportesEmpresa);
+        removerPermisoDeRol("ROLE_COORDINATOR", permisoReportesEmpresa); // Cleanup if previously assigned
+        
+        asignarPermisoARolSiNoExiste("ROLE_COORDINATOR", permisoReportesCoord);
+        removerPermisoDeRol("ROLE_COMPANY", permisoReportesCoord); // Cleanup if previously assigned
+
+        // 2. Permiso modular para reportes globales (SysAdmin)
+        Permiso permisoReportesGlobal = permisoRepository.findByModulo("REPORTES_GLOBALES").orElse(null);
+        if (permisoReportesGlobal == null) {
+            permisoReportesGlobal = Permiso.builder()
+                    .modulo("REPORTES_GLOBALES")
+                    .adminOnly(true)
+                    .build();
+            permisoReportesGlobal = permisoRepository.save(permisoReportesGlobal);
+
+            FrontendPath adminPath = frontendPathRepository.findByUrl("/admin/reports").orElse(null);
+            if (adminPath != null) permisoReportesGlobal.getFrontendPaths().add(adminPath);
+            permisoRepository.save(permisoReportesGlobal);
+        }
+
+        List<Endpoint> globalEndpoints = endpointRepository.findAll().stream()
+                .filter(e -> e.getPath().contains("/reportes/global"))
+                .collect(Collectors.toList());
+
+        for (Endpoint endpoint : globalEndpoints) {
+            boolean hasEndpoint = permisoEndpointRepository
+                    .findByPermisoIdAndEndpointId(permisoReportesGlobal.getId(), endpoint.getId()).isPresent();
+            if (!hasEndpoint) {
+                PermisoEndpoint pe = PermisoEndpoint.builder()
+                        .permiso(permisoReportesGlobal)
+                        .endpoint(endpoint)
+                        .fechaAsignacion(LocalDateTime.now())
+                        .build();
+                permisoEndpointRepository.save(pe);
+            }
+        }
+
+        asignarPermisoARolSiNoExiste("ROLE_ADMIN", permisoReportesGlobal);
+    }
+
+    private void setupPermisosDashboard() {
+        // 1. Permiso modular para dashboard de empresa
+        Permiso permisoDashboardEmpresa = permisoRepository.findByModulo("DASHBOARD_EMPRESA").orElse(null);
+        if (permisoDashboardEmpresa == null) {
+            permisoDashboardEmpresa = Permiso.builder()
+                    .modulo("DASHBOARD_EMPRESA")
+                    .adminOnly(false)
+                    .build();
+            permisoDashboardEmpresa = permisoRepository.save(permisoDashboardEmpresa);
+        }
+        permisoDashboardEmpresa.getFrontendPaths().clear();
+        FrontendPath compPath = frontendPathRepository.findByUrl("/company").orElse(null);
+        if (compPath != null) {
+            permisoDashboardEmpresa.getFrontendPaths().add(compPath);
+        }
+        permisoRepository.save(permisoDashboardEmpresa);
+
+        List<Endpoint> compEndpoints = endpointRepository.findAll().stream()
+                .filter(e -> e.getPath().contains("/dashboard/empresa"))
+                .collect(Collectors.toList());
+
+        for (Endpoint endpoint : compEndpoints) {
+            boolean hasEndpoint = permisoEndpointRepository
+                    .findByPermisoIdAndEndpointId(permisoDashboardEmpresa.getId(), endpoint.getId()).isPresent();
+            if (!hasEndpoint) {
+                PermisoEndpoint pe = PermisoEndpoint.builder()
+                        .permiso(permisoDashboardEmpresa)
+                        .endpoint(endpoint)
+                        .fechaAsignacion(LocalDateTime.now())
+                        .build();
+                permisoEndpointRepository.save(pe);
+            }
+        }
+
+        asignarPermisoARolSiNoExiste("ROLE_COMPANY", permisoDashboardEmpresa);
+        removerPermisoDeRol("ROLE_ADMIN", permisoDashboardEmpresa); // Cleanup
+
+        // 2. Permiso modular para dashboard de coordinador
+        Permiso permisoDashboardCoord = permisoRepository.findByModulo("DASHBOARD_COORDINADOR").orElse(null);
+        if (permisoDashboardCoord == null) {
+            permisoDashboardCoord = Permiso.builder()
+                    .modulo("DASHBOARD_COORDINADOR")
+                    .adminOnly(false)
+                    .build();
+            permisoDashboardCoord = permisoRepository.save(permisoDashboardCoord);
+        }
+        permisoDashboardCoord.getFrontendPaths().clear();
+        FrontendPath coordPath = frontendPathRepository.findByUrl("/coordinator").orElse(null);
+        if (coordPath != null) {
+            permisoDashboardCoord.getFrontendPaths().add(coordPath);
+        }
+        permisoRepository.save(permisoDashboardCoord);
+
+        List<Endpoint> coordEndpoints = endpointRepository.findAll().stream()
+                .filter(e -> e.getPath().contains("/dashboard/coordinador"))
+                .collect(Collectors.toList());
+
+        for (Endpoint endpoint : coordEndpoints) {
+            boolean hasEndpoint = permisoEndpointRepository
+                    .findByPermisoIdAndEndpointId(permisoDashboardCoord.getId(), endpoint.getId()).isPresent();
+            if (!hasEndpoint) {
+                PermisoEndpoint pe = PermisoEndpoint.builder()
+                        .permiso(permisoDashboardCoord)
+                        .endpoint(endpoint)
+                        .fechaAsignacion(LocalDateTime.now())
+                        .build();
+                permisoEndpointRepository.save(pe);
+            }
+        }
+
+        asignarPermisoARolSiNoExiste("ROLE_COORDINATOR", permisoDashboardCoord);
+        removerPermisoDeRol("ROLE_COMPANY", permisoDashboardCoord); // Cleanup
+        removerPermisoDeRol("ROLE_ADMIN", permisoDashboardCoord); // Cleanup
+
+        // 3. Permiso modular para dashboard de sistema (SysAdmin)
+        Permiso permisoDashboardSistema = permisoRepository.findByModulo("DASHBOARD_SISTEMA").orElse(null);
+        if (permisoDashboardSistema == null) {
+            permisoDashboardSistema = Permiso.builder()
+                    .modulo("DASHBOARD_SISTEMA")
+                    .adminOnly(true)
+                    .build();
+            permisoDashboardSistema = permisoRepository.save(permisoDashboardSistema);
+
+            FrontendPath adminPath = frontendPathRepository.findByUrl("/admin").orElse(null);
+            if (adminPath != null) {
+                permisoDashboardSistema.getFrontendPaths().add(adminPath);
+            }
+            permisoRepository.save(permisoDashboardSistema);
+        }
+
+        List<Endpoint> sistemaEndpoints = endpointRepository.findAll().stream()
+                .filter(e -> e.getPath().contains("/dashboard/sistema"))
+                .collect(Collectors.toList());
+
+        for (Endpoint endpoint : sistemaEndpoints) {
+            boolean hasEndpoint = permisoEndpointRepository
+                    .findByPermisoIdAndEndpointId(permisoDashboardSistema.getId(), endpoint.getId()).isPresent();
+            if (!hasEndpoint) {
+                PermisoEndpoint pe = PermisoEndpoint.builder()
+                        .permiso(permisoDashboardSistema)
+                        .endpoint(endpoint)
+                        .fechaAsignacion(LocalDateTime.now())
+                        .build();
+                permisoEndpointRepository.save(pe);
+            }
+        }
+
+        asignarPermisoARolSiNoExiste("ROLE_ADMIN", permisoDashboardSistema);
+    }
+
+    private void asignarPermisoARolSiNoExiste(String roleName, Permiso permiso) {
+        Role role = roleRepository.findByName(roleName).orElse(null);
+        if (role != null) {
+            boolean hasPermiso = rolPermisoRepository.findByRoleIdAndPermisoId(role.getId(), permiso.getId()).isPresent();
+            if (!hasPermiso) {
+                RolPermiso rp = RolPermiso.builder()
+                        .role(role)
+                        .permiso(permiso)
+                        .fechaAltaRolPermiso(LocalDateTime.now())
+                        .build();
+                rolPermisoRepository.save(rp);
+            }
+        }
+    }
+
+    private void removerPermisoDeRol(String roleName, Permiso permiso) {
+        if (permiso == null) return;
+        Role role = roleRepository.findByName(roleName).orElse(null);
+        if (role != null) {
+            rolPermisoRepository.findByRoleIdAndPermisoId(role.getId(), permiso.getId())
+                    .ifPresent(rolPermisoRepository::delete);
         }
     }
 

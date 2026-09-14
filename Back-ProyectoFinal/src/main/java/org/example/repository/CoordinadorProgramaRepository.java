@@ -10,4 +10,7 @@ import java.util.List;
 public interface CoordinadorProgramaRepository extends JpaRepository<CoordinadorPrograma, Long> {
     List<CoordinadorPrograma> findByProgramaIdProgramaAndFechaBajaCPIsNull(Long idPrograma);
     List<CoordinadorPrograma> findByCoordinadorIdCoordinadorAndFechaBajaCPIsNull(Long idCoordinador);
+    long countByCoordinadorIdCoordinadorAndFechaBajaCPIsNull(Long idCoordinador);
+    List<CoordinadorPrograma> findByCoordinadorUsuarioUsernameAndFechaBajaCPIsNull(String username);
+    List<CoordinadorPrograma> findByCoordinadorUsuarioIdAndFechaBajaCPIsNull(Long usuarioId);
 }

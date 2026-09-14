@@ -57,4 +57,18 @@ public interface IntentoExamenCapacitadoRepository extends JpaRepository<Intento
 
     // Verificar si existen intentos de examen en un programa
     boolean existsByProgramaExamenProgramaIdProgramaAndFechaBajaIECIsNull(Long idPrograma);
+
+    long countByFechaBajaIECIsNull();
+
+    long countByEstadoIntentoExamenCodigoEstadoIntentoExamenIgnoreCaseAndFechaBajaIECIsNull(String codigo);
+
+    long countByExamenIdExamenAndEstadoIntentoExamenCodigoEstadoIntentoExamenIgnoreCaseAndFechaBajaIECIsNull(
+            Long idExamen, String codigo
+    );
+
+    long countByEmpresaIdEmpresaAndFechaBajaIECIsNull(Long empresaId);
+
+    List<IntentoExamenCapacitado> findByFechaInicioIECBetweenAndFechaBajaIECIsNull(
+            java.time.LocalDateTime start, java.time.LocalDateTime end
+    );
 }
