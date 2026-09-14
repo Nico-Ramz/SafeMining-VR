@@ -1,10 +1,13 @@
+# syntax=docker/dockerfile:1
 # Etapa 1: Build (Compilación usando Gradle)
 FROM gradle:8-jdk17 AS build
 WORKDIR /app
 # Copiamos la configuración y el código fuente
 COPY settings.gradle build.gradle ./
 COPY src ./src
-RUN gradle bootJar -x test --no-daemon
+# Usamos un volumen de caché de BuildKit para persistir ~/.gradle entre builds (¡igual que en local!)
+RUN --mount=type=cache,target=/home/gradle/.gradle \
+    gradle bootJar -x test --no-daemon --parallel --build-cache
 
 # Etapa 2: Producción (Imagen final liviana)
 FROM eclipse-temurin:17-jre-alpine

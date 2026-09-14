@@ -52,11 +52,12 @@ public class DataInitializer implements CommandLineRunner {
     private void cleanWrongEndpoints() {
         org.example.security.entity.Permiso baseCompany = permisoRepository.findByModulo("ACCESOS_BASE_ROLE_COMPANY").orElse(null);
         if (baseCompany != null) {
-            List<PermisoEndpoint> pes = permisoEndpointRepository.findAll().stream()
-                    .filter(pe -> pe.getPermiso().getId().equals(baseCompany.getId()) &&
-                            (pe.getEndpoint().getPath().contains("/dashboard/coordinador")))
+            List<PermisoEndpoint> pes = permisoEndpointRepository.findByPermisoId(baseCompany.getId()).stream()
+                    .filter(pe -> pe.getEndpoint().getPath().contains("/dashboard/coordinador"))
                     .collect(Collectors.toList());
-            permisoEndpointRepository.deleteAll(pes);
+            if (!pes.isEmpty()) {
+                permisoEndpointRepository.deleteAll(pes);
+            }
         }
     }
 
@@ -105,7 +106,6 @@ public class DataInitializer implements CommandLineRunner {
         FrontendPath compPanel = createPath("Panel Empresa", "/company", "LayoutDashboard", 1);
         FrontendPath compUsuarios = createPath("Usuarios", "/company/users", "Users", 2);
         FrontendPath compSimulaciones = createPath("Simulaciones", "/company/simulations", "Play", 3);
-        FrontendPath compRoles = createPath("Roles", "/company/roles", "Shield", 4);
         FrontendPath compProgramas = createPath("Programas", "/company/programs", "Briefcase", 5);
         FrontendPath compExamenes = createPath("Exámenes", "/company/exams", "FileText", 6);
         FrontendPath compReportes = createPath("Reportes de Empresa", "/company/reports", "BarChart2", 7);
@@ -136,7 +136,7 @@ public class DataInitializer implements CommandLineRunner {
         );
 
         assignPathsAndEndpointsToRole("ROLE_COMPANY", 
-            Arrays.asList(compPanel, compUsuarios, compSimulaciones, compRoles, compProgramas, compExamenes, compAuditoria, compReportes, adminRoles, profile, help),
+            Arrays.asList(compPanel, compUsuarios, compSimulaciones, compProgramas, compExamenes, compAuditoria, compReportes, adminRoles, profile, help),
             allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/empresa") || 
                                              e.getPath().startsWith("/api/v1/programas") || 
                                              e.getPath().startsWith("/api/v1/simulaciones") || 

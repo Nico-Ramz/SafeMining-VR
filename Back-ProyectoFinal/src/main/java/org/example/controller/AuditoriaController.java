@@ -27,7 +27,17 @@ public class AuditoriaController {
     @PreAuthorize("@securityAccessService.hasAccess(authentication)")
     public ResponseEntity<List<AuditoriaService.AuditRecordResponse>> getAudit(
             @RequestParam(required = false) String from,
-            @RequestParam(required = false) String to) {
-        return ResponseEntity.ok(auditoriaService.obtenerHistorial(from, to));
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) String eventType,
+            @RequestParam(required = false) String entityType,
+            @RequestParam(required = false) String responsible) {
+        return ResponseEntity.ok(auditoriaService.obtenerHistorial(from, to, eventType, entityType, responsible));
+    }
+
+    @GetMapping("/{recordId}/detalle")
+    @PreAuthorize("@securityAccessService.hasAccess(authentication)")
+    public ResponseEntity<AuditoriaService.AuditDetailResponse> getDetalleAuditoria(
+            @org.springframework.web.bind.annotation.PathVariable String recordId) {
+        return ResponseEntity.ok(auditoriaService.obtenerDetalleAuditoria(recordId));
     }
 }
