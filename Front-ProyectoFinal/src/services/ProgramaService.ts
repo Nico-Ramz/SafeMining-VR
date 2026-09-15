@@ -18,7 +18,16 @@ export interface ProgramaCardResponseDTO {
   canClose: boolean;
   canClone: boolean;
   canViewProgress: boolean;
+  canDelete?: boolean;
+  isExpired?: boolean;
+  canArchive?: boolean;
+  canUnarchive?: boolean;
+  canExtend?: boolean;
+  rawStartDate?: string;
+  rawEndDate?: string;
 }
+
+
 
 export interface ObjetivoReconfiguradoDTO {
   idObjetivo?: number;
@@ -173,6 +182,7 @@ export interface EmpleadoProgramaResumenDTO {
   noIniciadoPorFecha?: boolean;
   finalizadoPorFecha?: boolean;
   isClosed?: boolean;
+  isArchived?: boolean;
   programaCerrado?: boolean;
   alertaDias?: boolean;
   alertaUrgente?: boolean;
@@ -304,6 +314,18 @@ export const ProgramaService = {
 
   cerrar: async (id: number | string): Promise<ProgramaResponseDTO> => {
     return apiService.patch<ProgramaResponseDTO>(`/programas/${id}/cerrar`);
+  },
+
+  archivar: async (id: number | string): Promise<ProgramaResponseDTO> => {
+    return apiService.patch<ProgramaResponseDTO>(`/programas/${id}/archivar`);
+  },
+
+  desarchivar: async (id: number | string): Promise<ProgramaResponseDTO> => {
+    return apiService.patch<ProgramaResponseDTO>(`/programas/${id}/desarchivar`);
+  },
+
+  extenderPlazo: async (id: number | string, data: { fechaInicioPrograma?: string; fechaFinEstimadaPrograma: string }): Promise<ProgramaResponseDTO> => {
+    return apiService.patch<ProgramaResponseDTO>(`/programas/${id}/extender-plazo`, data);
   },
 
   delete: async (id: number | string): Promise<void> => {

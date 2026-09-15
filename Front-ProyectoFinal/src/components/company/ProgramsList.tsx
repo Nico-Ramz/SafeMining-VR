@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Copy, Calendar, Users, Play, FileText, Search, RefreshCw, AlertCircle } from "lucide-react";
+import { Plus, Copy, Calendar, Users, Play, FileText, Search, RefreshCw, AlertCircle, Trash2, Archive, ArchiveRestore, CalendarClock } from "lucide-react";
 import { PageHeader, PrimaryBtn, OutlinedBtn, StatusBadge, ProgressBar, ConfirmModal, Toast, EmptyState, colors } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
 import { ProgramaService, ProgramaCardResponseDTO } from "../../services/ProgramaService";
@@ -13,7 +13,11 @@ const STATUS_COLORS: Record<string, string> = {
   borrador: "#94A3B8",
   draft: "#94A3B8",
   cerrado: "#6B7280",
-  closed: "#6B7280"
+  closed: "#6B7280",
+  vencido: "#F59E0B",
+  expired: "#F59E0B",
+  archivado: "#64748B",
+  archived: "#64748B"
 };
 
 export function ProgramsList() {
@@ -31,6 +35,13 @@ export function ProgramsList() {
   // Modals and Toasts
   const [toastMessage, setToastMessage] = useState<{ text: string; type: "success" | "error" } | null>(null);
   const [programToClose, setProgramToClose] = useState<ProgramaCardResponseDTO | null>(null);
+  const [programToDelete, setProgramToDelete] = useState<ProgramaCardResponseDTO | null>(null);
+  const [programToArchive, setProgramToArchive] = useState<ProgramaCardResponseDTO | null>(null);
+  const [programToUnarchive, setProgramToUnarchive] = useState<ProgramaCardResponseDTO | null>(null);
+  const [programToExtend, setProgramToExtend] = useState<ProgramaCardResponseDTO | null>(null);
+  const [extendStartDate, setExtendStartDate] = useState<string>("");
+  const [extendEndDate, setExtendEndDate] = useState<string>("");
+  const [extendError, setExtendError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
   const fetchPrograms = useCallback(async () => {
@@ -84,6 +95,92 @@ export function ProgramsList() {
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!programToDelete) return;
+    try {
+      setIsProcessing(true);
+      await ProgramaService.delete(programToDelete.id);
+      setToastMessage({ text: `Programa "${programToDelete.name}" eliminado exitosamente`, type: "success" });
+      setProgramToDelete(null);
+      await fetchPrograms();
+    } catch (err: any) {
+      console.error("Error al eliminar programa:", err);
+      setToastMessage({ text: err?.message || "Error al eliminar el programa", type: "error" });
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleConfirmArchive = async () => {
+    if (!programToArchive) return;
+    try {
+      setIsProcessing(true);
+      await ProgramaService.archivar(programToArchive.id);
+      setToastMessage({ text: `Programa "${programToArchive.name}" archivado exitosamente`, type: "success" });
+      setProgramToArchive(null);
+      await fetchPrograms();
+    } catch (err: any) {
+      console.error("Error al archivar programa:", err);
+      setToastMessage({ text: err?.message || "Error al archivar el programa", type: "error" });
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleConfirmUnarchive = async () => {
+    if (!programToUnarchive) return;
+    try {
+      setIsProcessing(true);
+      await ProgramaService.desarchivar(programToUnarchive.id);
+      setToastMessage({ text: `Programa "${programToUnarchive.name}" desarchivado exitosamente`, type: "success" });
+      setProgramToUnarchive(null);
+      await fetchPrograms();
+    } catch (err: any) {
+      console.error("Error al desarchivar programa:", err);
+      setToastMessage({ text: err?.message || "Error al desarchivar el programa", type: "error" });
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleOpenExtendModal = (prog: ProgramaCardResponseDTO) => {
+    setProgramToExtend(prog);
+    setExtendStartDate(prog.rawStartDate || "");
+    setExtendEndDate(prog.rawEndDate || "");
+    setExtendError(null);
+  };
+
+  const handleConfirmExtend = async () => {
+    if (!programToExtend) return;
+    if (!extendEndDate) {
+      setExtendError("Debes especificar la nueva fecha de finalización estimada.");
+      return;
+    }
+    if (extendStartDate && extendEndDate < extendStartDate) {
+      setExtendError("La fecha de finalización no puede ser anterior a la fecha de inicio.");
+      return;
+    }
+    try {
+      setIsProcessing(true);
+      setExtendError(null);
+      await ProgramaService.extenderPlazo(programToExtend.id, {
+        fechaInicioPrograma: extendStartDate || undefined,
+        fechaFinEstimadaPrograma: extendEndDate,
+      });
+      setToastMessage({
+        text: `Plazo extendido exitosamente para "${programToExtend.name}"`,
+        type: "success",
+      });
+      setProgramToExtend(null);
+      await fetchPrograms();
+    } catch (err: any) {
+      console.error("Error al extender plazo:", err);
+      setExtendError(err?.message || "Error al extender el plazo del programa.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
   return (
     <div>
       {toastMessage && (
@@ -105,6 +202,130 @@ export function ProgramsList() {
         />
       )}
 
+      {programToDelete && (
+        <ConfirmModal
+          title="¿Eliminar Programa de Capacitación?"
+          description={`¿Estás seguro de que deseas eliminar el borrador "${programToDelete.name}"? Esta acción removerá el programa del sistema.`}
+          confirmLabel="Sí, Eliminar Borrador"
+          dangerous={true}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setProgramToDelete(null)}
+        />
+      )}
+
+      {programToArchive && (
+        <ConfirmModal
+          title="¿Archivar Programa de Capacitación?"
+          description={`¿Estás seguro de que deseas archivar el programa "${programToArchive.name}"? El programa conservará intacto todo su historial de evaluaciones, notas y certificados para auditorías, pero dejará de mostrarse en la gestión activa.`}
+          confirmLabel="Sí, Archivar Programa"
+          dangerous={false}
+          onConfirm={handleConfirmArchive}
+          onCancel={() => setProgramToArchive(null)}
+        />
+      )}
+
+      {programToUnarchive && (
+        <ConfirmModal
+          title="¿Desarchivar Programa de Capacitación?"
+          description={`¿Deseas desarchivar el programa "${programToUnarchive.name}"? El programa volverá a figurar en estado Cerrado.`}
+          confirmLabel="Sí, Desarchivar"
+          dangerous={false}
+          onConfirm={handleConfirmUnarchive}
+          onCancel={() => setProgramToUnarchive(null)}
+        />
+      )}
+
+      {/* Modal: Extender Plazo */}
+      {programToExtend && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div
+            className="absolute inset-0 bg-black/50"
+            onClick={() => !isProcessing && setProgramToExtend(null)}
+          />
+          <div
+            className="relative bg-card rounded-xl shadow-xl p-6 w-full max-w-lg mx-4 border"
+            style={{ borderColor: colors.border, backgroundColor: colors.white }}
+          >
+            <div className="flex items-center gap-3 mb-4">
+              <div
+                className="w-10 h-10 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: "#FEF3C7" }}
+              >
+                <CalendarClock size={20} className="text-amber-600" />
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold" style={{ color: colors.textPrimary }}>
+                  Extender Plazo
+                </h3>
+                <p className="text-xs font-medium" style={{ color: colors.textSecondary }}>
+                  {programToExtend.name}
+                </p>
+              </div>
+            </div>
+
+            <div
+              className="mb-4 p-3 rounded-lg text-xs leading-relaxed"
+              style={{ backgroundColor: "#FFFBEB", border: "1px solid #FDE68A", color: "#92400E" }}
+            >
+              💡 <strong>Nota:</strong> Modifica la fecha de finalización para extender la vigencia del programa. Si el programa se encontraba vencido, al establecer una fecha posterior a hoy volverá a estar <strong>Activo</strong> automáticamente para que los participantes continúen sus capacitaciones.
+            </div>
+
+            {extendError && (
+              <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+                <AlertCircle size={14} className="shrink-0" />
+                <span>{extendError}</span>
+              </div>
+            )}
+
+            <div className="space-y-4 mb-6">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Fecha de Inicio
+                </label>
+                <input
+                  type="date"
+                  value={extendStartDate}
+                  onChange={(e) => setExtendStartDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border text-sm outline-none transition-colors"
+                  style={{ borderColor: colors.border, backgroundColor: colors.white }}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Fecha de Finalización Estimada <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  value={extendEndDate}
+                  onChange={(e) => {
+                    setExtendEndDate(e.target.value);
+                    if (extendError) setExtendError(null);
+                  }}
+                  className="w-full px-3 py-2 rounded-lg border text-sm outline-none transition-colors"
+                  style={{ borderColor: colors.border, backgroundColor: colors.white }}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3">
+              <OutlinedBtn disabled={isProcessing} onClick={() => setProgramToExtend(null)}>
+                Cancelar
+              </OutlinedBtn>
+              <button
+                disabled={isProcessing}
+                onClick={handleConfirmExtend}
+                className="px-4 py-2 rounded-lg text-sm font-medium text-white transition-opacity disabled:opacity-50 flex items-center gap-1.5"
+                style={{ backgroundColor: colors.primary }}
+              >
+                {isProcessing ? "Guardando..." : "Guardar Plazo"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <PageHeader
         title="Programas de Entrenamiento"
         subtitle={
@@ -124,7 +345,7 @@ export function ProgramsList() {
       {/* Filters & Search */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-6">
         <div className="flex flex-wrap gap-2">
-          {["todos", "borrador", "activo", "completado", "cerrado"].map((s) => (
+          {["todos", "borrador", "activo", "completado", "vencido", "cerrado", "archivado"].map((s) => (
             <button
               key={s}
               onClick={() => setStatusFilter(s)}
@@ -139,6 +360,8 @@ export function ProgramsList() {
             </button>
           ))}
         </div>
+
+
 
         {/* Search Bar */}
         <div className="relative min-w-[260px]">
@@ -236,7 +459,7 @@ export function ProgramsList() {
                         >
                           {prog.name}
                         </h4>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <StatusBadge status={prog.status} />
                           {prog.created && (
                             <span className="text-xs" style={{ color: colors.textSecondary }}>
@@ -244,6 +467,7 @@ export function ProgramsList() {
                             </span>
                           )}
                         </div>
+
                       </div>
                     </div>
 
@@ -284,18 +508,28 @@ export function ProgramsList() {
                 {/* Actions */}
                 <div className="p-5 pt-0">
                   <div className="flex gap-2 mt-4 flex-wrap items-center">
-                    {/* Editar: permitido si no está cerrado ni tiene intentos rendidos */}
-                    {(prog.canEdit ?? (statusKey === "borrador")) && (
+                    {/* 1. Asignar: primero */}
+                    <button
+                      disabled={statusKey === "borrador" || statusKey === "cerrado"}
+                      onClick={() => navigate(`${basePath}/${prog.id}/assign`)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium text-white disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
+                      style={{ backgroundColor: colors.secondary }}
+                    >
+                      Asignar
+                    </button>
+
+                    {/* 2. Ver Progreso: solo para programas publicados (no borradores) */}
+                    {statusKey !== "borrador" && (
                       <button
-                        onClick={() => navigate(`${basePath}/${prog.id}`)}
+                        onClick={() => navigate(`${basePath}/${prog.id}/progress`)}
                         className="px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:bg-muted/40"
                         style={{ borderColor: colors.border, color: colors.textSecondary }}
                       >
-                        Editar
+                        Ver Progreso
                       </button>
                     )}
 
-                    {/* Ver Detalle: para programas que NO estén en borrador */}
+                    {/* 3. Ver Detalle: para programas que NO estén en borrador */}
                     {statusKey !== "borrador" && (
                       <button
                         onClick={() => navigate(`${basePath}/${prog.id}/detail`)}
@@ -306,26 +540,30 @@ export function ProgramsList() {
                       </button>
                     )}
 
-                    {/* Asignar: solo si no es borrador ni cerrado */}
-                    <button
-                      disabled={statusKey === "borrador" || statusKey === "cerrado"}
-                      onClick={() => navigate(`${basePath}/${prog.id}/assign`)}
-                      className="px-3 py-1.5 rounded-lg text-xs font-medium text-white disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
-                      style={{ backgroundColor: colors.secondary }}
-                    >
-                      Asignar
-                    </button>
+                    {/* 4. Editar: permitido para borradores o activos sin intentos */}
+                    {prog.canEdit && (
+                      <button
+                        onClick={() => navigate(`${basePath}/${prog.id}`)}
+                        className="px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:bg-muted/40"
+                        style={{ borderColor: colors.border, color: colors.textSecondary }}
+                      >
+                        Editar
+                      </button>
+                    )}
 
-                    {/* Ver Progreso */}
-                    <button
-                      onClick={() => navigate(`${basePath}/${prog.id}/progress`)}
-                      className="px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:bg-muted/40"
-                      style={{ borderColor: colors.border, color: colors.textSecondary }}
-                    >
-                      Ver Progreso
-                    </button>
+                    {/* 5. Extender Plazo: solo si NO se puede editar completo (para no superponer) */}
+                    {(prog.canExtend && !prog.canEdit) && (
+                      <button
+                        onClick={() => handleOpenExtendModal(prog)}
+                        className="px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:bg-amber-50 flex items-center gap-1.5"
+                        style={{ borderColor: "#F59E0B", color: "#D97706" }}
+                        title="Modificar fechas de vigencia"
+                      >
+                        <CalendarClock size={13} /> Extender Plazo
+                      </button>
+                    )}
 
-                    {/* Cerrar: si activo */}
+                    {/* 6. Cerrar: si activo */}
                     {(prog.canClose ?? statusKey === "activo") && (
                       <button
                         onClick={() => setProgramToClose(prog)}
@@ -336,20 +574,61 @@ export function ProgramsList() {
                       </button>
                     )}
 
-                    {/* Clonar */}
-                    {(prog.canClone ?? true) && (
+                    {/* 7. Archivar: si el programa está cerrado */}
+                    {prog.canArchive && (
                       <button
-                        title="Clonar este programa"
+                        title="Archivar programa"
                         disabled={isProcessing}
-                        onClick={() => handleClone(prog.id)}
-                        className="px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:bg-muted/40 disabled:opacity-50"
+                        onClick={() => setProgramToArchive(prog)}
+                        className="px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:bg-slate-100 flex items-center gap-1.5"
                         style={{ borderColor: colors.border, color: colors.textSecondary }}
                       >
-                        <Copy size={12} />
+                        <Archive size={12} /> Archivar
+                      </button>
+                    )}
+
+                    {/* 8. Desarchivar: si el programa está archivado */}
+                    {prog.canUnarchive && (
+                      <button
+                        title="Desarchivar programa (volver a Cerrado)"
+                        disabled={isProcessing}
+                        onClick={() => setProgramToUnarchive(prog)}
+                        className="px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:bg-slate-100 flex items-center gap-1.5"
+                        style={{ borderColor: colors.border, color: colors.textSecondary }}
+                      >
+                        <ArchiveRestore size={12} /> Desarchivar
+                      </button>
+                    )}
+
+                    {/* 9. Eliminar: exclusivamente para borradores */}
+                    {prog.canDelete && (
+                      <button
+                        title="Eliminar borrador"
+                        disabled={isProcessing}
+                        onClick={() => setProgramToDelete(prog)}
+                        className="p-1.5 rounded-lg border text-xs font-medium transition-colors hover:bg-red-50 text-red-600 disabled:opacity-50"
+                        style={{ borderColor: "rgba(239, 68, 68, 0.3)" }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+
+                    {/* 10. Duplicar: solo icono al final */}
+                    {(prog.canClone ?? true) && (
+                      <button
+                        title="Duplicar programa"
+                        disabled={isProcessing}
+                        onClick={() => handleClone(prog.id)}
+                        className="p-1.5 rounded-lg border text-xs font-medium transition-colors hover:bg-muted/40 disabled:opacity-50 flex items-center justify-center"
+                        style={{ borderColor: colors.border, color: colors.textSecondary }}
+                      >
+                        <Copy size={13} />
                       </button>
                     )}
                   </div>
                 </div>
+
+
               </div>
             );
           })}

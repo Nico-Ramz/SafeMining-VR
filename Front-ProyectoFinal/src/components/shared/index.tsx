@@ -33,7 +33,12 @@ export const statusTranslations: Record<string, string> = {
   "in progress": "en progreso",
   "not started": "no iniciado",
   locked: "bloqueado",
+  expired: "vencido",
+  vencido: "vencido",
+  archived: "archivado",
+  archivado: "archivado",
 };
+
 
 export const permissionTranslations: Record<string, string> = {
   view_users: "Ver usuarios",
@@ -90,7 +95,13 @@ const statusStyles: Record<string, { bg: string; text: string }> = {
   "in progress": { bg: "rgba(59, 130, 246, 0.15)", text: "#60A5FA" },
   "not started": { bg: "rgba(148, 163, 184, 0.15)", text: "#94A3B8" },
   locked: { bg: "rgba(100, 116, 139, 0.15)", text: "#94A3B8" },
+  vencido: { bg: "rgba(245, 158, 11, 0.15)", text: "#F59E0B" },
+  expired: { bg: "rgba(245, 158, 11, 0.15)", text: "#F59E0B" },
+  archivado: { bg: "rgba(100, 116, 139, 0.15)", text: "#64748B" },
+  archived: { bg: "rgba(100, 116, 139, 0.15)", text: "#64748B" },
 };
+
+
 
 export function StatusBadge({ status }: { status: string }) {
   const translatedStatus = statusTranslations[status.toLowerCase()] || status;

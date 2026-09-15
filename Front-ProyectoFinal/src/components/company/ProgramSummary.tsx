@@ -370,11 +370,15 @@ export function ProgramSummary() {
                             <div className="flex items-center gap-4 mt-2 text-xs text-gray-500">
                               <span className="flex items-center gap-1">
                                 <Award size={13} style={{ color: colors.primary }} />
-                                <strong>{it.ponderacion}%</strong> de la nota final
+                                {it.esObligatorio ? (
+                                  <><strong>{it.ponderacion}%</strong> de la nota final</>
+                                ) : (
+                                  <span className="text-gray-400 italic font-medium">No pondera (Optativo)</span>
+                                )}
                               </span>
                               <span>·</span>
                               <span>
-                                {it.esObligatorio ? (
+                                {it.notaMinima != null ? (
                                   <>Nota mín. aprobatoria: <strong>{it.notaMinima}%</strong></>
                                 ) : (
                                   <span className="text-gray-400 italic">Sin nota mínima</span>

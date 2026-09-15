@@ -105,16 +105,24 @@ function StepIndicator({ step }: { step: number }) {
   );
 }
 
-// Redistribución equitativa de ponderaciones asegurando suma 100%
+// Redistribución equitativa de ponderaciones asegurando suma 100% entre contenidos obligatorios
 const redistributeWeights = (items: ContentItem[]): ContentItem[] => {
-  const n = items.length;
-  if (n === 0) return items;
+  const mandatoryItems = items.filter((it) => it.isMandatory !== false);
+  const n = mandatoryItems.length;
+  if (n === 0) {
+    return items.map((item) => ({ ...item, weight: 0 }));
+  }
   const base = Math.floor(100 / n);
   const rem = 100 - base * n;
-  return items.map((item, idx) => ({
-    ...item,
-    weight: idx === 0 ? base + rem : base,
-  }));
+  let mandIdx = 0;
+  return items.map((item) => {
+    if (item.isMandatory === false) {
+      return { ...item, weight: 0 };
+    }
+    const w = mandIdx === 0 ? base + rem : base;
+    mandIdx++;
+    return { ...item, weight: w };
+  });
 };
 
 export function ProgramCreate() {
@@ -184,6 +192,12 @@ export function ProgramCreate() {
           const prog = await ProgramaService.getById(id);
           if (!isMounted) return;
 
+          // Solo se permite la edición completa mediante el wizard si canEdit es true (Borradores o Activos sin intentos)
+          if (prog.canEdit === false) {
+            navigate(`${basePath}/${id}/detail`, { replace: true });
+            return;
+          }
+
           if (prog.hasAttempts) {
             setHasAttempts(true);
           }
@@ -238,8 +252,8 @@ export function ProgramCreate() {
                 name: item.nombre,
                 maxAttempts: item.maxIntentos || 3,
                 isMandatory: item.esObligatorio !== false,
-                weight: item.ponderacion || 0,
-                passingScore: item.esObligatorio === false ? null : (item.notaMinima ?? 70),
+                weight: item.esObligatorio === false ? 0 : (item.ponderacion || 0),
+                passingScore: item.notaMinima != null ? item.notaMinima : 70,
                 objectives: mappedObjectives,
               };
             });
@@ -311,22 +325,28 @@ export function ProgramCreate() {
     field: keyof ContentItem,
     value: unknown
   ) => {
-    setContent((prev) =>
-      prev.map((c) => {
+    setContent((prev) => {
+      const updated = prev.map((c) => {
         if (c.id === idToUpdate && c.type === typeToUpdate) {
           if (field === "isMandatory") {
             const isMandatory = Boolean(value);
             return {
               ...c,
               isMandatory,
-              passingScore: isMandatory ? (c.passingScore || 70) : null,
+              weight: isMandatory ? c.weight : 0,
+              passingScore: c.passingScore ?? 70,
             };
           }
           return { ...c, [field]: value };
         }
         return c;
-      })
-    );
+      });
+
+      if (field === "isMandatory") {
+        return redistributeWeights(updated);
+      }
+      return updated;
+    });
   };
 
   const updateObjective = (
@@ -534,8 +554,8 @@ export function ProgramCreate() {
         nombre: c.name,
         orden: index + 1,
         maxIntentos: c.maxAttempts || 3,
-        notaMinima: c.isMandatory !== false ? (c.passingScore ?? 70) : null,
-        ponderacion: c.weight,
+        notaMinima: c.passingScore ?? 70,
+        ponderacion: c.isMandatory !== false ? c.weight : 0,
         esObligatorio: c.isMandatory !== false,
         objetivos: c.objectives?.map((o) => ({
           idObjetivo: o.id,
@@ -986,19 +1006,14 @@ export function ProgramCreate() {
                           </label>
                           <input
                             type="number"
-                            value={item.isMandatory !== false ? (item.passingScore ?? 70) : ""}
+                            value={item.passingScore ?? 70}
                             min={0}
                             max={100}
-                            disabled={item.isMandatory === false}
-                            placeholder={item.isMandatory === false ? "No aplica" : "70"}
+                            placeholder="70"
                             onChange={(e) =>
                               updateContent(item.id, item.type, "passingScore", Number(e.target.value) || 0)
                             }
-                            className={`w-full px-2 py-1 rounded border text-sm mt-0.5 ${
-                              item.isMandatory === false
-                                ? "bg-gray-100 opacity-60 cursor-not-allowed text-gray-400"
-                                : ""
-                            }`}
+                            className="w-full px-2 py-1 rounded border text-sm mt-0.5"
                             style={{ borderColor: colors.border }}
                           />
                         </div>
@@ -1008,14 +1023,21 @@ export function ProgramCreate() {
                           </label>
                           <input
                             type="number"
-                            value={item.weight}
+                            value={item.isMandatory === false ? 0 : item.weight}
                             min={0}
                             max={100}
+                            disabled={item.isMandatory === false}
+                            placeholder={item.isMandatory === false ? "0% (Optativo)" : "0"}
                             onChange={(e) =>
                               updateContent(item.id, item.type, "weight", Number(e.target.value) || 0)
                             }
-                            className="w-full px-2 py-1 rounded border text-sm mt-0.5 font-bold"
+                            className={`w-full px-2 py-1 rounded border text-sm mt-0.5 font-bold ${
+                              item.isMandatory === false
+                                ? "bg-gray-100 opacity-60 cursor-not-allowed text-gray-400"
+                                : ""
+                            }`}
                             style={{ borderColor: colors.border }}
+                            title={item.isMandatory === false ? "Los contenidos no obligatorios no tienen ponderación en la nota final" : undefined}
                           />
                         </div>
                         <div className="flex items-end pb-1">

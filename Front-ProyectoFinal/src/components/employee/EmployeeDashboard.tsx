@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Award, Clock, CheckCircle, PlayCircle, RefreshCw, AlertCircle, Download } from "lucide-react";
+import { Award, Clock, CheckCircle, PlayCircle, RefreshCw, AlertCircle, Download, Archive, ArchiveRestore } from "lucide-react";
 import { TextField } from "@mui/material";
 import { StatusBadge, ProgressBar, colors, Card, Avatar, EmptyState, OutlinedBtn, Toast } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
@@ -15,6 +15,8 @@ export function EmployeeDashboard() {
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [downloadingId, setDownloadingId] = useState<number | string | null>(null);
+  const [actionLoadingId, setActionLoadingId] = useState<number | string | null>(null);
+  const [currentTab, setCurrentTab] = useState<"activos" | "archivados">("activos");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const loadData = async () => {
@@ -57,12 +59,44 @@ export function EmployeeDashboard() {
     }
   };
 
+  const handleArchive = async (progId: number | string) => {
+    try {
+      setActionLoadingId(progId);
+      await ProgramaService.archivar(progId);
+      setToastMessage("Programa movido a Archivados.");
+      await loadData();
+    } catch (err: any) {
+      console.error("Error al archivar programa:", err);
+      setToastMessage(err?.message || "No se pudo archivar el programa.");
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleUnarchive = async (progId: number | string) => {
+    try {
+      setActionLoadingId(progId);
+      await ProgramaService.desarchivar(progId);
+      setToastMessage("Programa restaurado de Archivados.");
+      await loadData();
+    } catch (err: any) {
+      console.error("Error al desarchivar programa:", err);
+      setToastMessage(err?.message || "No se pudo desarchivar el programa.");
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
   const programs = dashboardData?.programas || [];
 
   const filteredPrograms = programs.filter(p => {
     if (startDate && p.date && p.date < startDate) return false;
     if (endDate && p.date && p.date > endDate) return false;
-    return true;
+    if (currentTab === "activos") {
+      return !p.isArchived;
+    } else {
+      return Boolean(p.isArchived);
+    }
   });
 
   return (
@@ -187,18 +221,53 @@ export function EmployeeDashboard() {
             ))}
           </div>
 
+          {/* Tabs: Mis Entrenamientos vs Archivados */}
+          <div className="flex items-center gap-2 mb-6 border-b pb-3" style={{ borderColor: colors.border }}>
+            <button
+              type="button"
+              onClick={() => setCurrentTab("activos")}
+              className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 ${
+                currentTab === "activos"
+                  ? "bg-blue-50 text-blue-700 shadow-sm border border-blue-200"
+                  : "text-slate-600 hover:bg-slate-50 border border-transparent"
+              }`}
+            >
+              <span>Mis Entrenamientos</span>
+              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-700">
+                {programs.filter(p => !p.isArchived).length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCurrentTab("archivados")}
+              className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 ${
+                currentTab === "archivados"
+                  ? "bg-blue-50 text-blue-700 shadow-sm border border-blue-200"
+                  : "text-slate-600 hover:bg-slate-50 border border-transparent"
+              }`}
+            >
+              <Archive size={15} />
+              <span>Archivados</span>
+              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-700">
+                {programs.filter(p => p.isArchived).length}
+              </span>
+            </button>
+          </div>
+
           {/* Programs List */}
           <h2 className="text-lg font-bold mb-4" style={{ color: colors.textPrimary }}>
-            Tus Programas de Capacitación ({filteredPrograms.length})
+            {currentTab === "archivados" ? "Programas Archivados" : "Tus Programas de Capacitación"} ({filteredPrograms.length})
           </h2>
 
           {filteredPrograms.length === 0 ? (
             <EmptyState
-              title="No hay programas encontrados"
+              title={currentTab === "archivados" ? "No tienes programas archivados" : "No hay programas encontrados"}
               subtitle={
-                programs.length === 0
-                  ? "Actualmente no tienes programas de entrenamiento asignados por tu empresa o coordinador."
-                  : "No se encontraron programas en el rango de fechas seleccionado."
+                currentTab === "archivados"
+                  ? "Los programas cerrados que decidas archivar se mostrarán en esta pestaña para mantener tu vista principal despejada."
+                  : programs.length === 0
+                    ? "Actualmente no tienes programas de entrenamiento asignados por tu empresa o coordinador."
+                    : "No se encontraron programas en el rango de fechas seleccionado."
               }
             />
           ) : (
@@ -275,12 +344,37 @@ export function EmployeeDashboard() {
                           Inicia el {prog.startDate || prog.date}
                         </div>
                       ) : isClosed && !isCompleted ? (
-                        <button
-                          onClick={() => navigate(`/employee/programs/${prog.id}`)}
-                          className="px-4 py-2 rounded-lg text-sm font-semibold border border-slate-300 text-slate-600 hover:bg-slate-50 transition-transform active:scale-95 shrink-0"
-                        >
-                          Ver Detalle
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            onClick={() => navigate(`/employee/programs/${prog.id}`)}
+                            className="px-3.5 py-2 rounded-lg text-sm font-semibold border border-slate-300 text-slate-600 hover:bg-slate-50 transition-transform active:scale-95"
+                          >
+                            Ver Detalle
+                          </button>
+                          {!prog.isArchived ? (
+                            <button
+                              type="button"
+                              disabled={actionLoadingId === prog.id}
+                              onClick={() => handleArchive(prog.id)}
+                              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border border-slate-300 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all active:scale-95 disabled:opacity-50"
+                              title="Archivar de mi vista"
+                            >
+                              <Archive size={14} className={actionLoadingId === prog.id ? "animate-spin" : ""} />
+                              <span>Archivar</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={actionLoadingId === prog.id}
+                              onClick={() => handleUnarchive(prog.id)}
+                              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border border-blue-300 text-blue-600 hover:bg-blue-50 transition-all active:scale-95 disabled:opacity-50"
+                              title="Restaurar a Mis Entrenamientos"
+                            >
+                              <ArchiveRestore size={14} className={actionLoadingId === prog.id ? "animate-spin" : ""} />
+                              <span>Desarchivar</span>
+                            </button>
+                          )}
+                        </div>
                       ) : !isCompleted ? (
                         <button
                           onClick={() => navigate(`/employee/programs/${prog.id}`)}
@@ -316,6 +410,31 @@ export function EmployeeDashboard() {
                           >
                             <Award size={15} /> Ver Detalle
                           </button>
+                          {isClosed && (
+                            !prog.isArchived ? (
+                              <button
+                                type="button"
+                                disabled={actionLoadingId === prog.id}
+                                onClick={() => handleArchive(prog.id)}
+                                className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-medium border border-slate-300 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all active:scale-95 disabled:opacity-50"
+                                title="Archivar de mi vista"
+                              >
+                                <Archive size={14} className={actionLoadingId === prog.id ? "animate-spin" : ""} />
+                                <span>Archivar</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={actionLoadingId === prog.id}
+                                onClick={() => handleUnarchive(prog.id)}
+                                className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-medium border border-blue-300 text-blue-600 hover:bg-blue-50 transition-all active:scale-95 disabled:opacity-50"
+                                title="Restaurar a Mis Entrenamientos"
+                              >
+                                <ArchiveRestore size={14} className={actionLoadingId === prog.id ? "animate-spin" : ""} />
+                                <span>Desarchivar</span>
+                              </button>
+                            )
+                          )}
                         </div>
                       )}
                     </div>
