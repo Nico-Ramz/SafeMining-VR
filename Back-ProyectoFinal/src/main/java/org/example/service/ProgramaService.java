@@ -506,6 +506,98 @@ public class ProgramaService {
     }
 
     // =========================================================================
+    // 5.1 REASIGNAR COORDINADOR DE PROGRAMA
+    // =========================================================================
+
+    @Transactional
+    public ProgramaResponseDTO cambiarCoordinador(Long id, CambiarCoordinadorRequestDTO dto, Authentication authentication) {
+        AppUser currentUser = getCurrentUser(authentication);
+        if (!isUserAuthorizedToChangeCoordinator(currentUser)) {
+            throw new org.springframework.security.access.AccessDeniedException("Solo los administradores de empresa pueden reasignar el coordinador de un programa.");
+        }
+
+        Programa p = programaRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Programa no encontrado con ID: " + id));
+
+        if (p.getFechaBajaPrograma() != null) {
+            throw new IllegalStateException("No se puede reasignar el coordinador de un programa eliminado.");
+        }
+
+        // Multi-tenant check
+        if (currentUser.getEmpresa() != null && p.getEmpresa() != null) {
+            if (!currentUser.getEmpresa().getIdEmpresa().equals(p.getEmpresa().getIdEmpresa())) {
+                throw new org.springframework.security.access.AccessDeniedException("No tiene permisos para modificar programas de otra empresa.");
+            }
+        }
+
+        Set<Long> targetCoordIds = new HashSet<>();
+        if (dto.getCoordinadorIds() != null) {
+            targetCoordIds.addAll(dto.getCoordinadorIds());
+        }
+        if (dto.getCoordinadorId() != null) {
+            targetCoordIds.add(dto.getCoordinadorId());
+        }
+
+        if (targetCoordIds.isEmpty()) {
+            throw new IllegalArgumentException("Debe asignar al menos un coordinador al programa.");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        // 1. Identificar y desasignar coordinadores activos que ya no están en la lista
+        Set<Long> currentlyAssignedIds = new HashSet<>();
+        for (CoordinadorPrograma cp : p.getCoordinadorProgramas()) {
+            if (cp.getFechaBajaCP() == null && cp.getCoordinador() != null) {
+                Long existingId = cp.getCoordinador().getIdCoordinador();
+                if (!targetCoordIds.contains(existingId)) {
+                    cp.setFechaBajaCP(now);
+                    cp.setRevocadoPor(currentUser);
+                    coordinadorProgramaRepository.save(cp);
+                } else {
+                    currentlyAssignedIds.add(existingId);
+                }
+            }
+        }
+
+        // 2. Asignar los nuevos coordinadores seleccionados
+        for (Long newId : targetCoordIds) {
+            if (!currentlyAssignedIds.contains(newId)) {
+                Coordinador nuevoCoord = coordinadorRepository.findById(newId)
+                        .orElseThrow(() -> new IllegalArgumentException("Coordinador no encontrado con ID: " + newId));
+
+                if (nuevoCoord.getFechaBajaCoordinador() != null) {
+                    throw new IllegalArgumentException("El coordinador " + nuevoCoord.getNombreCoordinador() + " se encuentra inactivo.");
+                }
+
+                if (p.getEmpresa() != null && nuevoCoord.getEmpresa() != null) {
+                    if (!p.getEmpresa().getIdEmpresa().equals(nuevoCoord.getEmpresa().getIdEmpresa())) {
+                        throw new IllegalArgumentException("El coordinador " + nuevoCoord.getNombreCoordinador() + " no pertenece a la misma empresa del programa.");
+                    }
+                }
+
+                CoordinadorPrograma nuevoCP = CoordinadorPrograma.builder()
+                        .programa(p)
+                        .coordinador(nuevoCoord)
+                        .fechaInicioCP(now)
+                        .asignadoPor(currentUser)
+                        .build();
+                coordinadorProgramaRepository.save(nuevoCP);
+                p.getCoordinadorProgramas().add(nuevoCP);
+
+                notificarCoordinadorAsignado(nuevoCoord, p);
+            }
+        }
+
+        p.setFechaModPrograma(now);
+        Programa guardado = programaRepository.save(p);
+
+        log.info("Programa #{} coordinadores actualizados a {} por {}",
+                id, targetCoordIds, currentUser.getUsername());
+
+        return mapToResponseDTO(guardado);
+    }
+
+    // =========================================================================
     // 6. CERRAR Y ELIMINAR PROGRAMA (HU-086)
     // =========================================================================
 
@@ -1148,5 +1240,16 @@ public class ProgramaService {
         if (user == null || user.getRoles() == null) return false;
         return user.getRoles().stream()
                 .anyMatch(r -> "ROLE_ADMIN".equalsIgnoreCase(r.getName()) || "ADMIN".equalsIgnoreCase(r.getName()));
+    }
+
+    private boolean isUserAuthorizedToChangeCoordinator(AppUser user) {
+        if (user == null || user.getRoles() == null) return false;
+        return user.getRoles().stream()
+                .anyMatch(r -> "ROLE_COMPANY".equalsIgnoreCase(r.getName())
+                        || "COMPANY".equalsIgnoreCase(r.getName())
+                        || "ROLE_ADMIN".equalsIgnoreCase(r.getName())
+                        || "ADMIN".equalsIgnoreCase(r.getName())
+                        || "ROLE_SYSADMIN".equalsIgnoreCase(r.getName())
+                        || "SYSADMIN".equalsIgnoreCase(r.getName()));
     }
 }

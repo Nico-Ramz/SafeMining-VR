@@ -121,6 +121,15 @@ public class ProgramaController {
         return ResponseEntity.ok(programaService.actualizarPrograma(id, dto, authentication));
     }
 
+    @RequestMapping(value = {"/{id:[0-9]+}/coordinador", "/{id:[0-9]+}/coordinadores"}, method = {RequestMethod.PUT, RequestMethod.POST})
+    public ResponseEntity<ProgramaResponseDTO> cambiarCoordinador(
+            @PathVariable Long id,
+            @Valid @RequestBody CambiarCoordinadorRequestDTO dto,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(programaService.cambiarCoordinador(id, dto, authentication));
+    }
+
     @RequestMapping(value = "/{id:[0-9]+}/activar", method = {RequestMethod.POST, RequestMethod.PATCH})
     public ResponseEntity<ProgramaResponseDTO> activarPrograma(
             @PathVariable Long id,

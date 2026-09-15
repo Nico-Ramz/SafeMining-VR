@@ -301,131 +301,167 @@ public class ProgresoProgramaService {
             List<EmpleadoProgresoItemDTO> items = new ArrayList<>();
             int totalItems = 0;
             int itemsCompletados = 0;
+            int totalSesionesVREjecutadas = 0;
             int totalExamenesRespondidos = 0;
             LocalDateTime fechaUltimaActividad = cp.getFechaInicioCapacitadoP();
 
             // 1. Simulaciones del Programa
-            for (ProgramaCapacitacion pc : p.getProgramaCapacitaciones()) {
-                if (pc.getFechaBajaPC() == null && pc.getCapacitacion() != null) {
-                    totalItems++;
-                    List<IntentoCapacitacionCapacitado> intentosSim = intentoCapacitacionCapacitadoRepository
-                            .findByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNullOrderByNroDeIntentoDesc(pc.getIdProgramaCapacitacion(), c.getIdCapacitado());
-                    int nroIntentosSim = intentosSim != null ? intentosSim.size() : 0;
-                    Float mejorNotaSim = null;
-                    boolean simAprobada = false;
-                    LocalDateTime ultimaFechaSim = null;
+            if (p.getProgramaCapacitaciones() != null) {
+                for (ProgramaCapacitacion pc : p.getProgramaCapacitaciones()) {
+                    if (pc.getFechaBajaPC() == null && pc.getCapacitacion() != null) {
+                        totalItems++;
+                        List<IntentoCapacitacionCapacitado> intentosSim = intentoCapacitacionCapacitadoRepository
+                                .findByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNullOrderByNroDeIntentoDesc(pc.getIdProgramaCapacitacion(), c.getIdCapacitado());
+                        int nroIntentosSim = intentosSim != null ? intentosSim.size() : 0;
+                        Float mejorNotaSim = null;
+                        boolean simAprobada = false;
+                        LocalDateTime ultimaFechaSim = null;
 
-                    if (intentosSim != null && !intentosSim.isEmpty()) {
-                        for (IntentoCapacitacionCapacitado icc : intentosSim) {
-                            if (icc.getNotaIntento() != null) {
-                                float puntaje = icc.getNotaIntento();
-                                if (mejorNotaSim == null || puntaje > mejorNotaSim) {
-                                    mejorNotaSim = puntaje;
+                        if (intentosSim != null && !intentosSim.isEmpty()) {
+                            for (IntentoCapacitacionCapacitado icc : intentosSim) {
+                                if (icc.getNotaIntento() != null) {
+                                    float puntaje = icc.getNotaIntento();
+                                    if (mejorNotaSim == null || puntaje > mejorNotaSim) {
+                                        mejorNotaSim = puntaje;
+                                    }
                                 }
-                            }
-                            if (icc.getEstadoIntentoCapacitacionCapacitado() != null &&
-                                    "APROBADO".equalsIgnoreCase(icc.getEstadoIntentoCapacitacionCapacitado().getCodigoEstadoIntentoCC())) {
-                                simAprobada = true;
-                            }
-                            if (icc.getFechaInicioIntentoCC() != null) {
-                                if (ultimaFechaSim == null || icc.getFechaInicioIntentoCC().isAfter(ultimaFechaSim)) {
-                                    ultimaFechaSim = icc.getFechaInicioIntentoCC();
+                                float umbralSim = pc.getUmbralCapacitacion() != null ? pc.getUmbralCapacitacion() : 75.0f;
+                                if ((icc.getNotaIntento() != null && icc.getNotaIntento() >= umbralSim) ||
+                                        (icc.getEstadoIntentoCapacitacionCapacitado() != null &&
+                                                "APROBADO".equalsIgnoreCase(icc.getEstadoIntentoCapacitacionCapacitado().getCodigoEstadoIntentoCC()))) {
+                                    simAprobada = true;
+                                }
+                                LocalDateTime fSim = icc.getFechaFinIntentoCC() != null ? icc.getFechaFinIntentoCC() : icc.getFechaInicioIntentoCC();
+                                if (fSim != null) {
+                                    if (ultimaFechaSim == null || fSim.isAfter(ultimaFechaSim)) {
+                                        ultimaFechaSim = fSim;
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    if (completado) {
-                        simAprobada = true;
-                        if (nroIntentosSim == 0) nroIntentosSim = 1;
-                        if (mejorNotaSim == null && cp.getNotaSimulacion() != null) {
-                            mejorNotaSim = cp.getNotaSimulacion();
+                        if (completado) {
+                            simAprobada = true;
+                            if (nroIntentosSim == 0) nroIntentosSim = 1;
+                            if (mejorNotaSim == null && cp.getNotaSimulacion() != null) {
+                                mejorNotaSim = cp.getNotaSimulacion();
+                            }
                         }
+
+                        int sesionesSim = nroIntentosSim;
+                        if (simAprobada && sesionesSim == 0) {
+                            sesionesSim = 1;
+                        }
+                        totalSesionesVREjecutadas += sesionesSim;
+
+                        if (simAprobada) itemsCompletados++;
+
+                        if (ultimaFechaSim != null && (fechaUltimaActividad == null || ultimaFechaSim.isAfter(fechaUltimaActividad))) {
+                            fechaUltimaActividad = ultimaFechaSim;
+                        }
+
+                        String resultadoSim;
+                        if (simAprobada) {
+                            resultadoSim = "Aprobado";
+                        } else if (nroIntentosSim >= (pc.getMaxIntentosPC() != null ? pc.getMaxIntentosPC() : 3)) {
+                            resultadoSim = "Bloqueado";
+                        } else if (nroIntentosSim > 0) {
+                            resultadoSim = "Desaprobado";
+                        } else {
+                            resultadoSim = "Pendiente";
+                        }
+
+                        items.add(EmpleadoProgresoItemDTO.builder()
+                                .nombreItem(pc.getCapacitacion().getNombreCapacitacion())
+                                .tipo("VR Sim")
+                                .resultado(resultadoSim)
+                                .intentosUtilizados(nroIntentosSim)
+                                .intentosMaximos(pc.getMaxIntentosPC())
+                                .mejorNota(mejorNotaSim)
+                                .fechaCompletado(simAprobada && ultimaFechaSim != null ? ultimaFechaSim.format(DATE_FORMATTER) : (simAprobada && cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : null))
+                                .build());
                     }
-
-                    if (simAprobada) itemsCompletados++;
-
-                    items.add(EmpleadoProgresoItemDTO.builder()
-                            .nombreItem(pc.getCapacitacion().getNombreCapacitacion())
-                            .tipo("VR Sim")
-                            .resultado(simAprobada ? "Aprobado" : "Pendiente")
-                            .intentosUtilizados(nroIntentosSim)
-                            .intentosMaximos(pc.getMaxIntentosPC())
-                            .mejorNota(mejorNotaSim)
-                            .fechaCompletado(simAprobada && ultimaFechaSim != null ? ultimaFechaSim.format(DATE_FORMATTER) : (simAprobada && cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : null))
-                            .build());
                 }
             }
 
             // 2. Exámenes del Programa
-            for (ProgramaExamen pe : p.getProgramaExamenes()) {
-                if (pe.getFechaBajaPE() == null && pe.getExamen() != null) {
-                    totalItems++;
-                    List<IntentoExamenCapacitado> intentos = intentoExamenCapacitadoRepository
-                            .findByProgramaExamenIdProgramaExamenAndCapacitadoIdCapacitadoAndFechaBajaIECIsNullOrderByNumeroIntentoExamenDesc(pe.getIdProgramaExamen(), c.getIdCapacitado());
+            if (p.getProgramaExamenes() != null) {
+                for (ProgramaExamen pe : p.getProgramaExamenes()) {
+                    if (pe.getFechaBajaPE() == null && pe.getExamen() != null) {
+                        totalItems++;
+                        List<IntentoExamenCapacitado> intentos = intentoExamenCapacitadoRepository
+                                .findByProgramaExamenIdProgramaExamenAndCapacitadoIdCapacitadoAndFechaBajaIECIsNullOrderByNumeroIntentoExamenDesc(pe.getIdProgramaExamen(), c.getIdCapacitado());
 
-                    int nroIntentos = intentos != null ? intentos.size() : 0;
-                    totalExamenesRespondidos += nroIntentos;
+                        int nroIntentos = intentos != null ? intentos.size() : 0;
+                        Float mejorNota = null;
+                        boolean aprobado = false;
+                        LocalDateTime ultimaFechaIntento = null;
 
-                    Float mejorNota = null;
-                    boolean aprobado = false;
-                    LocalDateTime ultimaFechaIntento = null;
-
-                    if (intentos != null && !intentos.isEmpty()) {
-                        for (IntentoExamenCapacitado iec : intentos) {
-                            if (iec.getResultadoIntentoExamen() != null && iec.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen() != null) {
-                                float puntaje = iec.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen();
-                                if (mejorNota == null || puntaje > mejorNota) {
-                                    mejorNota = puntaje;
+                        if (intentos != null && !intentos.isEmpty()) {
+                            for (IntentoExamenCapacitado iec : intentos) {
+                                if (iec.getResultadoIntentoExamen() != null && iec.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen() != null) {
+                                    float puntaje = iec.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen();
+                                    if (mejorNota == null || puntaje > mejorNota) {
+                                        mejorNota = puntaje;
+                                    }
                                 }
-                            }
-                            if (iec.getEstadoIntentoExamen() != null && "APROBADO".equalsIgnoreCase(iec.getEstadoIntentoExamen().getCodigoEstadoIntentoExamen())) {
-                                aprobado = true;
-                            }
-                            if (iec.getFechaInicioIEC() != null) {
-                                if (ultimaFechaIntento == null || iec.getFechaInicioIEC().isAfter(ultimaFechaIntento)) {
-                                    ultimaFechaIntento = iec.getFechaInicioIEC();
+                                float notaMinima = pe.getNotaMinimaProgramaExamen() != null ? pe.getNotaMinimaProgramaExamen() : 75.0f;
+                                if ((iec.getResultadoIntentoExamen() != null && iec.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen() != null && iec.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen() >= notaMinima) ||
+                                        (iec.getEstadoIntentoExamen() != null && "APROBADO".equalsIgnoreCase(iec.getEstadoIntentoExamen().getCodigoEstadoIntentoExamen()))) {
+                                    aprobado = true;
+                                }
+                                LocalDateTime fExam = iec.getFechaFinIEC() != null ? iec.getFechaFinIEC() : iec.getFechaInicioIEC();
+                                if (fExam != null) {
+                                    if (ultimaFechaIntento == null || fExam.isAfter(ultimaFechaIntento)) {
+                                        ultimaFechaIntento = fExam;
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    if (completado) {
-                        aprobado = true;
-                        if (nroIntentos == 0) nroIntentos = 1;
-                        if (mejorNota == null && cp.getNotaExamen() != null) {
-                            mejorNota = cp.getNotaExamen();
+                        if (completado) {
+                            aprobado = true;
+                            if (nroIntentos == 0) nroIntentos = 1;
+                            if (mejorNota == null && cp.getNotaExamen() != null) {
+                                mejorNota = cp.getNotaExamen();
+                            }
                         }
-                    }
 
-                    if (aprobado) {
-                        itemsCompletados++;
-                    }
+                        int examenesCount = nroIntentos;
+                        if (aprobado && examenesCount == 0) {
+                            examenesCount = 1;
+                        }
+                        totalExamenesRespondidos += examenesCount;
 
-                    String resultadoItem;
-                    if (aprobado) {
-                        resultadoItem = "Aprobado";
-                    } else if (nroIntentos >= (pe.getMaxIntentosProgramaExamen() != null ? pe.getMaxIntentosProgramaExamen() : 1)) {
-                        resultadoItem = "Bloqueado";
-                    } else if (nroIntentos > 0) {
-                        resultadoItem = "Desaprobado";
-                    } else {
-                        resultadoItem = "Pendiente";
-                    }
+                        if (aprobado) {
+                            itemsCompletados++;
+                        }
 
-                    if (ultimaFechaIntento != null && (fechaUltimaActividad == null || ultimaFechaIntento.isAfter(fechaUltimaActividad))) {
-                        fechaUltimaActividad = ultimaFechaIntento;
-                    }
+                        String resultadoItem;
+                        if (aprobado) {
+                            resultadoItem = "Aprobado";
+                        } else if (nroIntentos >= (pe.getMaxIntentosProgramaExamen() != null ? pe.getMaxIntentosProgramaExamen() : 1)) {
+                            resultadoItem = "Bloqueado";
+                        } else if (nroIntentos > 0) {
+                            resultadoItem = "Desaprobado";
+                        } else {
+                            resultadoItem = "Pendiente";
+                        }
 
-                    items.add(EmpleadoProgresoItemDTO.builder()
-                            .nombreItem(pe.getExamen().getNombreExamen())
-                            .tipo("Exam")
-                            .resultado(resultadoItem)
-                            .intentosUtilizados(nroIntentos)
-                            .intentosMaximos(pe.getMaxIntentosProgramaExamen())
-                            .mejorNota(mejorNota)
-                            .fechaCompletado(ultimaFechaIntento != null ? ultimaFechaIntento.format(DATE_FORMATTER) : (completado && cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : null))
-                            .build());
+                        if (ultimaFechaIntento != null && (fechaUltimaActividad == null || ultimaFechaIntento.isAfter(fechaUltimaActividad))) {
+                            fechaUltimaActividad = ultimaFechaIntento;
+                        }
+
+                        items.add(EmpleadoProgresoItemDTO.builder()
+                                .nombreItem(pe.getExamen().getNombreExamen())
+                                .tipo("Exam")
+                                .resultado(resultadoItem)
+                                .intentosUtilizados(nroIntentos)
+                                .intentosMaximos(pe.getMaxIntentosProgramaExamen())
+                                .mejorNota(mejorNota)
+                                .fechaCompletado(ultimaFechaIntento != null ? ultimaFechaIntento.format(DATE_FORMATTER) : (completado && cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : null))
+                                .build());
+                    }
                 }
             }
 
@@ -444,8 +480,8 @@ public class ProgresoProgramaService {
                     .email(c.getEmailCapacitado())
                     .estado(estadoCP)
                     .porcentajeProgreso(progresoPct)
-                    .sesionesVREjecutadas(completado ? p.getProgramaCapacitaciones().size() : 0)
-                    .examenesRespondidos(completado ? Math.max(totalExamenesRespondidos, p.getProgramaExamenes().size()) : totalExamenesRespondidos)
+                    .sesionesVREjecutadas(completado ? Math.max(totalSesionesVREjecutadas, p.getProgramaCapacitaciones() != null ? p.getProgramaCapacitaciones().size() : 0) : totalSesionesVREjecutadas)
+                    .examenesRespondidos(completado ? Math.max(totalExamenesRespondidos, p.getProgramaExamenes() != null ? p.getProgramaExamenes().size() : 0) : totalExamenesRespondidos)
                     .ultimaActividad(strUltimaActividad)
                     .certificadoDisponible(completado)
                     .asignacionActiva(cp.getFechaBajaCapacitadoP() == null)

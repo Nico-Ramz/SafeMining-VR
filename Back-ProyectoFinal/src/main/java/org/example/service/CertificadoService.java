@@ -207,33 +207,42 @@ public class CertificadoService {
 
         cs.append("BT\n");
         cs.append("/F1 17 Tf 1 1 1 rg 55 550 Td (SAFEMINING VR  -  PLATAFORMA DE ENTRENAMIENTO MINERO) Tj\n");
-        cs.append("/F2 9.5 Tf 0.80 0.88 0.95 rg 0 -17 Td (Acreditacion Oficial de Competencias y Seguridad Operativa en Realidad Virtual) Tj\n");
+        cs.append("/F2 9.5 Tf 0.80 0.88 0.95 rg 0 -17 Td (Acreditación Oficial de Competencias y Seguridad Operativa en Realidad Virtual) Tj\n");
         cs.append("ET\n");
 
-        // 3. Título
-        cs.append("BT\n");
-        cs.append("/F1 22 Tf 0.10 0.21 0.36 rg 220 472 Td (CERTIFICADO DE FINALIZACION) Tj\n");
-        cs.append("ET\n");
+        // 3. Título y encabezados centrados
+        String titulo = "CERTIFICADO DE FINALIZACIÓN";
+        float tituloX = 396.0f - (getTextWidth(titulo, 22f, true) / 2f);
+        cs.append(String.format(Locale.US, "BT\n/F1 22 Tf 0.10 0.21 0.36 rg %.1f 472 Td (%s) Tj\nET\n", tituloX, titulo));
 
         cs.append("0.05 0.58 0.53 rg 260 462 272 2.5 re f\n");
 
-        cs.append("BT\n");
-        cs.append("/F2 11 Tf 0.35 0.40 0.45 rg 240 440 Td (Se hace constar por medio del presente documento que:) Tj\n");
-        cs.append("ET\n");
+        String sub1 = "Se hace constar por medio del presente documento que:";
+        float sub1X = 396.0f - (getTextWidth(sub1, 11f, false) / 2f);
+        cs.append(String.format(Locale.US, "BT\n/F2 11 Tf 0.35 0.40 0.45 rg %.1f 440 Td (%s) Tj\nET\n", sub1X, sub1));
 
-        cs.append("BT\n");
-        cs.append("/F1 20 Tf 0.07 0.13 0.25 rg 180 408 Td (" + escapePdfText(alumno.toUpperCase()) + ") Tj\n");
-        cs.append("ET\n");
+        // Nombre de usuario centrado
+        String alumnoUpper = alumno.toUpperCase();
+        float alumnoWidth = getTextWidth(alumnoUpper, 20f, true);
+        float alumnoX = 396.0f - (alumnoWidth / 2f);
+        cs.append(String.format(Locale.US, "BT\n/F1 20 Tf 0.07 0.13 0.25 rg %.1f 408 Td (%s) Tj\nET\n", alumnoX, escapePdfText(alumnoUpper)));
 
+        // Línea divisoria centrada bajo el nombre del alumno
         cs.append("0.80 0.85 0.90 RG 0.75 w 160 398 472 0.5 re S\n");
 
-        cs.append("BT\n");
-        cs.append("/F2 11 Tf 0.35 0.40 0.45 rg 140 374 Td (Ha cumplido y aprobado satisfactoriamente todos los modulos y evaluaciones del programa de capacitacion:) Tj\n");
-        cs.append("ET\n");
+        String sub2 = "Ha cumplido y aprobado satisfactoriamente todos los módulos y evaluaciones del programa de capacitación:";
+        float sub2X = 396.0f - (getTextWidth(sub2, 11f, false) / 2f);
+        cs.append(String.format(Locale.US, "BT\n/F2 11 Tf 0.35 0.40 0.45 rg %.1f 374 Td (%s) Tj\nET\n", sub2X, sub2));
 
-        cs.append("BT\n");
-        cs.append("/F1 15 Tf 0.05 0.58 0.53 rg 180 350 Td (" + escapePdfText(curso) + ") Tj\n");
-        cs.append("ET\n");
+        // Nombre del programa centrado dinámicamente con auto-escalado si es muy largo
+        float cursoFontSize = 15f;
+        float cursoWidth = getTextWidth(curso, cursoFontSize, true);
+        if (cursoWidth > 580f) {
+            cursoFontSize = 15f * (580f / cursoWidth);
+            cursoWidth = getTextWidth(curso, cursoFontSize, true);
+        }
+        float cursoX = 396.0f - (cursoWidth / 2f);
+        cs.append(String.format(Locale.US, "BT\n/F1 %.1f Tf 0.05 0.58 0.53 rg %.1f 350 Td (%s) Tj\nET\n", cursoFontSize, cursoX, escapePdfText(curso)));
 
         // 4. Caja de Acreditación
         cs.append("0.96 0.97 0.99 rg 55 242 682 84 re f\n");
@@ -242,42 +251,51 @@ public class CertificadoService {
         cs.append("BT\n");
         cs.append("/F2 9 Tf 0.45 0.50 0.55 rg 75 306 Td (EMPRESA PATROCINANTE:) Tj\n");
         cs.append("/F1 10.5 Tf 0.10 0.21 0.36 rg 0 -16 Td (" + escapePdfText(empresa) + ") Tj\n");
-        cs.append("/F2 9 Tf 0.45 0.50 0.55 rg 0 -20 Td (FECHA DE EMISION:) Tj\n");
+        cs.append("/F2 9 Tf 0.45 0.50 0.55 rg 0 -20 Td (FECHA DE EMISIÓN:) Tj\n");
         cs.append("/F1 10.5 Tf 0.10 0.21 0.36 rg 0 -16 Td (" + escapePdfText(fecha) + ") Tj\n");
         cs.append("ET\n");
 
         cs.append("BT\n");
-        cs.append("/F2 9 Tf 0.45 0.50 0.55 rg 420 306 Td (CALIFICACION FINAL:) Tj\n");
+        cs.append("/F2 9 Tf 0.45 0.50 0.55 rg 420 306 Td (CALIFICACIÓN FINAL:) Tj\n");
         cs.append("/F1 11 Tf 0.08 0.60 0.30 rg 0 -16 Td (" + escapePdfText(notaStr) + "  -  APROBADO) Tj\n");
         cs.append("/F2 9 Tf 0.45 0.50 0.55 rg 0 -20 Td (COORDINADOR RESPONSABLE:) Tj\n");
         cs.append("/F1 10.5 Tf 0.10 0.21 0.36 rg 0 -16 Td (" + escapePdfText(coordinador) + ") Tj\n");
         cs.append("ET\n");
 
-        // 5. Firmas y Sello
+        // 5. Firmas y Sello (centrados en sus respectivas columnas)
+        // Firma izquierda: Coordinador (centro en X = 195)
         cs.append("0.40 0.45 0.50 RG 0.75 w 90 148 210 0.5 re S\n");
-        cs.append("BT\n");
-        cs.append("/F1 9.5 Tf 0.10 0.21 0.36 rg 125 133 Td (" + escapePdfText(coordinador) + ") Tj\n");
-        cs.append("/F2 8 Tf 0.45 0.50 0.55 rg -15 -13 Td (Coordinador de Seguridad y Capacitacion) Tj\n");
-        cs.append("ET\n");
+        float coordX = 195.0f - (getTextWidth(coordinador, 9.5f, true) / 2f);
+        String cargoCoord = "Coordinador de Seguridad y Capacitación";
+        float cargoCoordX = 195.0f - (getTextWidth(cargoCoord, 8f, false) / 2f);
+        cs.append(String.format(Locale.US, "BT\n/F1 9.5 Tf 0.10 0.21 0.36 rg %.1f 133 Td (%s) Tj\nET\n", coordX, escapePdfText(coordinador)));
+        cs.append(String.format(Locale.US, "BT\n/F2 8 Tf 0.45 0.50 0.55 rg %.1f 120 Td (%s) Tj\nET\n", cargoCoordX, cargoCoord));
 
+        // Sello central (centro en X = 396)
         cs.append("0.98 0.96 0.90 rg 336 108 120 58 re f\n");
         cs.append("0.85 0.65 0.13 RG 1.5 w 336 108 120 58 re S\n");
-        cs.append("BT\n");
-        cs.append("/F1 8.5 Tf 0.70 0.50 0.05 rg 356 148 Td (SELLO OFICIAL) Tj\n");
-        cs.append("/F1 10 Tf 0.10 0.21 0.36 rg -8 -15 Td (SAFEMINING VR) Tj\n");
-        cs.append("/F2 7.5 Tf 0.40 0.45 0.50 rg 3 -13 Td (VALIDADO Y REGISTRADO) Tj\n");
-        cs.append("ET\n");
+        String s1 = "SELLO OFICIAL";
+        float s1X = 396.0f - (getTextWidth(s1, 8.5f, true) / 2f);
+        String s2 = "SAFEMINING VR";
+        float s2X = 396.0f - (getTextWidth(s2, 10f, true) / 2f);
+        String s3 = "VALIDADO Y REGISTRADO";
+        float s3X = 396.0f - (getTextWidth(s3, 7.5f, false) / 2f);
+        cs.append(String.format(Locale.US, "BT\n/F1 8.5 Tf 0.70 0.50 0.05 rg %.1f 148 Td (%s) Tj\nET\n", s1X, s1));
+        cs.append(String.format(Locale.US, "BT\n/F1 10 Tf 0.10 0.21 0.36 rg %.1f 133 Td (%s) Tj\nET\n", s2X, s2));
+        cs.append(String.format(Locale.US, "BT\n/F2 7.5 Tf 0.40 0.45 0.50 rg %.1f 120 Td (%s) Tj\nET\n", s3X, s3));
 
+        // Firma derecha: Operaciones (centro en X = 595)
         cs.append("0.40 0.45 0.50 RG 0.75 w 490 148 210 0.5 re S\n");
-        cs.append("BT\n");
-        cs.append("/F1 9.5 Tf 0.10 0.21 0.36 rg 530 133 Td (Direccion de Operaciones) Tj\n");
-        cs.append("/F2 8 Tf 0.45 0.50 0.55 rg -15 -13 Td (" + escapePdfText(empresa) + ") Tj\n");
-        cs.append("ET\n");
+        String dirOp = "Dirección de Operaciones";
+        float dirOpX = 595.0f - (getTextWidth(dirOp, 9.5f, true) / 2f);
+        float empX = 595.0f - (getTextWidth(empresa, 8f, false) / 2f);
+        cs.append(String.format(Locale.US, "BT\n/F1 9.5 Tf 0.10 0.21 0.36 rg %.1f 133 Td (%s) Tj\nET\n", dirOpX, dirOp));
+        cs.append(String.format(Locale.US, "BT\n/F2 8 Tf 0.45 0.50 0.55 rg %.1f 120 Td (%s) Tj\nET\n", empX, escapePdfText(empresa)));
 
-        // 6. Pie de Página
-        cs.append("BT\n");
-        cs.append("/F2 8 Tf 0.50 0.55 0.60 rg 175 50 Td (Codigo de Validacion Digital: SMVR-CERT-" + validationCode + "   |   Verificacion en linea: app.safemining.vr/verify) Tj\n");
-        cs.append("ET\n");
+        // 6. Pie de Página (centrado)
+        String footerText = "Código de Validación Digital: SMVR-CERT-" + validationCode + "   |   Verificación en línea: app.safemining.vr/verify";
+        float footerX = 396.0f - (getTextWidth(footerText, 8f, false) / 2f);
+        cs.append(String.format(Locale.US, "BT\n/F2 8 Tf 0.50 0.55 0.60 rg %.1f 50 Td (%s) Tj\nET\n", footerX, escapePdfText(footerText)));
 
         String contentStream = cs.toString();
         byte[] contentBytes = contentStream.getBytes(StandardCharsets.ISO_8859_1);
@@ -372,5 +390,94 @@ public class CertificadoService {
                             .build();
                     return capacitadoRepository.save(c);
                 });
+    }
+
+    private static float getTextWidth(String text, float fontSize, boolean isBold) {
+        if (text == null || text.isEmpty()) return 0f;
+        float totalUnits = 0f;
+        for (int i = 0; i < text.length(); i++) {
+            char c = normalizeCharForWidth(text.charAt(i));
+            totalUnits += getCharWidth(c, isBold);
+        }
+        return (totalUnits / 1000f) * fontSize;
+    }
+
+    private static char normalizeCharForWidth(char c) {
+        switch (c) {
+            case 'á': case 'à': case 'ä': case 'â': case 'ã': return 'a';
+            case 'é': case 'è': case 'ë': case 'ê': return 'e';
+            case 'í': case 'ì': case 'ï': case 'î': return 'i';
+            case 'ó': case 'ò': case 'ö': case 'ô': case 'õ': return 'o';
+            case 'ú': case 'ù': case 'ü': case 'û': return 'u';
+            case 'ñ': return 'n';
+            case 'Á': case 'À': case 'Ä': case 'Â': case 'Ã': return 'A';
+            case 'É': case 'È': case 'Ë': case 'Ê': return 'E';
+            case 'Í': case 'Ì': case 'Ï': case 'Î': return 'I';
+            case 'Ó': case 'Ò': case 'Ö': case 'Ô': case 'Õ': return 'O';
+            case 'Ú': case 'Ù': case 'Ü': case 'Û': return 'U';
+            case 'Ñ': return 'N';
+            default: return c;
+        }
+    }
+
+    private static float getCharWidth(char c, boolean isBold) {
+        if (!isBold) {
+            switch (c) {
+                case ' ': case '!': case '\'': case ',': case '.': case '/': case ':': case ';':
+                case 'I': case '[': case '\\': case ']': return 278f;
+                case '(': case ')': case '*': case '-': return 333f;
+                case '"': return 355f;
+                case 'i': case 'j': case 'l': return 222f;
+                case 'f': case 't': return 278f;
+                case 'r': return 333f;
+                case 'c': case 'k': case 's': case 'v': case 'x': case 'y': case 'z': return 500f;
+                case 'a': case 'b': case 'd': case 'e': case 'g': case 'h': case 'n': case 'o':
+                case 'p': case 'q': case 'u': return 556f;
+                case 'm': return 833f;
+                case 'w': return 722f;
+                case '0': case '1': case '2': case '3': case '4': case '5': case '6': case '7':
+                case '8': case '9': case '?': case '$': case '#': return 556f;
+                case '+': case '<': case '=': case '>': case '~': return 584f;
+                case '&': case 'A': case 'B': case 'E': case 'K': case 'P': case 'R': case 'S':
+                case 'U': case 'V': case 'X': case 'Y': return 667f;
+                case 'F': case 'T': case 'Z': return 611f;
+                case 'C': case 'D': case 'H': case 'N': return 722f;
+                case 'G': case 'O': case 'Q': return 778f;
+                case 'J': case 'L': return 556f;
+                case 'M': return 833f;
+                case 'W': return 944f;
+                case '%': return 889f;
+                case '@': return 1015f;
+                default: return 556f;
+            }
+        } else { // Helvetica-Bold
+            switch (c) {
+                case ' ': case ',': case '.': case '/': case 'I': case '\\': return 278f;
+                case '!': case '(': case ')': case '*': case '-': case ':': case ';':
+                case '[': case ']': case 'f': case 't': case 'r': return 333f;
+                case '"': return 474f;
+                case '\'': case '`': case 'i': case 'j': case 'l': return 278f;
+                case 'c': case 'k': case 's': case 'v': case 'x': case 'y': case 'z': return 556f;
+                case 'a': case 'e': return 556f;
+                case 'b': case 'd': case 'g': case 'h': case 'n': case 'o': case 'p': case 'q':
+                case 'u': return 611f;
+                case 'm': return 889f;
+                case 'w': return 778f;
+                case '0': case '1': case '2': case '3': case '4': case '5': case '6': case '7':
+                case '8': case '9': case '$': case '#': return 556f;
+                case '?': case 'F': case 'L': case 'T': case 'Z': return 611f;
+                case '+': case '<': case '=': case '>': case '~': return 584f;
+                case 'E': case 'P': case 'S': case 'X': case 'Y': return 667f;
+                case '&': case 'A': case 'B': case 'C': case 'D': case 'H': case 'K': case 'N':
+                case 'R': case 'U': case 'V': return 722f;
+                case 'G': case 'O': case 'Q': return 778f;
+                case 'J': return 556f;
+                case 'M': return 833f;
+                case 'W': return 944f;
+                case '%': return 889f;
+                case '@': return 975f;
+                default: return 600f;
+            }
+        }
     }
 }
