@@ -3,6 +3,8 @@ package org.example.security.service;
 import lombok.RequiredArgsConstructor;
 
 import org.example.entity.Empresa;
+import org.example.repository.CapacitadoRepository;
+import org.example.repository.CoordinadorRepository;
 import org.example.repository.EmpresaRepository;
 import org.example.security.entity.AppUser;
 import org.example.security.entity.Role;
@@ -36,6 +38,8 @@ public class AdminSecurityService {
     private final ValidationService validationService;
     private final UsuarioRolRepository usuarioRolRepository;
     private final org.example.security.repository.FrontendPathRepository frontendPathRepository;
+    private final CapacitadoRepository capacitadoRepository;
+    private final CoordinadorRepository coordinadorRepository;
 
     // ==========================================
     // USUARIOS
@@ -178,8 +182,23 @@ public class AdminSecurityService {
             throw new IllegalArgumentException("Seguridad: No puedes dar de baja tu propia cuenta.");
         }
 
+        // REGLA: No se puede dar de baja a un usuario coordinador si tiene un programa asignado
+        validationService.validateUserDeactivation(user);
+
         user.setFechaHoraBaja(user.getFechaHoraBaja() == null ? LocalDateTime.now() : null);
-        userRepository.save(user);
+        AppUser saved = userRepository.save(user);
+
+        // Sincronizar estado de baja en la entidad Capacitado si existe
+        capacitadoRepository.findByUsuario(saved).ifPresent(cap -> {
+            cap.setFechaBajaCapacitado(saved.getFechaHoraBaja());
+            capacitadoRepository.save(cap);
+        });
+
+        // Sincronizar estado de baja en la entidad Coordinador si existe
+        coordinadorRepository.findByUsuarioId(saved.getId()).ifPresent(coord -> {
+            coord.setFechaBajaCoordinador(saved.getFechaHoraBaja());
+            coordinadorRepository.save(coord);
+        });
     }
 
     // ==========================================

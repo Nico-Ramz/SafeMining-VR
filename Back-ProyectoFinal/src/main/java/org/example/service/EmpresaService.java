@@ -287,6 +287,9 @@ public class EmpresaService {
             throw new IllegalArgumentException("El usuario no pertenece a esta empresa.");
         }
 
+        // REGLA: No se puede dar de baja a un usuario coordinador si tiene un programa asignado
+        validationService.validateUserDeactivation(user);
+
         user.setFechaHoraBaja(user.getFechaHoraBaja() == null ? LocalDateTime.now() : null);
         AppUser saved = userRepository.save(user);
 

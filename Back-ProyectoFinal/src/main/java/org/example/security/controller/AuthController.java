@@ -16,6 +16,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.List;
 import java.util.Map;
@@ -62,8 +64,17 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "Código enviado con éxito"));
     }
 
+    private void setJwtCookie(HttpServletResponse response, String token) {
+        Cookie cookie = new Cookie("jwt", token);
+        cookie.setHttpOnly(true);
+        cookie.setSecure(false); // Cambiar a true en producción si usas HTTPS
+        cookie.setPath("/");
+        cookie.setMaxAge(24 * 60 * 60); // 1 día (debe coincidir con la expiración del JWT)
+        response.addCookie(cookie);
+    }
+
     @PostMapping("/register-admin")
-    public ResponseEntity<?> registerAdmin(@RequestBody AuthRequest request) {
+    public ResponseEntity<?> registerAdmin(@RequestBody AuthRequest request, HttpServletResponse response) {
         if (userRepository.count() > 0) {
             return ResponseEntity.badRequest().body("Registro denegado. El sistema ya tiene un administrador.");
         }
@@ -92,6 +103,8 @@ public class AuthController {
         UserDetails ud = userDetailsService.loadUserByUsername(user.getUsername());
         String token = jwtService.generateToken(ud);
         List<String> roles = ud.getAuthorities().stream().map(auth -> auth.getAuthority()).toList();
+        
+        setJwtCookie(response, token);
 
         return ResponseEntity.ok(new AuthResponse(token, roles));
     }
@@ -101,7 +114,7 @@ public class AuthController {
     // ==========================================
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody AuthRequest request) {
+    public ResponseEntity<?> login(@RequestBody AuthRequest request, HttpServletResponse response) {
         if (request.getUsername() == null || request.getPassword() == null) {
             return ResponseEntity.badRequest().body(Map.of("message", "Usuario y contraseña requeridos"));
         }
@@ -132,6 +145,8 @@ public class AuthController {
         String token = jwtService.generateToken(ud);
 
         List<String> roles = ud.getAuthorities().stream().map(auth -> auth.getAuthority()).toList();
+        
+        setJwtCookie(response, token);
 
         return ResponseEntity.ok(new AuthResponse(token, roles));
     }
@@ -152,6 +167,35 @@ public class AuthController {
                 .toList();
 
         return ResponseEntity.ok(roleInfos);
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<?> getCurrentUser(org.springframework.security.core.Authentication auth) {
+        if (auth == null) {
+            return ResponseEntity.status(401).body(Map.of("message", "No autenticado"));
+        }
+        AppUser user = userRepository.findByUsername(auth.getName()).orElse(null);
+        if (user == null) {
+            return ResponseEntity.status(401).body(Map.of("message", "Usuario no encontrado"));
+        }
+        
+        List<String> roles = user.getRoles().stream().map(Role::getName).toList();
+        
+        return ResponseEntity.ok(Map.of(
+            "username", user.getUsername(),
+            "roles", roles
+        ));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<?> logout(HttpServletResponse response) {
+        Cookie cookie = new Cookie("jwt", null);
+        cookie.setHttpOnly(true);
+        cookie.setSecure(false);
+        cookie.setPath("/");
+        cookie.setMaxAge(0);
+        response.addCookie(cookie);
+        return ResponseEntity.ok(Map.of("message", "Logged out"));
     }
 
     // ==========================================

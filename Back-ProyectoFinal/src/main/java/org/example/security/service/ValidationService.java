@@ -1,14 +1,21 @@
 package org.example.security.service;
 
 import lombok.RequiredArgsConstructor;
+import org.example.entity.Coordinador;
+import org.example.entity.CoordinadorPrograma;
+import org.example.repository.CoordinadorProgramaRepository;
+import org.example.repository.CoordinadorRepository;
 import org.example.security.entity.AppUser;
 import org.example.security.entity.Role;
 import org.example.security.repository.RoleRepository;
 import org.example.security.repository.UserRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -16,6 +23,8 @@ public class ValidationService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final CoordinadorRepository coordinadorRepository;
+    private final CoordinadorProgramaRepository coordinadorProgramaRepository;
 
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
     private static final Pattern UPPERCASE_PATTERN = Pattern.compile("[A-Z]");
@@ -104,6 +113,44 @@ public class ValidationService {
         Optional<Role> existingRole = roleRepository.findByName(roleName.trim());
         if (existingRole.isPresent() && (excludeRoleId == null || !existingRole.get().getId().equals(excludeRoleId))) {
             throw new IllegalArgumentException("Ya existe un rol con el nombre " + roleName);
+        }
+    }
+
+    /**
+     * Valida que no se pueda dar de baja a un usuario coordinador si tiene un programa asignado.
+     * Regla de negocio: Si el usuario es coordinador y tiene al menos un programa asignado activo
+     * (sin baja en la asignación y cuyo programa tampoco esté dado de baja), se impide la baja lógica.
+     */
+    @Transactional(readOnly = true)
+    public void validateUserDeactivation(AppUser user) {
+        if (user == null || user.getId() == null) {
+            return;
+        }
+
+        // Si ya cuenta con fechaHoraBaja, la acción solicitada es una reactivación (alta lógica), no una baja.
+        if (user.getFechaHoraBaja() != null) {
+            return;
+        }
+
+        boolean isCoordinator = (user.getRoles() != null && user.getRoles().stream()
+                .anyMatch(r -> "ROLE_COORDINATOR".equalsIgnoreCase(r.getName()) || "COORDINATOR".equalsIgnoreCase(r.getName())))
+                || coordinadorRepository.findByUsuarioId(user.getId()).isPresent();
+
+        if (isCoordinator) {
+            Long coordinadorId = coordinadorRepository.findByUsuarioId(user.getId())
+                    .map(Coordinador::getIdCoordinador)
+                    .orElse(null);
+
+            List<CoordinadorPrograma> activeAssignments = coordinadorProgramaRepository.findActiveAssignments(user.getId(), coordinadorId);
+
+            if (activeAssignments != null && !activeAssignments.isEmpty()) {
+                String programNames = activeAssignments.stream()
+                        .map(cp -> cp.getPrograma() != null ? cp.getPrograma().getNombrePrograma() : "Desconocido")
+                        .distinct()
+                        .collect(Collectors.joining(", "));
+
+                throw new IllegalArgumentException("No se puede dar de baja al usuario coordinador porque tiene programas asignados: " + programNames + ".");
+            }
         }
     }
 }

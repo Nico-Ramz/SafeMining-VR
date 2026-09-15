@@ -102,33 +102,79 @@ public class AuditoriaService {
         }
 
         filtered.sort(Comparator.comparing((AuditRecordResponse a) -> a.date).reversed());
+
+        // Eliminar duplicidad de MODIFICACION si existe una BAJA_LOGICA para la misma entidad en la misma transacción o muy cerca
+        List<AuditRecordResponse> deduplicated = new ArrayList<>();
+        java.util.Set<String> seenBajas = new java.util.HashSet<>();
         
-        if (fromTimestamp == null && toTimestamp == null && filtered.size() > 10) {
-            return filtered.subList(0, 10);
+        for (AuditRecordResponse r : filtered) {
+            if (r.eventType.equals("BAJA_LOGICA")) {
+                seenBajas.add(r.entityType + "-" + r.entityName + "-" + r.date.substring(0, 16));
+            }
         }
         
-        return filtered;
+        for (AuditRecordResponse r : filtered) {
+            if (r.eventType.equals("MODIFICACION")) {
+                if (!seenBajas.contains(r.entityType + "-" + r.entityName + "-" + r.date.substring(0, 16))) {
+                    deduplicated.add(r);
+                }
+            } else {
+                deduplicated.add(r);
+            }
+        }
+        
+        if (fromTimestamp == null && toTimestamp == null && deduplicated.size() > 10) {
+            return deduplicated.subList(0, 10);
+        }
+        
+        return deduplicated;
     }
     
     private Object getEntityId(Object entity, Class<?> entityClass) {
-        try {
-            for (java.lang.reflect.Field field : entityClass.getDeclaredFields()) {
+        if (entity == null || entityClass == null) return null;
+        Class<?> current = entityClass;
+        while (current != null && current != Object.class) {
+            for (java.lang.reflect.Field field : current.getDeclaredFields()) {
                 if (field.isAnnotationPresent(jakarta.persistence.Id.class)) {
                     field.setAccessible(true);
-                    return field.get(entity);
-                }
-            }
-            Class<?> superClass = entityClass.getSuperclass();
-            if (superClass != null) {
-                for (java.lang.reflect.Field field : superClass.getDeclaredFields()) {
-                    if (field.isAnnotationPresent(jakarta.persistence.Id.class)) {
-                        field.setAccessible(true);
+                    try {
                         return field.get(entity);
+                    } catch (Exception e) {
+                        return null;
                     }
                 }
             }
-        } catch (Exception e) {}
+            current = current.getSuperclass();
+        }
         return null;
+    }
+
+    private String getEntityDisplayName(Object entity) {
+        if (entity == null) return null;
+        Class<?> current = entity.getClass();
+        String[] possibleNames = {"nombre", "username", "razonsocial", "name", "titulo", "descripcion", "codigo"};
+        
+        while (current != null && current != Object.class) {
+            for (java.lang.reflect.Field field : current.getDeclaredFields()) {
+                String fieldName = field.getName().toLowerCase();
+                for (String possible : possibleNames) {
+                    if (fieldName.contains(possible)) {
+                        field.setAccessible(true);
+                        try {
+                            Object val = field.get(entity);
+                            if (val != null && !val.toString().trim().isEmpty()) {
+                                return val.toString();
+                            }
+                        } catch (Exception e) {}
+                    }
+                }
+            }
+            current = current.getSuperclass();
+        }
+        
+        // Fallback al ID
+        Object id = getEntityId(entity, entity.getClass());
+        return id != null ? "ID " + id : "Entidad Desconocida";
     }
 
     private boolean isSoftDeleted(Object entity, Class<?> entityClass) {
@@ -165,18 +211,32 @@ public class AuditoriaService {
                 
                 if (oldVal instanceof java.util.Collection || newVal instanceof java.util.Collection) continue;
                 
-                // Tratar entidades relacionadas (ManyToOne): comparar solo por su ID para evitar ciclos infinitos
-                if (oldVal != null && oldVal.getClass().isAnnotationPresent(jakarta.persistence.Entity.class)) {
-                    oldVal = getEntityId(oldVal, oldVal.getClass());
+                // Tratar entidades relacionadas (ManyToOne): extraer nombre descriptivo o ID
+                if (oldVal != null) {
+                    if (getEntityId(oldVal, oldVal.getClass()) != null) {
+                        oldVal = getEntityDisplayName(oldVal);
+                    }
                 }
-                if (newVal != null && newVal.getClass().isAnnotationPresent(jakarta.persistence.Entity.class)) {
-                    newVal = getEntityId(newVal, newVal.getClass());
+                if (newVal != null) {
+                    if (getEntityId(newVal, newVal.getClass()) != null) {
+                        newVal = getEntityDisplayName(newVal);
+                    }
                 }
                 
                 if (!java.util.Objects.equals(oldVal, newVal)) {
-                    attributes.add(field.getName());
-                    oldValues.add(oldVal != null ? oldVal.toString() : "null");
-                    newValues.add(newVal != null ? newVal.toString() : "null");
+                    String fieldName = field.getName();
+                    String oldStr = oldVal != null ? oldVal.toString() : "null";
+                    String newStr = newVal != null ? newVal.toString() : "null";
+                    
+                    // Enmascarar contraseña
+                    if (fieldName.toLowerCase().contains("password")) {
+                        oldStr = "********";
+                        newStr = "********";
+                    }
+                    
+                    attributes.add(fieldName);
+                    oldValues.add(oldStr);
+                    newValues.add(newStr);
                 }
             } catch (Exception e) {}
         }
