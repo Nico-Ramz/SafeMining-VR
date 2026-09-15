@@ -53,6 +53,12 @@ public class AppUser implements SingleTenant {
     @Column(name = "fecha_hora_baja")
     private LocalDateTime fechaHoraBaja;
 
+    @Column(name = "failed_login_attempts")
+    private Integer failedLoginAttempts = 0;
+
+    @Column(name = "lockout_time")
+    private LocalDateTime lockoutTime;
+
     /**
      * Retorna el conjunto de roles activos (aquellos que no tienen fecha de baja).
      * Mantiene compatibilidad transparente con todo el flujo de autenticación y seguridad.

@@ -32,6 +32,7 @@ public class DataInitializer implements CommandLineRunner {
     private final PermisoEndpointRepository permisoEndpointRepository;
     private final org.example.repository.EstadoProgramaRepository estadoProgramaRepository;
     private final org.example.repository.EstadoCapacitadoProgramaRepository estadoCapacitadoProgramaRepository;
+    private final org.example.security.repository.GlobalConfigRepository globalConfigRepository;
 
     @Override
     @Transactional
@@ -41,6 +42,8 @@ public class DataInitializer implements CommandLineRunner {
 
         // Inicializar catálogos de programas
         initCatalogos();
+
+        initGlobalConfig();
 
         // Ejecutar el autodescubrimiento primero para asegurar que los endpoints existan en BD.
         endpointAutoDiscoveryService.discoverEndpoints();
@@ -92,6 +95,17 @@ public class DataInitializer implements CommandLineRunner {
         }
     }
 
+    private void initGlobalConfig() {
+        if (globalConfigRepository.count() == 0) {
+            org.example.security.entity.GlobalConfig config = org.example.security.entity.GlobalConfig.builder()
+                    .jwtDurationMinutes(1440)
+                    .maxLoginAttempts(5)
+                    .lockDurationMinutes(15)
+                    .build();
+            globalConfigRepository.save(config);
+        }
+    }
+
     private void initPathsAndRoles() {
         // ADMIN PATHS
         FrontendPath adminPanel = createPath("Panel", "/admin", "LayoutDashboard", 1);
@@ -101,6 +115,7 @@ public class DataInitializer implements CommandLineRunner {
         FrontendPath adminRoles = createPath("Gestión de Cuentas", "/admin/role-management", "UsersRound", 5);
         FrontendPath adminReportes = createPath("Reportes", "/admin/reports", "BarChart2", 6);
         FrontendPath adminAuditoria = createPath("Auditoría", "/admin/audit", "FileText", 8);
+        FrontendPath adminGlobalConfig = createPath("Configuración Global", "/admin/global-config", "Settings", 9);
 
         // COMPANY PATHS
         FrontendPath compPanel = createPath("Panel Empresa", "/company", "LayoutDashboard", 1);
@@ -131,7 +146,7 @@ public class DataInitializer implements CommandLineRunner {
 
         // Assign to Roles (paths + endpoints)
         assignPathsAndEndpointsToRole("ROLE_ADMIN", 
-            Arrays.asList(adminPanel, adminEmpresas, adminSimulaciones, adminSeguridad, adminReportes, adminAuditoria, profile, help),
+            Arrays.asList(adminPanel, adminEmpresas, adminSimulaciones, adminSeguridad, adminReportes, adminAuditoria, adminRoles, adminGlobalConfig, profile, help),
             allEndpoints // Admin gets ALL endpoints
         );
 

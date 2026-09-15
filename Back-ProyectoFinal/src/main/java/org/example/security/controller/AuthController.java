@@ -39,6 +39,7 @@ public class AuthController {
     private final AdminSetupService adminSetupService;
     private final PasswordResetService passwordResetService;
     private final ValidationService validationService;
+    private final GlobalConfigService globalConfigService;
 
     // ==========================================
     // ENDPOINTS DE CONFIGURACIÓN INICIAL (SETUP)
@@ -69,7 +70,8 @@ public class AuthController {
         cookie.setHttpOnly(true);
         cookie.setSecure(false); // Cambiar a true en producción si usas HTTPS
         cookie.setPath("/");
-        cookie.setMaxAge(24 * 60 * 60); // 1 día (debe coincidir con la expiración del JWT)
+        int maxAgeSeconds = globalConfigService.getGlobalConfig().getJwtDurationMinutes() * 60;
+        cookie.setMaxAge(maxAgeSeconds); // debe coincidir con la expiración del JWT
         response.addCookie(cookie);
     }
 
@@ -127,6 +129,16 @@ public class AuthController {
             if (user.getEmpresa() != null && user.getEmpresa().getFechaBajaEmpresa() != null) {
                 return ResponseEntity.status(403).body(Map.of("message", "La empresa (" + user.getEmpresa().getRazonSocialEmpresa() + ") asociada a esta cuenta se encuentra desactivada."));
             }
+            if (user.getLockoutTime() != null) {
+                int lockMins = globalConfigService.getGlobalConfig().getLockDurationMinutes();
+                if (user.getLockoutTime().plusMinutes(lockMins).isAfter(java.time.LocalDateTime.now())) {
+                    return ResponseEntity.status(403).body(Map.of("message", "Cuenta bloqueada temporalmente por intentos fallidos. Intenta más tarde."));
+                } else {
+                    user.setLockoutTime(null);
+                    user.setFailedLoginAttempts(0);
+                    userRepository.save(user);
+                }
+            }
         }
 
         try {
@@ -136,9 +148,23 @@ public class AuthController {
         } catch (org.springframework.security.authentication.DisabledException ex) {
             return ResponseEntity.status(403).body(Map.of("message", "La cuenta o su empresa asociada se encuentra desactivada."));
         } catch (BadCredentialsException ex) {
+            if (user != null) {
+                int attempts = (user.getFailedLoginAttempts() == null ? 0 : user.getFailedLoginAttempts()) + 1;
+                user.setFailedLoginAttempts(attempts);
+                if (attempts >= globalConfigService.getGlobalConfig().getMaxLoginAttempts()) {
+                    user.setLockoutTime(java.time.LocalDateTime.now());
+                }
+                userRepository.save(user);
+            }
             return ResponseEntity.status(401).body(Map.of("message", "Credenciales inválidas. Verifica tu usuario y contraseña."));
         } catch (Exception ex) {
             return ResponseEntity.status(401).body(Map.of("message", "Error al iniciar sesión: " + ex.getMessage()));
+        }
+
+        if (user != null && (user.getFailedLoginAttempts() != null && user.getFailedLoginAttempts() > 0)) {
+            user.setFailedLoginAttempts(0);
+            user.setLockoutTime(null);
+            userRepository.save(user);
         }
 
         UserDetails ud = userDetailsService.loadUserByUsername(request.getUsername().trim());
