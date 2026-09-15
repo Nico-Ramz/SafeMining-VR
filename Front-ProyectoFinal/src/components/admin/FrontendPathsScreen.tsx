@@ -3,7 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { PageHeader, PrimaryBtn, Card, colors } from "../shared";
 import { SecurityAdminService } from "../../services/SecurityAdminService";
 import type { IFrontendPath } from "../../types";
-import { toast } from "sonner";
+import { notify } from "../../shared/utils/notification";
 import { RUTAS_SISTEMA } from "../../routes/route.config";
 
 export function FrontendPathsScreen() {
@@ -15,8 +15,8 @@ export function FrontendPathsScreen() {
     try {
       const data = await SecurityAdminService.getFrontendPaths();
       setPaths(data);
-    } catch (error) {
-      toast.error("Error al cargar rutas visuales");
+    } catch (error: any) {
+      notify.error(error, "Error al cargar rutas visuales");
     } finally {
       setLoading(false);
     }
@@ -35,10 +35,10 @@ export function FrontendPathsScreen() {
         .filter(path => !path.includes(':'));
         
       await SecurityAdminService.syncFrontendPaths(urlsToSync);
-      toast.success("Rutas sincronizadas exitosamente con la Base de Datos");
+      notify.success("Rutas sincronizadas exitosamente con la Base de Datos");
       loadPaths();
     } catch (error: any) {
-      toast.error(error.message || "Error al sincronizar rutas");
+      notify.error(error, "Error al sincronizar rutas");
       setLoading(false);
     }
   };

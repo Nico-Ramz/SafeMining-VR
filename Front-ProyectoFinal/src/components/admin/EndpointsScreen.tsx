@@ -3,7 +3,7 @@ import { Plus, Pencil, Trash2, Search } from "lucide-react";
 import { PageHeader, PrimaryBtn, Card, colors } from "../shared";
 import { SecurityAdminService } from "../../services/SecurityAdminService";
 import type { IEndpoint } from "../../types";
-import { toast } from "sonner";
+import { notify } from "../../shared/utils/notification";
 
 export function EndpointsScreen() {
   const [endpoints, setEndpoints] = useState<IEndpoint[]>([]);
@@ -31,8 +31,8 @@ export function EndpointsScreen() {
     try {
       const data = await SecurityAdminService.getEndpoints();
       setEndpoints(data);
-    } catch (error) {
-      toast.error("Error al cargar endpoints");
+    } catch (error: any) {
+      notify.error(error, "Error al cargar endpoints");
     } finally {
       setLoading(false);
     }
@@ -59,7 +59,7 @@ export function EndpointsScreen() {
 
   const handleSave = async () => {
     if (!path.trim()) {
-      toast.error("El path es requerido");
+      notify.error("El path es requerido");
       return;
     }
 
@@ -72,15 +72,15 @@ export function EndpointsScreen() {
 
       if (editingEndpoint && editingEndpoint.id) {
         await SecurityAdminService.updateEndpoint(editingEndpoint.id, data);
-        toast.success("Endpoint actualizado");
+        notify.success("Endpoint actualizado");
       } else {
         await SecurityAdminService.createEndpoint(data);
-        toast.success("Endpoint creado");
+        notify.success("Endpoint creado");
       }
       setShowModal(false);
       loadEndpoints();
     } catch (error: any) {
-      toast.error(error.message || "Error al guardar el endpoint");
+      notify.error(error, "Error al guardar el endpoint");
     }
   };
 
@@ -88,10 +88,10 @@ export function EndpointsScreen() {
     if (!confirm("¿Está seguro de eliminar este endpoint?")) return;
     try {
       await SecurityAdminService.deleteEndpoint(id);
-      toast.success("Endpoint eliminado correctamente");
+      notify.success("Endpoint eliminado correctamente");
       loadEndpoints();
     } catch (error: any) {
-      toast.error(error.message || "Error al eliminar el endpoint");
+      notify.error(error, "Error al eliminar el endpoint");
     }
   };
 

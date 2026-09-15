@@ -2,12 +2,13 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Loader2, UserPlus, X, ToggleLeft, ToggleRight, ChevronDown, UserCheck, Eye } from "lucide-react";
-import { PageHeader, PrimaryBtn, OutlinedBtn, InputField, SectionLabel, Avatar, colors, Card, Breadcrumb, Toast, StatusBadge } from "../shared";
+import { PageHeader, PrimaryBtn, OutlinedBtn, InputField, SectionLabel, Avatar, colors, Card, Breadcrumb, StatusBadge } from "../shared";
 import { CompanyService, SecurityAdminService } from "../../services";
 import type { IUser, IRole } from "../../types";
 import { validateEmail, getPasswordErrorMessage } from "../../shared/utils/passwordPolicy";
 import { formatCuit, validateCuit } from "../../shared/utils/cuitFormatter";
 import { PasswordRequirements } from "../shared/PasswordRequirements";
+import { notify } from "../../shared/utils/notification";
 
 export function CompanyDetail() {
   const { id } = useParams();
@@ -32,7 +33,6 @@ export function CompanyDetail() {
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   // Modal Administrador de Empresa
   const [showAdminModal, setShowAdminModal] = useState(false);
@@ -63,7 +63,7 @@ export function CompanyDetail() {
       });
     } catch (err: any) {
       console.error("Error al cargar detalle de empresa:", err);
-      setToast({ message: "No se pudo cargar la información de la empresa", type: "error" });
+      notify.error(err, "No se pudo cargar la información de la empresa");
     } finally {
       setLoading(false);
     }
@@ -133,7 +133,7 @@ export function CompanyDetail() {
 
   const handleSave = async () => {
     if (!validate()) {
-      setToast({ message: "Por favor corrija los errores en el formulario", type: 'error' });
+      notify.error("Por favor corrija los errores en el formulario");
       return;
     }
 
@@ -155,12 +155,11 @@ export function CompanyDetail() {
         activo: updated.activo,
       }));
 
-      setToast({ message: "Cambios guardados exitosamente", type: 'success' });
+      notify.success("Cambios guardados exitosamente");
       setTimeout(() => { navigate("/admin/companies"); }, 1500);
     } catch (err: any) {
       console.error("Error al actualizar empresa:", err);
-      const errMsg = err?.message || "Error al guardar los cambios";
-      setToast({ message: errMsg, type: 'error' });
+      notify.error(err, "Error al guardar los cambios");
     } finally {
       setSaving(false);
     }
@@ -205,19 +204,17 @@ export function CompanyDetail() {
         password: selectedExistingUser ? undefined : adminForm.password,
       });
 
-      setToast({
-        message: selectedExistingUser
+      notify.success(
+        selectedExistingUser
           ? `Rol Administrador asignado a ${selectedExistingUser.username} exitosamente`
-          : "Administrador de empresa creado correctamente",
-        type: "success"
-      });
+          : "Administrador de empresa creado correctamente"
+      );
       resetAdminModal();
       fetchAdmins();
       fetchUsers();
     } catch (err: any) {
       console.error("Error al crear/asignar administrador:", err);
-      const msg = err?.message || "Error al procesar la asignación de administrador";
-      setToast({ message: msg, type: "error" });
+      notify.error(err, "Error al procesar la asignación de administrador");
     } finally {
       setCreatingAdmin(false);
     }
@@ -247,7 +244,7 @@ export function CompanyDetail() {
         roles: userForm.roles,
       });
 
-      setToast({ message: "Usuario de empresa creado correctamente", type: "success" });
+      notify.success("Usuario de empresa creado correctamente");
       setShowUserModal(false);
       setUserForm({ username: "", email: "", password: "", roles: ["ROLE_USER"] });
       setUserErrors({});
@@ -255,8 +252,7 @@ export function CompanyDetail() {
       fetchAdmins();
     } catch (err: any) {
       console.error("Error al crear usuario:", err);
-      const msg = err?.message || "Error al crear el usuario de la empresa";
-      setToast({ message: msg, type: "error" });
+      notify.error(err, "Error al crear el usuario de la empresa");
     } finally {
       setCreatingUser(false);
     }
@@ -274,24 +270,24 @@ export function CompanyDetail() {
   const handleToggleAdminStatus = async (adminId: number) => {
     try {
       await CompanyService.toggleCompanyAdminStatus(id, adminId);
-      setToast({ message: "Estado del administrador actualizado", type: "success" });
+      notify.success("Estado del administrador actualizado");
       fetchAdmins();
       fetchUsers();
     } catch (err: any) {
       console.error("Error al cambiar estado:", err);
-      setToast({ message: "No se pudo cambiar el estado del administrador", type: "error" });
+      notify.error(err, "No se pudo cambiar el estado del administrador");
     }
   };
 
   const handleToggleUserStatus = async (userId: number) => {
     try {
       await CompanyService.toggleCompanyUserStatus(id, userId);
-      setToast({ message: "Estado del usuario actualizado", type: "success" });
+      notify.success("Estado del usuario actualizado");
       fetchUsers();
       fetchAdmins();
     } catch (err: any) {
       console.error("Error al cambiar estado:", err);
-      setToast({ message: "No se pudo cambiar el estado del usuario", type: "error" });
+      notify.error(err, "No se pudo cambiar el estado del usuario");
     }
   };
 
@@ -873,8 +869,6 @@ export function CompanyDetail() {
           </div>
         </div>
       )}
-
-      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </div>
   );
 }

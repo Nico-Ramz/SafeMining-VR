@@ -78,3 +78,41 @@ export function MiComponente() {
 
 Gracias al enrutamiento dinámico y al interceptor en el backend (`HibernateFilterAspect`), el frontend no necesita enviar el `empresaId` en cada llamada a la API si el usuario es `ROLE_COMPANY`, `ROLE_COORDINATOR` o `ROLE_USER`. 
 **Programa las llamadas en el frontend como si fuera un sistema para una sola empresa.** El backend se encargará de interceptar el JWT y filtrar la base de datos automáticamente. Solo los administradores globales verán la información completa.
+
+## 4. Manejo de Notificaciones y Errores (Unified Notify)
+
+Para asegurar una experiencia de usuario consistente y un correcto parseo de los errores que provienen del backend (incluyendo validaciones de Spring Boot o errores específicos), **todas** las notificaciones en el sistema deben realizarse a través de la utilidad global `notify`.
+
+### Reglas para utilizar Notificaciones:
+1. **Nunca importar `toast` de "sonner" directamente.** 
+2. Importar `notify` desde `src/shared/utils/notification.ts`.
+3. Para errores atrapados en un bloque `catch`, pasar el objeto de error (o `any`) como primer argumento a `notify.error`. Esto permitirá extraer automáticamente los campos inválidos que retorne el backend.
+
+**Ejemplo de uso de Notificaciones:**
+```typescript
+import { useState } from "react";
+import { notify } from "../../shared/utils/notification";
+import { AuditoriaService } from "../../services/AuditoriaService";
+
+export function FormularioAuditoria() {
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async (datos) => {
+    try {
+      setSaving(true);
+      await AuditoriaService.saveHistorial(datos);
+      
+      // Notificación de éxito
+      notify.success("El registro de auditoría se guardó correctamente");
+    } catch (err: any) {
+      // El manejador unificado parseará automáticamente los detalles
+      // del backend enviados en 'err', o utilizará el string fallback:
+      notify.error(err, "Ocurrió un problema al guardar el registro");
+    } finally {
+      setSaving(false);
+    }
+  };
+  
+  // ...
+}
+```

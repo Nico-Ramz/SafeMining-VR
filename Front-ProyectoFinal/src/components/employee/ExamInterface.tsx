@@ -4,6 +4,7 @@ import { AlertCircle, ArrowLeft, Check, Clock, Send, ShieldAlert } from "lucide-
 import { colors } from "../shared";
 import { ExamenService } from "../../services/ExamenService";
 import { ExamenRendirResponseDTO } from "../../types/examenRendicion.types";
+import { notify } from "../../shared/utils/notification";
 import Loader from "../Loader/Loader";
 
 export function ExamInterface() {
@@ -143,7 +144,7 @@ export function ExamInterface() {
       });
     } catch (err: any) {
       console.error("Error al enviar el examen:", err);
-      alert(err?.message || "Ocurrió un error al enviar el examen. Por favor, intenta de nuevo.");
+      notify.error(err, "Ocurrió un error al enviar el examen. Por favor, intenta de nuevo.");
       setSubmitting(false);
     }
   };

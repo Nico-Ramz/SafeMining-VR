@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Download, ChevronDown, ChevronUp, RefreshCw, AlertCircle, Search, MoreVertical, UserX, RotateCcw } from "lucide-react";
-import { Breadcrumb, PageHeader, StatusBadge, ProgressBar, Avatar, colors, EmptyState, Toast, OutlinedBtn, ConfirmModal } from "../shared";
+import { Breadcrumb, PageHeader, StatusBadge, ProgressBar, Avatar, colors, EmptyState, OutlinedBtn, ConfirmModal } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
 import { ProgramaService, EmpleadoProgresoDTO, ProgramaResponseDTO } from "../../services/ProgramaService";
+import { notify, extractErrorMessage } from "../../shared/utils/notification";
 
 export function EmployeeProgress() {
   const { id } = useParams<{ id: string }>();
@@ -22,7 +23,6 @@ export function EmployeeProgress() {
   const [activeMenuId, setActiveMenuId] = useState<number | null>(null);
   const [revokingEmp, setRevokingEmp] = useState<EmpleadoProgresoDTO | null>(null);
   const [isRevoking, setIsRevoking] = useState<boolean>(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -49,7 +49,7 @@ export function EmployeeProgress() {
       setEmployees(progProgress || []);
     } catch (err: any) {
       console.error("Error al cargar progreso del programa:", err);
-      setError(err?.message || "No se pudo cargar el progreso de los empleados.");
+      setError(extractErrorMessage(err, "No se pudo cargar el progreso de los empleados."));
     } finally {
       setLoading(false);
     }
@@ -76,10 +76,10 @@ export function EmployeeProgress() {
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
-      setToastMessage(`Certificado de ${emp.nombreCompleto} descargado exitosamente.`);
+      notify.success(`Certificado de ${emp.nombreCompleto} descargado exitosamente.`);
     } catch (err: any) {
       console.error("Error al descargar certificado:", err);
-      setError(err?.message || "No se pudo descargar el certificado.");
+      notify.error(err, "No se pudo descargar el certificado.");
     } finally {
       setDownloadingCertId(null);
     }
@@ -92,13 +92,13 @@ export function EmployeeProgress() {
     setIsRevoking(true);
     try {
       await ProgramaService.revocarAsignacion(id, revokingEmp.idEmpleado);
-      setToastMessage("Asignación revocada exitosamente.");
+      notify.success("Asignación revocada exitosamente.");
       setRevokingEmp(null);
       setActiveMenuId(null);
       await fetchData();
     } catch (err: any) {
       console.error("Error al revocar asignación:", err);
-      setError(err?.message || "No se pudo revocar la asignación.");
+      notify.error(err, "No se pudo revocar la asignación.");
       setRevokingEmp(null);
     } finally {
       setIsRevoking(false);
@@ -109,12 +109,12 @@ export function EmployeeProgress() {
     if (!id || !emp.idEmpleado) return;
     try {
       await ProgramaService.habilitarIntentosAdicionales(id, emp.idEmpleado);
-      setToastMessage(`Intentos adicionales habilitados para ${emp.nombreCompleto}.`);
+      notify.success(`Intentos adicionales habilitados para ${emp.nombreCompleto}.`);
       setActiveMenuId(null);
       await fetchData();
     } catch (err: any) {
       console.error("Error al habilitar intentos:", err);
-      setError(err?.message || "No se pudieron habilitar intentos adicionales.");
+      notify.error(err, "No se pudieron habilitar intentos adicionales.");
     }
   };
 
@@ -138,14 +138,6 @@ export function EmployeeProgress() {
 
   return (
     <div>
-      {toastMessage && (
-        <Toast
-          message={toastMessage}
-          type="success"
-          onClose={() => setToastMessage(null)}
-        />
-      )}
-
       {/* HU-123 CA2: Modal de Confirmación de Revocación */}
       {revokingEmp && (
         <ConfirmModal

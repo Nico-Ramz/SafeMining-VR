@@ -20,12 +20,12 @@ import {
   Card,
   EmptyState,
   OutlinedBtn,
-  Toast,
 } from "../shared";
 import {
   ProgramaService,
   EmpleadoProgramaDetalleDTO,
 } from "../../services/ProgramaService";
+import { notify } from "../../shared/utils/notification";
 
 function ScoreCircle({
   score,
@@ -87,7 +87,6 @@ export function ProgramDetail() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [downloadingCert, setDownloadingCert] = useState<boolean>(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const fetchDetail = useCallback(async () => {
     if (!id) return;
@@ -122,10 +121,10 @@ export function ProgramDetail() {
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
-      setToastMessage("Certificado descargado exitosamente.");
+      notify.success("Certificado descargado exitosamente.");
     } catch (err: any) {
       console.error("Error al descargar certificado:", err);
-      setToastMessage("No se pudo descargar el certificado en este momento.");
+      notify.error(err, "No se pudo descargar el certificado en este momento.");
     } finally {
       setDownloadingCert(false);
     }
@@ -139,13 +138,6 @@ export function ProgramDetail() {
 
   return (
     <div>
-      {toastMessage && (
-        <Toast
-          message={toastMessage}
-          type="success"
-          onClose={() => setToastMessage(null)}
-        />
-      )}
 
       <Breadcrumb
         items={[

@@ -4,7 +4,7 @@ import { PageHeader, PrimaryBtn, StatusBadge, colors, Card } from "../shared";
 import { SecurityAdminService } from "../../services/SecurityAdminService";
 import { CompanyService } from "../../services/CompanyService";
 import type { IRole, IPermiso } from "../../types";
-import { toast } from "sonner";
+import { notify } from "../../shared/utils/notification";
 
 function CreateRoleModal({
   onClose,
@@ -192,8 +192,8 @@ export function RolesScreen() {
       ]);
       setRoles(rolesData);
       setPermisos(permisosData);
-    } catch (error) {
-      toast.error("Error cargando datos");
+    } catch (error: any) {
+      notify.error(error, "Error cargando datos");
     } finally {
       setLoading(false);
     }
@@ -248,25 +248,25 @@ export function RolesScreen() {
 
       if (newRoleData.id) {
         await SecurityAdminService.updateRole(newRoleData.id, payload);
-        toast.success("Rol actualizado correctamente");
+        notify.success("Rol actualizado correctamente");
       } else {
         await SecurityAdminService.createRole(payload);
-        toast.success("Rol creado correctamente");
+        notify.success("Rol creado correctamente");
       }
       setShowCreate(false);
       loadData();
     } catch (error: any) {
-      toast.error(error.message || "Error al guardar el rol");
+      notify.error(error, "Error al guardar el rol");
     }
   };
 
   const handleToggleStatus = async (id: number) => {
     try {
       await SecurityAdminService.toggleRoleStatus(id);
-      toast.success("Estado del rol actualizado correctamente");
+      notify.success("Estado del rol actualizado correctamente");
       loadData();
     } catch (error: any) {
-      toast.error(error.message || "Error al cambiar el estado del rol");
+      notify.error(error, "Error al cambiar el estado del rol");
     }
   };
 

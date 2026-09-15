@@ -23,8 +23,8 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import { toast } from "sonner";
-import { PageHeader, ProgressBar, colors, Card, OutlinedBtn, PrimaryBtn, EmptyState } from "../shared";
+import { notify } from "../../shared/utils/notification";
+import { PageHeader, Card, colors, PrimaryBtn, OutlinedBtn, EmptyState, ProgressBar } from "../shared";
 import { ReportesService } from "../../services/ReportesService";
 import { CompanyService } from "../../services/CompanyService";
 import {
@@ -84,7 +84,7 @@ export function GlobalReports() {
     } catch (err: any) {
       console.error("Error cargando reporte global:", err);
       setError(err?.message || "No se pudo cargar el reporte global");
-      toast.error("Error al cargar el reporte global");
+      notify.error(err, "Error al cargar el reporte global");
     } finally {
       setLoading(false);
     }
@@ -112,17 +112,17 @@ export function GlobalReports() {
     if (isCsv) setExportingCsv(true);
     else setExportingPdf(true);
 
-    const toastId = toast.loading(`Generando reporte ${format.toUpperCase()} global...`);
+    const toastId = notify.loading(`Generando reporte ${format.toUpperCase()} global...`);
 
     try {
       const dateStr = new Date().toISOString().slice(0, 10);
       const blob = await ReportesService.exportarReporteGlobal(format, activeFilters);
       const filename = `reporte_global_${dateStr}.${format}`;
       ReportesService.descargarArchivo(blob, filename);
-      toast.success(`Reporte ${format.toUpperCase()} descargado exitosamente`, { id: toastId });
+      notify.success(`Reporte ${format.toUpperCase()} descargado exitosamente`, { id: toastId });
     } catch (err: any) {
       console.error(`Error al exportar reporte ${format}:`, err);
-      toast.error(err?.message || `Error al exportar reporte ${format.toUpperCase()}`, { id: toastId });
+      notify.error(err, `Error al exportar reporte ${format.toUpperCase()}`, { id: toastId });
     } finally {
       if (isCsv) setExportingCsv(false);
       else setExportingPdf(false);

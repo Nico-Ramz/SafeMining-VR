@@ -23,9 +23,9 @@ import {
   Breadcrumb,
   colors,
   Card,
-  Toast,
 } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
+import { notify } from "../../shared/utils/notification";
 import {
   ProgramaService,
   ProgramaCreateRequestDTO,
@@ -134,7 +134,6 @@ export function ProgramCreate() {
   const basePath = isCoordinator ? "/coordinator/programs" : "/company/programs";
 
   const [step, setStep] = useState<number>(0);
-  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
   const [loadingInitial, setLoadingInitial] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [hasAttempts, setHasAttempts] = useState<boolean>(false);
@@ -263,10 +262,7 @@ export function ProgramCreate() {
       } catch (err: any) {
         console.error("Error al cargar datos:", err);
         if (isMounted) {
-          setToast({
-            message: err?.message || "Error al cargar catálogos y datos iniciales",
-            type: "error",
-          });
+          notify.error(err, "Error al cargar catálogos y datos iniciales");
         }
       } finally {
         if (isMounted) setLoadingInitial(false);
@@ -458,37 +454,29 @@ export function ProgramCreate() {
       if (!validateStep0()) return;
     } else if (step === 1) {
       if (content.length === 0) {
-        setToast({
-          message: "Debe agregar al menos una simulación o examen al programa.",
-          type: "error",
-        });
+        notify.error("Debe agregar al menos una simulación o examen al programa.");
         return;
       }
       if (totalWeight !== 100) {
-        setToast({
-          message: `La suma de ponderaciones de los contenidos debe ser exactamente 100% (actual: ${totalWeight}%).`,
-          type: "error",
-        });
+        notify.error(
+          `La suma de ponderaciones de los contenidos debe ser exactamente 100% (actual: ${totalWeight}%).`
+        );
         return;
       }
       for (const it of content) {
         if (it.type === "simulation" && it.objectives && it.objectives.length > 0) {
           const objSum = it.objectives.reduce((sum, o) => sum + (Number(o.weight) || 0), 0);
           if (Math.abs(objSum - 100) > 0.01) {
-            setToast({
-              message: `Las métricas de la simulación "${it.name}" deben sumar exactamente 100% (actual: ${objSum}%).`,
-              type: "error",
-            });
+            notify.error(
+              `Las métricas de la simulación "${it.name}" deben sumar exactamente 100% (actual: ${objSum}%).`
+            );
             return;
           }
         }
       }
     } else if (step === 2) {
       if (!isCoordinator && !settings.assignNow && selectedCoordIds.length === 0) {
-        setToast({
-          message: "Debe asignar al menos un coordinador para supervisar el programa.",
-          type: "error",
-        });
+        notify.error("Debe asignar al menos un coordinador para supervisar el programa.");
         return;
       }
     }
@@ -503,20 +491,16 @@ export function ProgramCreate() {
     }
 
     if (content.length === 0) {
-      setToast({
-        message: "Debe incluir al menos un contenido antes de guardar.",
-        type: "error",
-      });
+      notify.error("Debe incluir al menos un contenido antes de guardar.");
       setStep(1);
       return;
     }
 
     if (activate) {
       if (totalWeight !== 100) {
-        setToast({
-          message: `La suma de las ponderaciones debe ser exactamente 100% para activar el programa (actual: ${totalWeight}%).`,
-          type: "error",
-        });
+        notify.error(
+          `La suma de las ponderaciones debe ser exactamente 100% para activar el programa (actual: ${totalWeight}%).`
+        );
         setStep(1);
         return;
       }
@@ -526,10 +510,9 @@ export function ProgramCreate() {
         if (it.type === "simulation" && it.objectives && it.objectives.length > 0) {
           const objSum = it.objectives.reduce((sum, o) => sum + (Number(o.weight) || 0), 0);
           if (Math.abs(objSum - 100) > 0.01) {
-            setToast({
-              message: `Las métricas de la simulación "${it.name}" deben sumar exactamente 100% (actual: ${objSum}%).`,
-              type: "error",
-            });
+            notify.error(
+              `Las métricas de la simulación "${it.name}" deben sumar exactamente 100% (actual: ${objSum}%).`
+            );
             setStep(1);
             return;
           }
@@ -537,10 +520,7 @@ export function ProgramCreate() {
       }
 
       if (!isCoordinator && !settings.assignNow && selectedCoordIds.length === 0) {
-        setToast({
-          message: "Debe seleccionar al menos un coordinador.",
-          type: "error",
-        });
+        notify.error("Debe seleccionar al menos un coordinador.");
         setStep(2);
         return;
       }
@@ -590,22 +570,18 @@ export function ProgramCreate() {
         await ProgramaService.update(id!, payload, activate);
       }
 
-      setToast({
-        message: activate
+      notify.success(
+        activate
           ? "¡Programa activado exitosamente!"
-          : "Programa guardado como borrador",
-        type: "success",
-      });
+          : "Programa guardado como borrador"
+      );
 
       setTimeout(() => {
         navigate(basePath);
       }, 1200);
     } catch (err: any) {
       console.error("Error al guardar programa:", err);
-      setToast({
-        message: err?.message || "Ocurrió un error al guardar el programa",
-        type: "error",
-      });
+      notify.error(err, "Ocurrió un error al guardar el programa");
     } finally {
       setSaving(false);
     }
@@ -624,14 +600,6 @@ export function ProgramCreate() {
 
   return (
     <div>
-      {toast && (
-        <Toast
-          message={toast.message}
-          type={toast.type}
-          onClose={() => setToast(null)}
-        />
-      )}
-
       <Breadcrumb
         items={[
           {

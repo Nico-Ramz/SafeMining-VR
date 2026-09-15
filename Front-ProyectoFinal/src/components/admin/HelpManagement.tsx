@@ -5,7 +5,7 @@ import { Button, TextField, Dialog, DialogTitle, DialogContent, DialogActions, F
 import { PageHeader, Card, colors, StatusBadge } from "../shared";
 import { mockFaqs, FAQ, manualConfig } from "../../data/helpStore";
 import { Role } from "../../contexts/AuthContext";
-import { toast } from "sonner";
+import { notify } from "../../shared/utils/notification";
 
 const ROLES: { value: Role; label: string }[] = [
   { value: "admin", label: "Administrador del Sistema" },
@@ -52,22 +52,22 @@ export function HelpManagement() {
   const saveFaq = () => {
     if (editingId) {
       setFaqs(faqs.map(f => f.id === editingId ? { ...f, question: faqQuestion, answer: faqAnswer, roles: faqRoles, isActive: faqIsActive } : f));
-      toast.success("Pregunta actualizada correctamente");
+      notify.success("Pregunta actualizada correctamente");
     } else {
       setFaqs([...faqs, { id: `f${Date.now()}`, question: faqQuestion, answer: faqAnswer, roles: faqRoles, isActive: true }]);
-      toast.success("Pregunta creada correctamente");
+      notify.success("Pregunta creada correctamente");
     }
     setIsFaqOpen(false);
   };
 
   const deleteFaq = (id: string) => {
     setFaqs(faqs.map(f => f.id === id ? { ...f, isActive: false } : f));
-    toast.info("Pregunta dada de baja");
+    notify.info("Pregunta dada de baja");
   };
 
   const saveManualUrl = () => {
     Object.assign(manualConfig, manualUrls);
-    toast.success("Enlaces de los manuales actualizados");
+    notify.success("Enlaces de los manuales actualizados");
   };
 
   return (

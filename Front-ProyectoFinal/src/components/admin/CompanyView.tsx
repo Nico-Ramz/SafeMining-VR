@@ -24,11 +24,11 @@ import {
   colors, 
   SectionLabel, 
   Avatar, 
-  StatusBadge,
-  Toast 
+  StatusBadge 
 } from "../shared";
 import { CompanyService } from "../../services";
 import type { IUser, IEmpresa } from "../../types";
+import { notify } from "../../shared/utils/notification";
 
 export function CompanyView() {
   const { id } = useParams<{ id: string }>();
@@ -41,7 +41,6 @@ export function CompanyView() {
   const [loading, setLoading] = useState(true);
   const [loadingAdmins, setLoadingAdmins] = useState(true);
   const [loadingUsers, setLoadingUsers] = useState(true);
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   const fetchCompanyData = async () => {
     if (!id) return;
@@ -51,7 +50,7 @@ export function CompanyView() {
       setCompany(data);
     } catch (err: any) {
       console.error("Error al cargar detalles de la empresa:", err);
-      setToast({ message: "No se pudo cargar la información de la empresa", type: "error" });
+      notify.error(err, "No se pudo cargar la información de la empresa");
     } finally {
       setLoading(false);
     }
@@ -384,8 +383,6 @@ export function CompanyView() {
           </Card>
         </div>
       </div>
-
-      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </div>
   );
 }

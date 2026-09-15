@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { Plus, Pencil, Trash2, Eye, Loader2 } from "lucide-react";
 import { PageHeader, PrimaryBtn, StatusBadge, colors, EmptyState } from "../shared";
 import { Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Button } from "@mui/material";
-import { toast } from "sonner";
+import { notify } from "../../shared/utils/notification";
 import { ExamenService } from "../../services/ExamenService";
 import { PreguntaService } from "../../services/PreguntaService";
 import { QuestionDrawer } from "./QuestionDrawer";
@@ -40,7 +40,7 @@ export function ExamManagement() {
       setExams(data || []);
     } catch (error: any) {
       console.error("Error al cargar exámenes:", error);
-      toast.error("No se pudieron cargar los exámenes teóricos.");
+      notify.error(error, "No se pudieron cargar los exámenes teóricos.");
     } finally {
       setLoadingExams(false);
     }
@@ -53,7 +53,7 @@ export function ExamManagement() {
       setQuestions(data || []);
     } catch (error: any) {
       console.error("Error al cargar preguntas:", error);
-      toast.error("No se pudieron cargar las preguntas del banco.");
+      notify.error(error, "No se pudieron cargar las preguntas del banco.");
     } finally {
       setLoadingQuestions(false);
     }
@@ -85,11 +85,11 @@ export function ExamManagement() {
       setDeletingQuestion(true);
       await PreguntaService.delete(deleteQuestionId);
       setQuestions(prev => prev.filter(q => q.idPregunta !== deleteQuestionId));
-      toast.success("Pregunta eliminada del banco de preguntas.");
+      notify.success("Pregunta eliminada del banco de preguntas.");
       setDeleteQuestionId(null);
     } catch (error: any) {
       console.error("Error al eliminar pregunta:", error);
-      toast.error(error.message || "Error al eliminar la pregunta.");
+      notify.error(error, "Error al eliminar la pregunta.");
     } finally {
       setDeletingQuestion(false);
     }
@@ -101,11 +101,11 @@ export function ExamManagement() {
       setDeletingExam(true);
       await ExamenService.delete(deleteExamId);
       setExams(prev => prev.filter(e => e.idExamen !== deleteExamId));
-      toast.success("Examen eliminado correctamente.");
+      notify.success("Examen eliminado correctamente.");
       setDeleteExamId(null);
     } catch (error: any) {
       console.error("Error al eliminar examen:", error);
-      toast.error(error.message || "Error al eliminar el examen.");
+      notify.error(error, "Error al eliminar el examen.");
     } finally {
       setDeletingExam(false);
     }

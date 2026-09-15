@@ -4,7 +4,7 @@ import { Info, Lock, Shield, Building2, User, KeyRound, CheckCircle2 } from "luc
 import { colors } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
 import { ProfileService } from "../../services";
-import { toast } from "sonner";
+import { notify } from "../../shared/utils/notification";
 
 import { getPasswordErrorMessage } from "../../shared/utils/passwordPolicy";
 import { PasswordRequirements } from "../shared/PasswordRequirements";
@@ -72,35 +72,35 @@ export function MyProfile() {
 
   const handleSaveProfile = async () => {
     if (!form.firstName.trim() || !form.lastName.trim()) {
-      toast.error("El nombre y apellido son obligatorios");
+      notify.error("El nombre y apellido son obligatorios");
       return;
     }
     setSavingProfile(true);
     setTimeout(() => {
       setSavingProfile(false);
-      toast.success("Perfil actualizado exitosamente");
+      notify.success("Perfil actualizado exitosamente");
     }, 600);
   };
 
   const handleChangePassword = async () => {
     if (!passwords.current) {
-      toast.error("Debe ingresar su contraseña actual");
+      notify.error("Debe ingresar su contraseña actual");
       return;
     }
     if (!passwords.new) {
-      toast.error("Debe ingresar una nueva contraseña");
+      notify.error("Debe ingresar una nueva contraseña");
       return;
     }
     
     // Validación estricta de política de seguridad
     const policyError = getPasswordErrorMessage(passwords.new);
     if (policyError) {
-      toast.error(policyError);
+      notify.error(policyError);
       return;
     }
 
     if (passwords.new !== passwords.confirm) {
-      toast.error("Las contraseñas no coinciden");
+      notify.error("Las contraseñas no coinciden");
       return;
     }
 
@@ -110,10 +110,10 @@ export function MyProfile() {
         currentPassword: passwords.current,
         newPassword: passwords.new,
       });
-      toast.success("Contraseña actualizada exitosamente");
+      notify.success("Contraseña actualizada exitosamente");
       setPasswords({ current: "", new: "", confirm: "" });
     } catch (err: any) {
-      toast.error(err?.message || "Error al actualizar la contraseña");
+      notify.error(err, "Error al actualizar la contraseña");
     } finally {
       setSavingPassword(false);
     }

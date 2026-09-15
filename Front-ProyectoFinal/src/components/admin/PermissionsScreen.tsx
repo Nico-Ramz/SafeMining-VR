@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
 import { Plus, Pencil, Search } from "lucide-react";
-import { PageHeader, PrimaryBtn, Card, colors } from "../shared";
+import { PageHeader, PrimaryBtn, colors, Card } from "../shared";
 import { SecurityAdminService } from "../../services/SecurityAdminService";
 import type { IPermiso, IEndpoint } from "../../types";
-import { toast } from "sonner";
+import { notify } from "../../shared/utils/notification";
 
 export function PermissionsScreen() {
   const [permisos, setPermisos] = useState<IPermiso[]>([]);
@@ -53,8 +53,8 @@ export function PermissionsScreen() {
       setPermisos(permData);
       setEndpoints(epData);
       setFrontendPaths(pathData);
-    } catch (error) {
-      toast.error("Error al cargar datos");
+    } catch (error: any) {
+      notify.error(error, "Error al cargar datos");
     } finally {
       setLoading(false);
     }
@@ -97,7 +97,7 @@ export function PermissionsScreen() {
 
   const handleSave = async () => {
     if (!modulo.trim()) {
-      toast.error("El módulo es requerido");
+      notify.error("El módulo es requerido");
       return;
     }
 
@@ -109,7 +109,7 @@ export function PermissionsScreen() {
           frontendPathIds: selectedPaths,
           adminOnly: adminOnly
         });
-        toast.success("Permiso actualizado");
+        notify.success("Permiso actualizado");
       } else {
         await SecurityAdminService.createPermiso({
           modulo: modulo.trim(),
@@ -117,22 +117,22 @@ export function PermissionsScreen() {
           frontendPathIds: selectedPaths,
           adminOnly: adminOnly
         });
-        toast.success("Permiso creado");
+        notify.success("Permiso creado");
       }
       setShowModal(false);
       loadData();
     } catch (error: any) {
-      toast.error(error.message || "Error al guardar el permiso");
+      notify.error(error, "Error al guardar el permiso");
     }
   };
 
   const handleToggleStatus = async (id: number) => {
     try {
       await SecurityAdminService.togglePermisoStatus(id);
-      toast.success("Estado del permiso actualizado");
+      notify.success("Estado del permiso actualizado");
       loadData();
     } catch (error: any) {
-      toast.error(error.message || "Error al cambiar el estado");
+      notify.error(error, "Error al cambiar el estado");
     }
   };
 

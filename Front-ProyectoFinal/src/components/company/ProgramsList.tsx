@@ -4,6 +4,7 @@ import { Plus, Copy, Calendar, Users, Play, FileText, Search, RefreshCw, AlertCi
 import { PageHeader, PrimaryBtn, OutlinedBtn, StatusBadge, ProgressBar, ConfirmModal, Toast, EmptyState, colors } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
 import { ProgramaService, ProgramaCardResponseDTO } from "../../services/ProgramaService";
+import { notify, extractErrorMessage } from "../../shared/utils/notification";
 
 const STATUS_COLORS: Record<string, string> = {
   activo: colors.primary,
@@ -52,7 +53,7 @@ export function ProgramsList() {
       setPrograms(data || []);
     } catch (err: any) {
       console.error("Error al cargar programas:", err);
-      setError(err?.message || "No se pudieron cargar los programas de capacitación.");
+      setError(extractErrorMessage(err, "No se pudieron cargar los programas de capacitación."));
     } finally {
       setLoading(false);
     }
@@ -69,11 +70,13 @@ export function ProgramsList() {
     try {
       setIsProcessing(true);
       await ProgramaService.clonar(id);
+      notify.success("Programa clonado exitosamente");
       setToastMessage({ text: "Programa clonado exitosamente", type: "success" });
       await fetchPrograms();
     } catch (err: any) {
       console.error("Error al clonar programa:", err);
-      setToastMessage({ text: err?.message || "Error al clonar el programa", type: "error" });
+      notify.error(err, "Error al clonar el programa");
+      setToastMessage({ text: extractErrorMessage(err, "Error al clonar el programa"), type: "error" });
     } finally {
       setIsProcessing(false);
     }
@@ -84,12 +87,15 @@ export function ProgramsList() {
     try {
       setIsProcessing(true);
       await ProgramaService.cerrar(programToClose.id);
-      setToastMessage({ text: `Programa "${programToClose.name}" cerrado exitosamente`, type: "success" });
+      const msg = `Programa "${programToClose.name}" cerrado exitosamente`;
+      notify.success(msg);
+      setToastMessage({ text: msg, type: "success" });
       setProgramToClose(null);
       await fetchPrograms();
     } catch (err: any) {
       console.error("Error al cerrar programa:", err);
-      setToastMessage({ text: err?.message || "Error al cerrar el programa", type: "error" });
+      notify.error(err, "Error al cerrar el programa");
+      setToastMessage({ text: extractErrorMessage(err, "Error al cerrar el programa"), type: "error" });
     } finally {
       setIsProcessing(false);
     }
@@ -100,12 +106,15 @@ export function ProgramsList() {
     try {
       setIsProcessing(true);
       await ProgramaService.delete(programToDelete.id);
-      setToastMessage({ text: `Programa "${programToDelete.name}" eliminado exitosamente`, type: "success" });
+      const msg = `Programa "${programToDelete.name}" eliminado exitosamente`;
+      notify.success(msg);
+      setToastMessage({ text: msg, type: "success" });
       setProgramToDelete(null);
       await fetchPrograms();
     } catch (err: any) {
       console.error("Error al eliminar programa:", err);
-      setToastMessage({ text: err?.message || "Error al eliminar el programa", type: "error" });
+      notify.error(err, "Error al eliminar el programa");
+      setToastMessage({ text: extractErrorMessage(err, "Error al eliminar el programa"), type: "error" });
     } finally {
       setIsProcessing(false);
     }
@@ -116,12 +125,15 @@ export function ProgramsList() {
     try {
       setIsProcessing(true);
       await ProgramaService.archivar(programToArchive.id);
-      setToastMessage({ text: `Programa "${programToArchive.name}" archivado exitosamente`, type: "success" });
+      const msg = `Programa "${programToArchive.name}" archivado exitosamente`;
+      notify.success(msg);
+      setToastMessage({ text: msg, type: "success" });
       setProgramToArchive(null);
       await fetchPrograms();
     } catch (err: any) {
       console.error("Error al archivar programa:", err);
-      setToastMessage({ text: err?.message || "Error al archivar el programa", type: "error" });
+      notify.error(err, "Error al archivar el programa");
+      setToastMessage({ text: extractErrorMessage(err, "Error al archivar el programa"), type: "error" });
     } finally {
       setIsProcessing(false);
     }
@@ -132,12 +144,15 @@ export function ProgramsList() {
     try {
       setIsProcessing(true);
       await ProgramaService.desarchivar(programToUnarchive.id);
-      setToastMessage({ text: `Programa "${programToUnarchive.name}" desarchivado exitosamente`, type: "success" });
+      const msg = `Programa "${programToUnarchive.name}" desarchivado exitosamente`;
+      notify.success(msg);
+      setToastMessage({ text: msg, type: "success" });
       setProgramToUnarchive(null);
       await fetchPrograms();
     } catch (err: any) {
       console.error("Error al desarchivar programa:", err);
-      setToastMessage({ text: err?.message || "Error al desarchivar el programa", type: "error" });
+      notify.error(err, "Error al desarchivar el programa");
+      setToastMessage({ text: extractErrorMessage(err, "Error al desarchivar el programa"), type: "error" });
     } finally {
       setIsProcessing(false);
     }
@@ -153,11 +168,15 @@ export function ProgramsList() {
   const handleConfirmExtend = async () => {
     if (!programToExtend) return;
     if (!extendEndDate) {
-      setExtendError("Debes especificar la nueva fecha de finalización estimada.");
+      const msg = "Debes especificar la nueva fecha de finalización estimada.";
+      notify.error(msg);
+      setExtendError(msg);
       return;
     }
     if (extendStartDate && extendEndDate < extendStartDate) {
-      setExtendError("La fecha de finalización no puede ser anterior a la fecha de inicio.");
+      const msg = "La fecha de finalización no puede ser anterior a la fecha de inicio.";
+      notify.error(msg);
+      setExtendError(msg);
       return;
     }
     try {
@@ -167,15 +186,15 @@ export function ProgramsList() {
         fechaInicioPrograma: extendStartDate || undefined,
         fechaFinEstimadaPrograma: extendEndDate,
       });
-      setToastMessage({
-        text: `Plazo extendido exitosamente para "${programToExtend.name}"`,
-        type: "success",
-      });
+      const msg = `Plazo extendido exitosamente para "${programToExtend.name}"`;
+      notify.success(msg);
+      setToastMessage({ text: msg, type: "success" });
       setProgramToExtend(null);
       await fetchPrograms();
     } catch (err: any) {
       console.error("Error al extender plazo:", err);
-      setExtendError(err?.message || "Error al extender el plazo del programa.");
+      notify.error(err, "Error al extender el plazo del programa.");
+      setExtendError(extractErrorMessage(err, "Error al extender el plazo del programa."));
     } finally {
       setIsProcessing(false);
     }

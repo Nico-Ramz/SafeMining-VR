@@ -9,6 +9,7 @@ import {
   EmpleadoAsignacionDTO,
   CoordinadorDisponibleDTO
 } from "../../services/ProgramaService";
+import { notify, extractErrorMessage } from "../../shared/utils/notification";
 
 export function AssignProgram() {
   const { id } = useParams<{ id: string }>();
@@ -62,7 +63,7 @@ export function AssignProgram() {
       }
     } catch (err: any) {
       console.error("Error al cargar datos para asignación:", err);
-      setError(err?.message || "Ocurrió un error al cargar la información del programa o los empleados.");
+      setError(extractErrorMessage(err, "Ocurrió un error al cargar la información del programa o los empleados."));
     } finally {
       setLoading(false);
     }
@@ -107,8 +108,10 @@ export function AssignProgram() {
 
     try {
       const res = await ProgramaService.asignarEmpleados(id, selected);
+      const successMsg = res.mensaje || `${res.asignadosCount} empleado(s) asignado(s) exitosamente`;
+      notify.success(successMsg);
       setToast({
-        message: res.mensaje || `${res.asignadosCount} empleado(s) asignado(s) exitosamente`,
+        message: successMsg,
         type: "success"
       });
       setTimeout(() => {
@@ -116,8 +119,9 @@ export function AssignProgram() {
       }, 1500);
     } catch (err: any) {
       console.error("Error al asignar empleados:", err);
+      notify.error(err, "Ocurrió un error al procesar la asignación de empleados.");
       setToast({
-        message: err?.message || "Ocurrió un error al procesar la asignación de empleados.",
+        message: extractErrorMessage(err, "Ocurrió un error al procesar la asignación de empleados."),
         type: "error"
       });
       setSubmitting(false);
@@ -143,16 +147,19 @@ export function AssignProgram() {
       const updatedProgram = await ProgramaService.cambiarCoordinador(id, selectedCoordIds);
       setProgram(updatedProgram);
       setSelectedCoordIds(updatedProgram.coordinadorIds || []);
+      const msg = `Coordinadores actualizados exitosamente (${selectedCoordIds.length} asignado${
+        selectedCoordIds.length !== 1 ? "s" : ""
+      })`;
+      notify.success(msg);
       setToast({
-        message: `Coordinadores actualizados exitosamente (${selectedCoordIds.length} asignado${
-          selectedCoordIds.length !== 1 ? "s" : ""
-        })`,
+        message: msg,
         type: "success"
       });
     } catch (err: any) {
       console.error("Error al actualizar coordinadores:", err);
+      notify.error(err, "Ocurrió un error al actualizar los coordinadores del programa.");
       setToast({
-        message: err?.message || "Ocurrió un error al actualizar los coordinadores del programa.",
+        message: extractErrorMessage(err, "Ocurrió un error al actualizar los coordinadores del programa."),
         type: "error"
       });
     } finally {

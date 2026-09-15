@@ -4,7 +4,7 @@ import { PageHeader, PrimaryBtn, StatusBadge, OutlinedBtn, InputField, Avatar, c
 import { CompanyService } from "../../services/CompanyService";
 import { SecurityAdminService } from "../../services/SecurityAdminService";
 import type { IUser, IRole } from "../../types";
-import { toast } from "sonner";
+import { notify } from "../../shared/utils/notification";
 import { validateEmail, getPasswordErrorMessage } from "../../shared/utils/passwordPolicy";
 import { PasswordRequirements } from "../shared/PasswordRequirements";
 
@@ -77,12 +77,12 @@ function UserDrawer({ rolesDisponibles, onClose, onSuccess }: UserDrawerProps) {
         password: form.password,
         roles: form.roles,
       });
-      toast.success("Usuario creado exitosamente");
+      notify.success("Usuario creado exitosamente");
       onSuccess();
       onClose();
     } catch (err: any) {
       console.error("Error al crear usuario:", err);
-      toast.error(err.message || "Error al crear el usuario en la empresa");
+      notify.error(err, "Error al crear el usuario en la empresa");
     } finally {
       setSaving(false);
     }
@@ -209,7 +209,7 @@ export function CompanyUsers() {
       setAvailableRoles((rolesData || []).filter(r => r.name !== "ROLE_ADMIN" && r.name !== "ROLE_COMPANY"));
     } catch (err: any) {
       console.error("Error al cargar usuarios de la empresa:", err);
-      toast.error("No se pudieron cargar los usuarios de la empresa");
+      notify.error(err, "No se pudieron cargar los usuarios de la empresa");
     } finally {
       setLoading(false);
     }
@@ -239,11 +239,11 @@ export function CompanyUsers() {
   const toggleStatus = async (userId: number) => {
     try {
       await CompanyService.toggleMyCompanyUserStatus(userId);
-      toast.success("Estado del usuario actualizado");
+      notify.success("Estado del usuario actualizado");
       loadData();
     } catch (err: any) {
       console.error("Error al cambiar estado:", err);
-      toast.error(err.message || "Error al cambiar el estado del usuario");
+      notify.error(err, "Error al cambiar el estado del usuario");
     }
   };
 
