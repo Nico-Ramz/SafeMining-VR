@@ -1,12 +1,13 @@
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Check, Users, Search, AlertCircle, RefreshCw, X } from "lucide-react";
+import { Check, Users, Search, AlertCircle, RefreshCw, X, UserCheck } from "lucide-react";
 import { Breadcrumb, PageHeader, PrimaryBtn, OutlinedBtn, Toggle, Avatar, colors, Card, ConfirmModal, Toast } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
 import {
   ProgramaService,
   ProgramaResponseDTO,
-  EmpleadoAsignacionDTO
+  EmpleadoAsignacionDTO,
+  CoordinadorDisponibleDTO
 } from "../../services/ProgramaService";
 
 export function AssignProgram() {
@@ -18,6 +19,9 @@ export function AssignProgram() {
 
   const [program, setProgram] = useState<ProgramaResponseDTO | null>(null);
   const [employees, setEmployees] = useState<EmpleadoAsignacionDTO[]>([]);
+  const [coordinadores, setCoordinadores] = useState<CoordinadorDisponibleDTO[]>([]);
+  const [selectedCoordIds, setSelectedCoordIds] = useState<number[]>([]);
+  const [savingCoordinator, setSavingCoordinator] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,12 +38,28 @@ export function AssignProgram() {
     setLoading(true);
     setError(null);
     try {
-      const [progData, empData] = await Promise.all([
+      const promises: [
+        Promise<ProgramaResponseDTO>,
+        Promise<EmpleadoAsignacionDTO[]>,
+        Promise<CoordinadorDisponibleDTO[]>
+      ] = [
         ProgramaService.getById(id),
-        ProgramaService.getEmpleadosParaAsignacion(id)
-      ]);
+        ProgramaService.getEmpleadosParaAsignacion(id),
+        !isCoordinator && ProgramaService.getCoordinadoresDisponibles
+          ? ProgramaService.getCoordinadoresDisponibles().catch(() => [])
+          : Promise.resolve([])
+      ];
+      const [progData, empData, coordsData] = await Promise.all(promises);
       setProgram(progData);
       setEmployees(empData || []);
+      const activeCoords = coordsData || [];
+      setCoordinadores(activeCoords);
+
+      if (progData?.coordinadorIds && progData.coordinadorIds.length > 0) {
+        setSelectedCoordIds(progData.coordinadorIds);
+      } else if (activeCoords.length > 0) {
+        setSelectedCoordIds([activeCoords[0].id]);
+      }
     } catch (err: any) {
       console.error("Error al cargar datos para asignación:", err);
       setError(err?.message || "Ocurrió un error al cargar la información del programa o los empleados.");
@@ -101,6 +121,42 @@ export function AssignProgram() {
         type: "error"
       });
       setSubmitting(false);
+    }
+  };
+
+  const handleToggleCoord = (coordId: number) => {
+    setSelectedCoordIds(prev =>
+      prev.includes(coordId) ? prev.filter(x => x !== coordId) : [...prev, coordId]
+    );
+  };
+
+  const hasCoordChanges = useMemo(() => {
+    const current = program?.coordinadorIds || [];
+    if (current.length !== selectedCoordIds.length) return true;
+    return selectedCoordIds.some(cid => !current.includes(cid));
+  }, [program?.coordinadorIds, selectedCoordIds]);
+
+  const handleGuardarCoordinadores = async () => {
+    if (!id || selectedCoordIds.length === 0) return;
+    setSavingCoordinator(true);
+    try {
+      const updatedProgram = await ProgramaService.cambiarCoordinador(id, selectedCoordIds);
+      setProgram(updatedProgram);
+      setSelectedCoordIds(updatedProgram.coordinadorIds || []);
+      setToast({
+        message: `Coordinadores actualizados exitosamente (${selectedCoordIds.length} asignado${
+          selectedCoordIds.length !== 1 ? "s" : ""
+        })`,
+        type: "success"
+      });
+    } catch (err: any) {
+      console.error("Error al actualizar coordinadores:", err);
+      setToast({
+        message: err?.message || "Ocurrió un error al actualizar los coordinadores del programa.",
+        type: "error"
+      });
+    } finally {
+      setSavingCoordinator(false);
     }
   };
 
@@ -332,8 +388,129 @@ export function AssignProgram() {
           )}
         </div>
 
-        {/* Columna Derecha: Resumen lateral de asignación */}
-        <div>
+        {/* Columna Derecha: Coordinador y Resumen lateral de asignación */}
+        <div className="space-y-6">
+          {/* Tarjeta de Coordinadores del Programa (Solo Administrador de Empresa) */}
+          {!isCoordinator && (
+            <Card>
+              <div className="flex items-center justify-between mb-3 pb-3 border-b" style={{ borderColor: colors.border }}>
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className="p-2 rounded-xl flex items-center justify-center"
+                    style={{
+                      backgroundColor: `color-mix(in srgb, ${colors.primary} 12%, transparent)`,
+                      color: colors.primary
+                    }}
+                  >
+                    <UserCheck size={18} />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-base" style={{ color: colors.textPrimary }}>
+                      Coordinadores del Programa
+                    </h3>
+                    <p className="text-xs" style={{ color: colors.textSecondary }}>
+                      {selectedCoordIds.length} seleccionado{selectedCoordIds.length !== 1 ? "s" : ""} · {program?.coordinadorIds?.length || 0} asignado{program?.coordinadorIds?.length !== 1 ? "s" : ""}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Lista de coordinadores de la empresa con asignación múltiple */}
+              <div className="space-y-2 max-h-64 overflow-y-auto pr-1 mb-4">
+                {coordinadores.length === 0 ? (
+                  <div className="p-4 rounded-xl border border-dashed text-center" style={{ borderColor: colors.border }}>
+                    <p className="text-xs text-amber-600 font-medium">No se encontraron coordinadores activos en la empresa</p>
+                  </div>
+                ) : (
+                  coordinadores.map(c => {
+                    const isSelected = selectedCoordIds.includes(c.id);
+                    const isCurrentlyAssigned = program?.coordinadorIds?.includes(c.id);
+                    const fullName = `${c.nombre || ""} ${c.apellido || ""}`.trim() || c.username;
+
+                    return (
+                      <div
+                        key={c.id}
+                        onClick={() => handleToggleCoord(c.id)}
+                        className="flex items-center gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all hover:border-primary/50"
+                        style={{
+                          borderColor: isSelected ? colors.primary : colors.border,
+                          backgroundColor: isSelected
+                            ? `color-mix(in srgb, ${colors.primary} 6%, transparent)`
+                            : colors.white,
+                        }}
+                      >
+                        <div className="flex-shrink-0" onClick={e => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => handleToggleCoord(c.id)}
+                            aria-label={`Seleccionar coordinador ${fullName}`}
+                            className="w-4 h-4 rounded cursor-pointer"
+                            style={{ accentColor: colors.primary }}
+                          />
+                        </div>
+
+                        <Avatar name={fullName} size={32} />
+
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold truncate" style={{ color: colors.textPrimary }}>
+                            {fullName}
+                          </p>
+                          <p className="text-[11px] truncate" style={{ color: colors.textSecondary }}>
+                            {c.email || c.username}
+                          </p>
+                        </div>
+
+                        {isCurrentlyAssigned ? (
+                          <span
+                            className="text-[10px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap"
+                            style={{
+                              backgroundColor: `color-mix(in srgb, ${colors.success} 12%, transparent)`,
+                              color: colors.success
+                            }}
+                          >
+                            Asignado
+                          </span>
+                        ) : isSelected ? (
+                          <span
+                            className="text-[10px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap"
+                            style={{
+                              backgroundColor: `color-mix(in srgb, ${colors.primary} 12%, transparent)`,
+                              color: colors.primary
+                            }}
+                          >
+                            Por asignar
+                          </span>
+                        ) : null}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {selectedCoordIds.length === 0 && (
+                <p className="text-xs text-amber-600 font-medium mb-3">
+                  ⚠️ El programa debe tener al menos un coordinador asignado.
+                </p>
+              )}
+
+              <PrimaryBtn
+                onClick={handleGuardarCoordinadores}
+                disabled={savingCoordinator || !hasCoordChanges || selectedCoordIds.length === 0}
+                className="w-full justify-center py-2 text-xs font-semibold shadow-sm"
+              >
+                {savingCoordinator ? (
+                  <span className="flex items-center gap-1.5">
+                    <RefreshCw size={13} className="animate-spin" /> Guardando...
+                  </span>
+                ) : (
+                  `Guardar Coordinadores (${selectedCoordIds.length})`
+                )}
+              </PrimaryBtn>
+            </Card>
+          )}
+
+          {/* Resumen lateral de asignación */}
           <Card className="sticky top-6">
             <div className="flex items-center gap-2 mb-4">
               <Users size={20} style={{ color: colors.primary }} />

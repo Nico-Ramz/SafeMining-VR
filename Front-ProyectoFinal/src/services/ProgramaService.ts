@@ -322,6 +322,13 @@ export const ProgramaService = {
     return apiService.get<CoordinadorDisponibleDTO[]>('/programas/coordinadores-disponibles');
   },
 
+  cambiarCoordinador: async (id: number | string, coordinadorIds: number[] | number): Promise<ProgramaResponseDTO> => {
+    const payload = Array.isArray(coordinadorIds)
+      ? { coordinadorIds }
+      : { coordinadorId: coordinadorIds, coordinadorIds: [coordinadorIds] };
+    return apiService.put<ProgramaResponseDTO>(`/programas/${id}/coordinadores`, payload);
+  },
+
   getCatalogoContenidos: async (): Promise<CatalogoContenidoResponseDTO> => {
     return apiService.get<CatalogoContenidoResponseDTO>('/programas/catalogo-contenidos');
   },

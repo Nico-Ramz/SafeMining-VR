@@ -11,6 +11,7 @@ export function MyCertificates() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [sharingId, setSharingId] = useState<number | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const fetchCertificates = async () => {
@@ -54,27 +55,68 @@ export function MyCertificates() {
   };
 
   const handleShare = async (cert: EmpleadoCertificadoDTO) => {
-    const shareData = {
-      title: `Certificado: ${cert.nombrePrograma}`,
-      text: `¡He completado exitosamente el programa ${cert.nombrePrograma} en SafeMining VR con una puntuación de ${cert.puntuacionFinal}/100!`,
-      url: window.location.href,
-    };
+    setSharingId(cert.idCapacitadoPrograma);
+    try {
+      // Obtenemos el PDF real del backend
+      const blob = await ProgramaService.descargarCertificado(cert.idPrograma, cert.idCapacitado);
+      const safeProgramName = cert.nombrePrograma.replace(/[^a-zA-Z0-9_\-]/g, "_");
+      const fileName = `Certificado_${safeProgramName}.pdf`;
+      const file = new File([blob], fileName, { type: "application/pdf" });
 
-    if (navigator.share) {
-      try {
-        await navigator.share(shareData);
-      } catch (err) {
-        // Ignorar si el usuario canceló el diálogo nativo de compartir
+      // Si el navegador soporta compartir archivos nativamente (Web Share API Level 2)
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: `Certificado: ${cert.nombrePrograma}`,
+            text: `Certificado de aprobación del programa "${cert.nombrePrograma}" en SafeMining VR.`,
+          });
+          setToastMessage("Certificado compartido exitosamente.");
+        } catch (err: any) {
+          // Si el usuario canceló el diálogo nativo (AbortError), no mostramos error
+          if (err?.name !== "AbortError") {
+            console.error("Error al compartir archivo:", err);
+            setToastMessage("No se pudo completar el envío del certificado.");
+          }
+        }
+      } else if (navigator.share) {
+        // Fallback: compartir texto si no soporta archivos directamente
+        try {
+          await navigator.share({
+            title: `Certificado: ${cert.nombrePrograma}`,
+            text: `¡He completado exitosamente el programa "${cert.nombrePrograma}" en SafeMining VR con una puntuación de ${cert.puntuacionFinal}/100!`,
+            url: window.location.href,
+          });
+        } catch (err: any) {
+          if (err?.name !== "AbortError") {
+            console.error("Error al compartir texto:", err);
+          }
+        }
+      } else {
+        // Fallback para navegadores sin Web Share API:
+        // Descargamos el archivo PDF y copiamos el texto informativo al portapapeles
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+
+        try {
+          await navigator.clipboard.writeText(
+            `Certificado SafeMining VR: ${cert.nombrePrograma} - ${user?.name || "Empleado"} (${cert.fechaFinalizacion}) - Nota: ${cert.puntuacionFinal}/100`
+          );
+        } catch (_) {}
+
+        setToastMessage("Se descargó el PDF del certificado y se copió la información para compartir.");
       }
-    } else {
-      try {
-        await navigator.clipboard.writeText(
-          `Certificado de Logro SafeMining VR: ${cert.nombrePrograma} - ${user?.name || "Empleado"} (${cert.fechaFinalizacion}) - Nota: ${cert.puntuacionFinal}/100`
-        );
-        setToastMessage("Información del certificado copiada al portapapeles.");
-      } catch (err) {
-        setToastMessage("No se pudo copiar la información al portapapeles.");
-      }
+    } catch (err: any) {
+      console.error("Error al preparar el certificado para compartir:", err);
+      setToastMessage("Ocurrió un error al preparar el PDF del certificado.");
+    } finally {
+      setSharingId(null);
     }
   };
 
@@ -228,11 +270,16 @@ export function MyCertificates() {
                     <button
                       type="button"
                       title="Compartir Certificado"
+                      disabled={sharingId === cert.idCapacitadoPrograma || isDownloading}
                       onClick={() => handleShare(cert)}
-                      className="p-2.5 rounded-xl border hover:bg-muted transition-colors"
+                      className="p-2.5 rounded-xl border hover:bg-muted transition-colors disabled:opacity-50"
                       style={{ borderColor: colors.border, color: colors.textSecondary }}
                     >
-                      <Share2 size={16} />
+                      {sharingId === cert.idCapacitadoPrograma ? (
+                        <RefreshCw size={16} className="animate-spin" />
+                      ) : (
+                        <Share2 size={16} />
+                      )}
                     </button>
                   </div>
                 </div>

@@ -28,10 +28,29 @@ vi.mock('../services/ProgramaService', () => ({
   ProgramaService: {
     getById: vi.fn(),
     getEmpleadosParaAsignacion: vi.fn(),
+    getCoordinadoresDisponibles: vi.fn(),
+    cambiarCoordinador: vi.fn(),
     asignarEmpleados: vi.fn(),
     asignarEmpleadosMasivo: vi.fn(),
   },
 }));
+
+const mockCoordinadores = [
+  {
+    id: 1,
+    nombre: 'Lucía',
+    apellido: 'Méndez',
+    email: 'lucia@andina.com',
+    username: 'lucia',
+  },
+  {
+    id: 2,
+    nombre: 'Pablo',
+    apellido: 'Romero',
+    email: 'pablo@andina.com',
+    username: 'pablo',
+  },
+];
 
 const mockProgram: ProgramaResponseDTO = {
   idPrograma: 1,
@@ -97,6 +116,12 @@ describe('AssignProgram Component (HU-100 & HU-101: Asignación Individual y Mas
       empleadosAsignadosIds: [101, 103],
       empleadosOmitidosIds: [102],
       mensaje: '2 empleados asignados exitosamente al programa.',
+    });
+    vi.mocked(ProgramaService.getCoordinadoresDisponibles).mockResolvedValue(mockCoordinadores);
+    vi.mocked(ProgramaService.cambiarCoordinador).mockResolvedValue({
+      ...mockProgram,
+      coordinadorIds: [2],
+      coordinadorNombres: ['Pablo Romero'],
     });
   });
 
@@ -306,5 +331,56 @@ describe('AssignProgram Component (HU-100 & HU-101: Asignación Individual y Mas
     // Botón asignar permanece deshabilitado
     const assignBtn = screen.getByRole('button', { name: /^Asignar/i });
     expect(assignBtn).toBeDisabled();
+  });
+
+  it('HU-Coord CA1: Muestra la tarjeta de Coordinadores del Programa para ROLE_COMPANY y permite asignar/desasignar múltiples coordinadores', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <AssignProgram />
+      </MemoryRouter>
+    );
+
+    // Verifica que se renderice la tarjeta de coordinadores
+    expect(await screen.findByText('Coordinadores del Programa')).toBeInTheDocument();
+    expect(screen.getByText('Lucía Méndez')).toBeInTheDocument();
+    expect(screen.getByText('Pablo Romero')).toBeInTheDocument();
+
+    // Checkboxes de los coordinadores
+    const luciaCheckbox = screen.getByLabelText(/Seleccionar coordinador Lucía Méndez/i);
+    const pabloCheckbox = screen.getByLabelText(/Seleccionar coordinador Pablo Romero/i);
+
+    // Lucía está asignada inicialmente
+    expect(luciaCheckbox).toBeChecked();
+    expect(pabloCheckbox).not.toBeChecked();
+
+    // El botón está deshabilitado si no hay cambios
+    const saveBtn = screen.getByRole('button', { name: /Guardar Coordinadores/i });
+    expect(saveBtn).toBeDisabled();
+
+    // Marcamos también a Pablo Romero (asignación múltiple)
+    await user.click(pabloCheckbox);
+    expect(pabloCheckbox).toBeChecked();
+    expect(saveBtn).not.toBeDisabled();
+
+    // Hacemos clic en guardar coordinadores
+    await user.click(saveBtn);
+
+    // Verifica que se haya llamado a cambiarCoordinador con ambos IDs [1, 2]
+    expect(ProgramaService.cambiarCoordinador).toHaveBeenCalledWith('1', [1, 2]);
+    expect(await screen.findByText(/Coordinadores actualizados exitosamente/i)).toBeInTheDocument();
+  });
+
+  it('HU-Coord CA2: No muestra la tarjeta de Coordinadores del Programa si el usuario es ROLE_COORDINATOR', async () => {
+    mockCurrentRole = 'ROLE_COORDINATOR';
+    render(
+      <MemoryRouter>
+        <AssignProgram />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Asignar Programa');
+    expect(screen.queryByText('Coordinadores del Programa')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Guardar Coordinadores/i })).not.toBeInTheDocument();
   });
 });
