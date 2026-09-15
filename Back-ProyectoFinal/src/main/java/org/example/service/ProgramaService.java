@@ -45,6 +45,7 @@ public class ProgramaService {
     private final CapacitadoProgramaService capacitadoProgramaService;
     private final ProgresoProgramaService progresoProgramaService;
     private final CertificadoService certificadoService;
+    private final UsuarioProgramaArchivadoRepository usuarioProgramaArchivadoRepository;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("d MMM, yyyy", Locale.forLanguageTag("es-ES"));
 
@@ -114,7 +115,7 @@ public class ProgramaService {
         }
 
         List<ProgramaCardResponseDTO> cards = programasPage.getContent().stream()
-                .map(this::mapToCardDTO)
+                .map(p -> mapToCardDTO(p, currentUser.getId()))
                 .filter(dto -> filterByCompletionLogic(dto, statusFilter))
                 .collect(Collectors.toList());
 
@@ -128,19 +129,32 @@ public class ProgramaService {
         if ("borrador".equalsIgnoreCase(filter) || "draft".equalsIgnoreCase(filter)) {
             return "BORRADOR";
         }
-        if ("activo".equalsIgnoreCase(filter) || "active".equalsIgnoreCase(filter)) {
-            return "ACTIVO";
-        }
         if ("cerrado".equalsIgnoreCase(filter) || "closed".equalsIgnoreCase(filter)) {
             return "CERRADO";
         }
-        if ("completado".equalsIgnoreCase(filter) || "completed".equalsIgnoreCase(filter)) {
-            return "COMPLETADO";
+        if ("archivado".equalsIgnoreCase(filter) || "archived".equalsIgnoreCase(filter)) {
+            return "CERRADO";
+        }
+        // Para "activo", "completado" y "vencido", no restringir en la consulta SQL
+        // para permitir el cálculo dinámico según inscritos, progreso y fechas.
+        if ("activo".equalsIgnoreCase(filter) || "active".equalsIgnoreCase(filter)
+                || "completado".equalsIgnoreCase(filter) || "completed".equalsIgnoreCase(filter)
+                || "vencido".equalsIgnoreCase(filter) || "expired".equalsIgnoreCase(filter)) {
+            return null;
         }
         return filter.toUpperCase();
     }
 
     private boolean filterByCompletionLogic(ProgramaCardResponseDTO dto, String filter) {
+        boolean isArchived = Boolean.TRUE.equals(dto.getIsArchived());
+        if ("archivado".equalsIgnoreCase(filter) || "archived".equalsIgnoreCase(filter)) {
+            return isArchived;
+        }
+        // Para cualquier otra pestaña (todos, activo, cerrado, vencido, etc.),
+        // si este usuario lo archivó, se oculta de esta vista:
+        if (isArchived) {
+            return false;
+        }
         if (filter == null || filter.isBlank() || "todos".equalsIgnoreCase(filter)) {
             return true;
         }
@@ -148,13 +162,29 @@ public class ProgramaService {
             return "activo".equalsIgnoreCase(dto.getStatus());
         }
         if ("completado".equalsIgnoreCase(filter) || "completed".equalsIgnoreCase(filter)) {
-            return dto.getCompletion() != null && dto.getCompletion() == 100;
+            return "completado".equalsIgnoreCase(dto.getStatus()) || (dto.getCompletion() != null && dto.getCompletion() == 100);
+        }
+        if ("vencido".equalsIgnoreCase(filter) || "expired".equalsIgnoreCase(filter)) {
+            return "vencido".equalsIgnoreCase(dto.getStatus()) || Boolean.TRUE.equals(dto.getIsExpired());
+        }
+        if ("borrador".equalsIgnoreCase(filter) || "draft".equalsIgnoreCase(filter)) {
+            return "borrador".equalsIgnoreCase(dto.getStatus());
+        }
+        if ("cerrado".equalsIgnoreCase(filter) || "closed".equalsIgnoreCase(filter)) {
+            return "cerrado".equalsIgnoreCase(dto.getStatus());
         }
         return true;
     }
 
     private ProgramaCardResponseDTO mapToCardDTO(Programa p) {
+        return mapToCardDTO(p, null);
+    }
+
+    private ProgramaCardResponseDTO mapToCardDTO(Programa p, Long currentUserId) {
         String codigoEstado = p.getEstadoPrograma() != null ? p.getEstadoPrograma().getCodigoEstadoPrograma() : "BORRADOR";
+        if ("ARCHIVADO".equalsIgnoreCase(codigoEstado)) {
+            codigoEstado = "CERRADO";
+        }
         String status = codigoEstado.toLowerCase();
 
         int simCount = (int) p.getProgramaCapacitaciones().stream()
@@ -171,8 +201,29 @@ public class ProgramaService {
         );
 
         int completion = enrolled > 0 ? (int) Math.round(((double) completed / enrolled) * 100) : 0;
-        if (enrolled > 0 && completed == enrolled && "activo".equalsIgnoreCase(status)) {
-            status = "completado";
+
+        boolean isDraft = "borrador".equalsIgnoreCase(status);
+        boolean isClosed = "cerrado".equalsIgnoreCase(status);
+        boolean isArchived = currentUserId != null && usuarioProgramaArchivadoRepository.existsByUsuarioIdAndProgramaIdPrograma(currentUserId, p.getIdPrograma());
+
+        LocalDate today = LocalDate.now();
+        boolean isExpired = p.getFechaFinEstimadaPrograma() != null
+                && today.isAfter(p.getFechaFinEstimadaPrograma())
+                && !isClosed
+                && !isDraft;
+
+        // Si no está cerrado ni en borrador:
+        // - Si el plazo está vencido, su etiqueta única de estado es "vencido"
+        // - Si todos completaron (100%), figura como "completado"
+        // - Si está en curso sin vencer, figura como "activo"
+        if (!isDraft && !isClosed) {
+            if (isExpired) {
+                status = "vencido";
+            } else if (enrolled > 0 && completed == enrolled) {
+                status = "completado";
+            } else {
+                status = "activo";
+            }
         }
 
         String coordinatorStr = p.getCoordinadorProgramas().stream()
@@ -202,11 +253,17 @@ public class ProgramaService {
         String startStr = p.getFechaInicioPrograma() != null ? p.getFechaInicioPrograma().format(DATE_FORMATTER) : "-";
         String endStr = p.getFechaFinEstimadaPrograma() != null ? p.getFechaFinEstimadaPrograma().format(DATE_FORMATTER) : "-";
 
-        boolean isDraft = "borrador".equalsIgnoreCase(status);
         boolean isActive = "activo".equalsIgnoreCase(status);
-        boolean isClosed = "cerrado".equalsIgnoreCase(status);
         boolean hasAttempts = tieneIntentos(p.getIdPrograma());
-        boolean canEdit = !isClosed && !hasAttempts;
+        // Se permite edición completa en wizard si es borrador, O si está activo pero ningún capacitado ha rendido intentos aún
+        boolean canEdit = isDraft || (isActive && !hasAttempts);
+        // Extender plazo solo para programas que no admiten edición completa (con intentos, vencidos o completados)
+        boolean canExtend = !isDraft && !isClosed && !canEdit;
+        boolean canDelete = isDraft; // REGLA ESTRICTA: Solo programas en Borrador se pueden eliminar
+        boolean canArchive = isClosed && !isArchived; // Programas cerrados se pueden archivar por este usuario
+        boolean canUnarchive = isClosed && isArchived; // Programas archivados se pueden desarchivar por este usuario
+        String rawStartStr = p.getFechaInicioPrograma() != null ? p.getFechaInicioPrograma().toString() : null;
+        String rawEndStr = p.getFechaFinEstimadaPrograma() != null ? p.getFechaFinEstimadaPrograma().toString() : null;
 
         return ProgramaCardResponseDTO.builder()
                 .id(p.getIdPrograma())
@@ -220,14 +277,25 @@ public class ProgramaService {
                 .completion(completion)
                 .startDate(startStr)
                 .endDate(endStr)
+                .rawStartDate(rawStartStr)
+                .rawEndDate(rawEndStr)
                 .hasAttempts(hasAttempts)
                 .canEdit(canEdit)
+                .canExtend(canExtend)
                 .canAssign(!isClosed && !isDraft)
-                .canClose(isActive)
+                .canClose(isActive || "completado".equalsIgnoreCase(status) || "vencido".equalsIgnoreCase(status))
                 .canClone(true)
-                .canViewProgress(true)
+                .canViewProgress(!isDraft)
+                .canDelete(canDelete)
+                .canArchive(canArchive)
+                .canUnarchive(canUnarchive)
+                .isArchived(isArchived)
+                .isExpired(isExpired)
                 .build();
     }
+
+
+
 
     // =========================================================================
     // 2. OBTENER DETALLE COMPLETO DE UN PROGRAMA (HU-081, HU-084)
@@ -316,8 +384,10 @@ public class ProgramaService {
 
         String estado = p.getEstadoPrograma() != null ? p.getEstadoPrograma().getCodigoEstadoPrograma().toLowerCase() : "borrador";
         boolean isClosed = "cerrado".equalsIgnoreCase(estado);
+        boolean isDraft = "borrador".equalsIgnoreCase(estado);
+        boolean isActive = "activo".equalsIgnoreCase(estado);
         boolean hasAttempts = tieneIntentos(p.getIdPrograma());
-        boolean canEdit = !isClosed && !hasAttempts;
+        boolean canEdit = isDraft || (isActive && !hasAttempts);
 
         return ProgramaResponseDTO.builder()
                 .idPrograma(p.getIdPrograma())
@@ -609,9 +679,11 @@ public class ProgramaService {
         Programa p = programaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Programa no encontrado con ID: " + id));
 
-        if (!"ACTIVO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma())) {
-            throw new IllegalStateException("Solo se pueden cerrar programas que se encuentren en estado Activo.");
+        String cod = p.getEstadoPrograma() != null ? p.getEstadoPrograma().getCodigoEstadoPrograma() : "";
+        if (!"ACTIVO".equalsIgnoreCase(cod) && !"COMPLETADO".equalsIgnoreCase(cod) && !"VENCIDO".equalsIgnoreCase(cod)) {
+            throw new IllegalStateException("Solo se pueden cerrar programas que se encuentren en estado Activo, Completado o Vencido.");
         }
+
 
         p.setEstadoPrograma(obtenerEstado("CERRADO"));
         p.setFechaCierrePrograma(now);
@@ -647,12 +719,105 @@ public class ProgramaService {
             }
         }
 
+        String estadoCod = p.getEstadoPrograma() != null ? p.getEstadoPrograma().getCodigoEstadoPrograma() : "";
+        if (!"BORRADOR".equalsIgnoreCase(estadoCod)) {
+            throw new IllegalStateException("Solo se pueden eliminar programas en estado Borrador. Los programas cerrados deben ser archivados.");
+        }
+
         LocalDateTime now = LocalDateTime.now();
         p.setFechaBajaPrograma(now);
         p.setFechaModPrograma(now);
         programaRepository.save(p);
         log.info("Programa #{} dado de baja lógicamente por {}", id, currentUser.getUsername());
     }
+
+    @Transactional
+    public ProgramaResponseDTO archivarPrograma(Long id, Authentication authentication) {
+        Programa p = programaRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Programa no encontrado con ID: " + id));
+
+        AppUser currentUser = getCurrentUser(authentication);
+
+        String cod = p.getEstadoPrograma() != null ? p.getEstadoPrograma().getCodigoEstadoPrograma() : "";
+        if (!"CERRADO".equalsIgnoreCase(cod) && !"ARCHIVADO".equalsIgnoreCase(cod)) {
+            throw new IllegalStateException("Solo se pueden archivar programas que se encuentren en estado Cerrado.");
+        }
+
+        // Si el estado en BD estaba como ARCHIVADO (de pruebas previas), normalizar a CERRADO
+        if ("ARCHIVADO".equalsIgnoreCase(cod)) {
+            p.setEstadoPrograma(obtenerEstado("CERRADO"));
+            p.setFechaModPrograma(LocalDateTime.now());
+            p = programaRepository.save(p);
+        }
+
+        if (!usuarioProgramaArchivadoRepository.existsByUsuarioIdAndProgramaIdPrograma(currentUser.getId(), p.getIdPrograma())) {
+            UsuarioProgramaArchivado upa = UsuarioProgramaArchivado.builder()
+                    .usuario(currentUser)
+                    .programa(p)
+                    .fechaArchivado(LocalDateTime.now())
+                    .build();
+            usuarioProgramaArchivadoRepository.save(upa);
+        }
+
+        log.info("Programa #{} archivado exitosamente para el usuario {}", id, currentUser.getUsername());
+        return mapToResponseDTO(p);
+    }
+
+    @Transactional
+    public ProgramaResponseDTO desarchivarPrograma(Long id, Authentication authentication) {
+        Programa p = programaRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Programa no encontrado con ID: " + id));
+
+        AppUser currentUser = getCurrentUser(authentication);
+
+        usuarioProgramaArchivadoRepository.deleteByUsuarioIdAndProgramaIdPrograma(currentUser.getId(), p.getIdPrograma());
+        log.info("Programa #{} desarchivado exitosamente para el usuario {}", id, currentUser.getUsername());
+        return mapToResponseDTO(p);
+    }
+
+    @Transactional
+    public ProgramaResponseDTO extenderPlazo(Long id, ProgramaFechasDTO dto, Authentication authentication) {
+        Programa p = programaRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Programa no encontrado con ID: " + id));
+
+        AppUser currentUser = getCurrentUser(authentication);
+        if (isUserCoordinator(currentUser)) {
+            boolean isAssigned = p.getCoordinadorProgramas().stream()
+                    .anyMatch(cp -> cp.getFechaBajaCP() == null && cp.getCoordinador() != null &&
+                            cp.getCoordinador().getUsuario() != null &&
+                            cp.getCoordinador().getUsuario().getId().equals(currentUser.getId()));
+            boolean isCreator = p.getCreadoPor() != null && p.getCreadoPor().getId().equals(currentUser.getId());
+            if (!isAssigned && !isCreator) {
+                throw new SecurityException("No tiene permisos para modificar los plazos de este programa.");
+            }
+        }
+
+        String cod = p.getEstadoPrograma() != null ? p.getEstadoPrograma().getCodigoEstadoPrograma() : "";
+        if ("CERRADO".equalsIgnoreCase(cod) || "ARCHIVADO".equalsIgnoreCase(cod)) {
+            throw new IllegalStateException("No se puede extender el plazo de un programa cerrado o archivado.");
+        }
+
+        if (dto == null || dto.getFechaFinEstimadaPrograma() == null) {
+            throw new IllegalArgumentException("La fecha de finalización estimada es obligatoria para extender el plazo.");
+        }
+
+        LocalDate fechaInicio = dto.getFechaInicioPrograma() != null ? dto.getFechaInicioPrograma() : p.getFechaInicioPrograma();
+        if (fechaInicio != null && dto.getFechaFinEstimadaPrograma().isBefore(fechaInicio)) {
+            throw new IllegalArgumentException("La fecha de finalización no puede ser anterior a la fecha de inicio.");
+        }
+
+        if (dto.getFechaInicioPrograma() != null) {
+            p.setFechaInicioPrograma(dto.getFechaInicioPrograma());
+        }
+        p.setFechaFinEstimadaPrograma(dto.getFechaFinEstimadaPrograma());
+        p.setFechaModPrograma(LocalDateTime.now());
+
+        Programa guardado = programaRepository.save(p);
+        log.info("Plazo del programa #{} extendido exitosamente hasta {} por usuario {}", id, dto.getFechaFinEstimadaPrograma(), currentUser.getUsername());
+        return mapToResponseDTO(guardado);
+    }
+
+
 
     // =========================================================================
     // 7. CLONAR PROGRAMA (F3-RF08, HU-080)
@@ -1046,13 +1211,14 @@ public class ProgramaService {
                 Capacitacion cap = capacitacionRepository.findById(item.getId())
                         .orElseThrow(() -> new IllegalArgumentException("Simulación no encontrada con ID: " + item.getId()));
 
+                boolean esOblig = item.getEsObligatorio() != null ? item.getEsObligatorio() : true;
                 ProgramaCapacitacion pc = ProgramaCapacitacion.builder()
                         .programa(programa)
                         .capacitacion(cap)
                         .ordenPC(orden)
                         .maxIntentosPC(item.getMaxIntentos() != null ? item.getMaxIntentos() : 3)
-                        .obligatoriaPC(item.getEsObligatorio() != null ? item.getEsObligatorio() : true)
-                        .ponderacionCapacitacion(item.getPonderacion() != null ? item.getPonderacion() : 100.0f)
+                        .obligatoriaPC(esOblig)
+                        .ponderacionCapacitacion(esOblig ? (item.getPonderacion() != null ? item.getPonderacion() : 100.0f) : 0.0f)
                         .umbralCapacitacion(item.getNotaMinima() != null ? item.getNotaMinima() : (cap.getUmbralAprobacionCapacitacion() != null ? cap.getUmbralAprobacionCapacitacion() : 75.0f))
                         .fechaAltaPC(now)
                         .usuarioAltaPC(user)
@@ -1068,12 +1234,12 @@ public class ProgramaService {
                         }
                         if (oc != null) {
                             ObjetivosCapacitacionPrograma ocp = ObjetivosCapacitacionPrograma.builder()
-                                    .programaCapacitacion(pcGuardado)
-                                    .objetivosCapacitacion(oc)
-                                    .pesoObjetivoCapacitacionPrograma(objDTO.getPeso() != null ? objDTO.getPeso() : (oc.getPesoObjetivoDefault() != null ? oc.getPesoObjetivoDefault() : 0.0f))
-                                    .esObligatorio(objDTO.getEsObligatorio() != null ? objDTO.getEsObligatorio() : true)
-                                    .fechaAltaOCP(now)
-                                    .build();
+                                     .programaCapacitacion(pcGuardado)
+                                     .objetivosCapacitacion(oc)
+                                     .pesoObjetivoCapacitacionPrograma(objDTO.getPeso() != null ? objDTO.getPeso() : (oc.getPesoObjetivoDefault() != null ? oc.getPesoObjetivoDefault() : 0.0f))
+                                     .esObligatorio(objDTO.getEsObligatorio() != null ? objDTO.getEsObligatorio() : true)
+                                     .fechaAltaOCP(now)
+                                     .build();
                             objetivosCapacitacionProgramaRepository.save(ocp);
                         }
                     }
@@ -1096,14 +1262,15 @@ public class ProgramaService {
                 Examen ex = examenRepository.findById(item.getId())
                         .orElseThrow(() -> new IllegalArgumentException("Examen no encontrado con ID: " + item.getId()));
 
+                boolean esOblig = item.getEsObligatorio() != null ? item.getEsObligatorio() : true;
                 ProgramaExamen pe = ProgramaExamen.builder()
                         .programa(programa)
                         .examen(ex)
                         .ordenProgramaExamen(orden)
                         .maxIntentosProgramaExamen(item.getMaxIntentos() != null ? item.getMaxIntentos() : 3)
                         .notaMinimaProgramaExamen(item.getNotaMinima() != null ? item.getNotaMinima() : 75.0f)
-                        .obligatorioProgramaExamen(item.getEsObligatorio() != null ? item.getEsObligatorio() : true)
-                        .ponderacionExamen(item.getPonderacion() != null ? item.getPonderacion() : 100.0f)
+                        .obligatorioProgramaExamen(esOblig)
+                        .ponderacionExamen(esOblig ? (item.getPonderacion() != null ? item.getPonderacion() : 100.0f) : 0.0f)
                         .fechaAltaPE(now)
                         .build();
 

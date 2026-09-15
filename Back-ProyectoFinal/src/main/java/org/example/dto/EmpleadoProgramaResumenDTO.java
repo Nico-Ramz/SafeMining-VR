@@ -23,4 +23,5 @@ public class EmpleadoProgramaResumenDTO {
     private Boolean isClosed;
     private Boolean alertaDias; // true if <= 7 days
     private Boolean alertaUrgente; // true if <= 3 days
+    private Boolean isArchived;
 }

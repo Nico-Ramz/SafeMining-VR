@@ -146,6 +146,32 @@ public class ProgramaController {
         return ResponseEntity.ok(programaService.cerrarPrograma(id, authentication));
     }
 
+    @RequestMapping(value = "/{id:[0-9]+}/archivar", method = {RequestMethod.POST, RequestMethod.PATCH})
+    public ResponseEntity<ProgramaResponseDTO> archivarPrograma(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(programaService.archivarPrograma(id, authentication));
+    }
+
+    @RequestMapping(value = "/{id:[0-9]+}/desarchivar", method = {RequestMethod.POST, RequestMethod.PATCH})
+    public ResponseEntity<ProgramaResponseDTO> desarchivarPrograma(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(programaService.desarchivarPrograma(id, authentication));
+    }
+
+    @RequestMapping(value = "/{id:[0-9]+}/extender-plazo", method = {RequestMethod.POST, RequestMethod.PATCH})
+    public ResponseEntity<ProgramaResponseDTO> extenderPlazo(
+            @PathVariable Long id,
+            @RequestBody ProgramaFechasDTO dto,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(programaService.extenderPlazo(id, dto, authentication));
+    }
+
+
     @PostMapping("/{id:[0-9]+}/clonar")
     public ResponseEntity<ProgramaResponseDTO> clonarPrograma(
             @PathVariable Long id,

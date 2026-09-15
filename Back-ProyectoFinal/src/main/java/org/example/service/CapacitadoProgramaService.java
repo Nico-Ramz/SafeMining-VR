@@ -27,6 +27,7 @@ public class CapacitadoProgramaService {
     private final ProgramaRepository programaRepository;
     private final CapacitadoProgramaRepository capacitadoProgramaRepository;
     private final EstadoCapacitadoProgramaRepository estadoCapacitadoProgramaRepository;
+    private final EstadoProgramaRepository estadoProgramaRepository;
     private final CapacitadoRepository capacitadoRepository;
     private final UserRepository userRepository;
     private final NotificacionesRepository notificacionesRepository;
@@ -237,6 +238,13 @@ public class CapacitadoProgramaService {
 
         String mensaje;
         if (!asignados.isEmpty()) {
+            if (programa.getEstadoPrograma() != null
+                    && "COMPLETADO".equalsIgnoreCase(programa.getEstadoPrograma().getCodigoEstadoPrograma())) {
+                programa.setEstadoPrograma(obtenerEstadoPrograma("ACTIVO"));
+                programaRepository.save(programa);
+                log.info("Programa #{} reactivado a ACTIVO tras la asignación de nuevos empleados", programaId);
+            }
+
             mensaje = asignados.size() + " empleado" + (asignados.size() != 1 ? "s" : "") +
                     " asignado" + (asignados.size() != 1 ? "s" : "") + " exitosamente al programa.";
             if (!omitidos.isEmpty()) {
@@ -498,4 +506,13 @@ public class CapacitadoProgramaService {
         return user.getRoles().stream()
                 .anyMatch(r -> "ROLE_USER".equalsIgnoreCase(r.getName()) || "USER".equalsIgnoreCase(r.getName()));
     }
+
+    private EstadoPrograma obtenerEstadoPrograma(String codigo) {
+        return estadoProgramaRepository.findByCodigoEstadoPrograma(codigo)
+                .orElseGet(() -> estadoProgramaRepository.save(EstadoPrograma.builder()
+                        .codigoEstadoPrograma(codigo)
+                        .nombreEstadoPrograma(codigo)
+                        .build()));
+    }
 }
+

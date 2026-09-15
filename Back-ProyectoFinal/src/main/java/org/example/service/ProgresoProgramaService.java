@@ -34,6 +34,7 @@ public class ProgresoProgramaService {
     private final IntentoExamenCapacitadoRepository intentoExamenCapacitadoRepository;
     private final IntentoCapacitacionCapacitadoRepository intentoCapacitacionCapacitadoRepository;
     private final EmailService emailService;
+    private final UsuarioProgramaArchivadoRepository usuarioProgramaArchivadoRepository;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("d MMM, yyyy", Locale.forLanguageTag("es-ES"));
 
@@ -60,8 +61,13 @@ public class ProgresoProgramaService {
         boolean algunObligatorioAgotado = false;
         int totalIntentosRealizados = 0;
 
-        List<Float> notasExamenes = new ArrayList<>();
-        List<Float> notasSimulaciones = new ArrayList<>();
+        List<Float> notasExamenesObligatorios = new ArrayList<>();
+        List<Float> notasSimulacionesObligatorias = new ArrayList<>();
+        List<Float> todasNotasRendidas = new ArrayList<>();
+
+        float sumaPonderada = 0.0f;
+        float sumaPesos = 0.0f;
+        List<Float> notasObligatoriasSimples = new ArrayList<>();
 
         if (p.getProgramaExamenes() != null) {
             for (ProgramaExamen pe : p.getProgramaExamenes()) {
@@ -95,7 +101,20 @@ public class ProgresoProgramaService {
                         }
                     }
 
-                    if (mejorNota != null) notasExamenes.add(mejorNota);
+                    if (mejorNota != null) {
+                        todasNotasRendidas.add(mejorNota);
+                        if (oblig) {
+                            notasExamenesObligatorios.add(mejorNota);
+                            notasObligatoriasSimples.add(mejorNota);
+                            float peso = (pe.getPonderacionExamen() != null && pe.getPonderacionExamen() > 0)
+                                    ? pe.getPonderacionExamen() : 0.0f;
+                            if (peso > 0) {
+                                sumaPonderada += mejorNota * peso;
+                                sumaPesos += peso;
+                            }
+                        }
+                    }
+
                     if (aprobado) {
                         if (oblig) obligatoriosAprobados++;
                     } else if (nroIntentos >= maxIntentos) {
@@ -128,15 +147,29 @@ public class ProgresoProgramaService {
                                 if (mejorNota == null || puntaje > mejorNota) {
                                     mejorNota = puntaje;
                                 }
-                                if (icc.getEstadoIntentoCapacitacionCapacitado() != null &&
-                                        "APROBADO".equalsIgnoreCase(icc.getEstadoIntentoCapacitacionCapacitado().getCodigoEstadoIntentoCC())) {
+                                float umbralMinimo = pc.getUmbralCapacitacion() != null ? pc.getUmbralCapacitacion() : 75.0f;
+                                if (puntaje >= umbralMinimo || (icc.getEstadoIntentoCapacitacionCapacitado() != null &&
+                                        "APROBADO".equalsIgnoreCase(icc.getEstadoIntentoCapacitacionCapacitado().getCodigoEstadoIntentoCC()))) {
                                     aprobado = true;
                                 }
                             }
                         }
                     }
 
-                    if (mejorNota != null) notasSimulaciones.add(mejorNota);
+                    if (mejorNota != null) {
+                        todasNotasRendidas.add(mejorNota);
+                        if (oblig) {
+                            notasSimulacionesObligatorias.add(mejorNota);
+                            notasObligatoriasSimples.add(mejorNota);
+                            float peso = (pc.getPonderacionCapacitacion() != null && pc.getPonderacionCapacitacion() > 0)
+                                    ? pc.getPonderacionCapacitacion() : 0.0f;
+                            if (peso > 0) {
+                                sumaPonderada += mejorNota * peso;
+                                sumaPesos += peso;
+                            }
+                        }
+                    }
+
                     if (aprobado) {
                         if (oblig) obligatoriosAprobados++;
                     } else if (nroIntentos >= maxIntentos) {
@@ -146,22 +179,34 @@ public class ProgresoProgramaService {
             }
         }
 
-        if (!notasExamenes.isEmpty()) {
+        if (!notasExamenesObligatorios.isEmpty()) {
             float suma = 0.0f;
-            for (Float n : notasExamenes) suma += n;
-            cp.setNotaExamen(Math.round((suma / notasExamenes.size()) * 10.0f) / 10.0f);
+            for (Float n : notasExamenesObligatorios) suma += n;
+            cp.setNotaExamen(Math.round((suma / notasExamenesObligatorios.size()) * 10.0f) / 10.0f);
+        } else {
+            cp.setNotaExamen(null);
         }
-        if (!notasSimulaciones.isEmpty()) {
+
+        if (!notasSimulacionesObligatorias.isEmpty()) {
             float suma = 0.0f;
-            for (Float n : notasSimulaciones) suma += n;
-            cp.setNotaSimulacion(Math.round((suma / notasSimulaciones.size()) * 10.0f) / 10.0f);
+            for (Float n : notasSimulacionesObligatorias) suma += n;
+            cp.setNotaSimulacion(Math.round((suma / notasSimulacionesObligatorias.size()) * 10.0f) / 10.0f);
+        } else {
+            cp.setNotaSimulacion(null);
         }
 
         float notaFinal = 0.0f;
-        if (cp.getNotaExamen() != null && cp.getNotaSimulacion() != null) {
-            notaFinal = Math.round(((cp.getNotaExamen() + cp.getNotaSimulacion()) / 2.0f) * 10.0f) / 10.0f;
-        } else if (cp.getNotaExamen() != null) notaFinal = cp.getNotaExamen();
-        else if (cp.getNotaSimulacion() != null) notaFinal = cp.getNotaSimulacion();
+        if (sumaPesos > 0) {
+            notaFinal = Math.round((sumaPonderada / sumaPesos) * 10.0f) / 10.0f;
+        } else if (!notasObligatoriasSimples.isEmpty()) {
+            float s = 0.0f;
+            for (Float n : notasObligatoriasSimples) s += n;
+            notaFinal = Math.round((s / notasObligatoriasSimples.size()) * 10.0f) / 10.0f;
+        } else if (totalObligatorios == 0 && !todasNotasRendidas.isEmpty()) {
+            float s = 0.0f;
+            for (Float n : todasNotasRendidas) s += n;
+            notaFinal = Math.round((s / todasNotasRendidas.size()) * 10.0f) / 10.0f;
+        }
         cp.setNotaFinalCapacitadoP(notaFinal);
 
         if (totalObligatorios > 0 && obligatoriosAprobados == totalObligatorios) {
@@ -568,10 +613,11 @@ public class ProgresoProgramaService {
                 LocalDate today = LocalDate.now();
                 boolean noIniciado = p.getFechaInicioPrograma() != null && today.isBefore(p.getFechaInicioPrograma());
                 boolean finalizado = p.getFechaFinEstimadaPrograma() != null && today.isAfter(p.getFechaFinEstimadaPrograma());
-                boolean isClosed = p.getEstadoPrograma() != null && "CERRADO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma());
+                boolean isClosed = p.getEstadoPrograma() != null && ("CERRADO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma()) || "ARCHIVADO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma()));
                 if (isClosed && !esCompletado) {
                     nombreEstado = "Cerrado";
                 }
+                boolean isArchived = currentUser != null && usuarioProgramaArchivadoRepository.existsByUsuarioIdAndProgramaIdPrograma(currentUser.getId(), p.getIdPrograma());
                 boolean alertaDias = diasRestantes != null && diasRestantes <= 7 && diasRestantes >= 0;
                 boolean alertaUrgente = diasRestantes != null && diasRestantes <= 3 && diasRestantes >= 0;
 
@@ -589,6 +635,7 @@ public class ProgresoProgramaService {
                         .noIniciadoPorFecha(noIniciado)
                         .finalizadoPorFecha(finalizado)
                         .isClosed(isClosed)
+                        .isArchived(isArchived)
                         .alertaDias(alertaDias)
                         .alertaUrgente(alertaUrgente)
                         .build());
@@ -628,7 +675,7 @@ public class ProgresoProgramaService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Programa dado de baja o no disponible.");
         }
 
-        boolean isProgramClosed = p.getEstadoPrograma() != null && "CERRADO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma());
+        boolean isProgramClosed = p.getEstadoPrograma() != null && ("CERRADO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma()) || "ARCHIVADO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma()));
         String nombreEstado = cp.getEstadoCapacitadoPrograma() != null
                 ? cp.getEstadoCapacitadoPrograma().getNombreEstadoCP()
                 : "No iniciado";

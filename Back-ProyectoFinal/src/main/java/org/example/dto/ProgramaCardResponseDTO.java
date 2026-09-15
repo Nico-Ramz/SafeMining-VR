@@ -28,4 +28,15 @@ public class ProgramaCardResponseDTO {
     private Boolean canClose;
     private Boolean canClone;
     private Boolean canViewProgress;
+    private Boolean canDelete;
+    private Boolean isExpired;
+    private Boolean canArchive;
+    private Boolean canUnarchive;
+    private Boolean canExtend;
+    private Boolean isArchived;
+    private String rawStartDate;
+    private String rawEndDate;
 }
+
+
+
