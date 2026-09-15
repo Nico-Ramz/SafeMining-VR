@@ -6,12 +6,11 @@ import {
   colors,
   Card,
   PrimaryBtn,
-  Toast,
 } from "../shared";
+import { notify } from "../../shared/utils/notification";
 
 export function Configuration() {
   const [activeTab, setActiveTab] = useState("general");
-  const [toast, setToast] = useState<string | null>(null);
 
   const [general, setGeneral] = useState({
     platformName: "SafeMining VR",
@@ -38,8 +37,7 @@ export function Configuration() {
   const [showCertPreview, setShowCertPreview] = useState(false);
 
   const save = () => {
-    setToast("Configuración guardada exitosamente");
-    setTimeout(() => setToast(null), 3000);
+    notify.success("Configuración guardada exitosamente");
   };
 
   const tabs = [
@@ -442,14 +440,6 @@ export function Configuration() {
             </button>
           </div>
         </div>
-      )}
-
-      {toast && (
-        <Toast
-          message={toast}
-          type="success"
-          onClose={() => setToast(null)}
-        />
       )}
     </div>
   );

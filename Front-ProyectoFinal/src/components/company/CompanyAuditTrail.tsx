@@ -19,7 +19,7 @@ export function CompanyAuditTrail() {
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
 
   const viewDetail = (id: string, eventType: string) => {
-    if (eventType !== "MODIFICACION") return;
+    if (eventType !== "MODIFICACION" && eventType !== "BAJA_LOGICA") return;
     if (details[id]) {
       setSelectedRecordId(id);
       return;
@@ -76,8 +76,8 @@ export function CompanyAuditTrail() {
   }), [records, company, entityType, eventType, isCompanyAdmin, query, responsible]);
 
   const exportCsv = () => {
-    const header = ["ID", "Fecha", "Tipo", "Entidad", "Nombre", "Empresa", "Responsable", "Detalle"];
-    const rows = visibleRecords.map((r) => [r.id, formatDate(r.date), r.eventType, r.entityType, r.entityName, r.company, r.responsible, r.detail]);
+    const header = ["ID", "Fecha", "Tipo", "Entidad", "Nombre", "Responsable", "Detalle"];
+    const rows = visibleRecords.map((r) => [r.id, formatDate(r.date), r.eventType, r.entityType, r.entityName, r.responsible, r.detail]);
     const csv = [header, ...rows].map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -137,7 +137,6 @@ export function CompanyAuditTrail() {
               <tr>
                 <th className="px-5 py-3">Evento</th>
                 <th className="px-5 py-3">Entidad</th>
-                <th className="px-5 py-3">Empresa</th>
                 <th className="px-5 py-3">Responsable</th>
                 <th className="px-5 py-3">Detalle</th>
               </tr>
@@ -145,7 +144,7 @@ export function CompanyAuditTrail() {
             <tbody className={`divide-y divide-slate-100 transition-opacity duration-200 ${loading ? "opacity-50 pointer-events-none" : "opacity-100"}`}>
               {visibleRecords.length === 0 && !loading && (
                 <tr>
-                  <td colSpan={5} className="px-5 py-8 text-center text-slate-500">
+                  <td colSpan={4} className="px-5 py-8 text-center text-slate-500">
                     No se encontraron registros que coincidan con los filtros.
                   </td>
                 </tr>
@@ -160,12 +159,11 @@ export function CompanyAuditTrail() {
                     </span>
                   </td>
                   <td className="px-5 py-4"><p className="font-semibold text-slate-900">{record.entityType}</p><p className="max-w-[220px] text-slate-600">{record.entityName}</p></td>
-                  <td className="px-5 py-4 text-slate-700">{record.company}</td>
                   <td className="px-5 py-4 text-slate-700">{record.responsible}</td>
                   <td className="px-5 py-4">
                     <p className="max-w-[360px] text-slate-700">{record.detail}</p>
                     
-                    {record.eventType === "MODIFICACION" && (
+                    {(record.eventType === "MODIFICACION" || record.eventType === "BAJA_LOGICA") && (
                       <button 
                         onClick={() => viewDetail(record.id, record.eventType)}
                         className="mt-2 flex items-center gap-1 text-xs font-medium text-orange-600 hover:text-orange-700 transition"

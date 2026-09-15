@@ -13,11 +13,12 @@ import {
   Radio,
   Sliders
 } from "lucide-react";
-import { colors, Toast } from "../shared";
+import { colors } from "../shared";
 import {
   SimulacionEjecucionService,
   SimulacionRendirResponseDTO
 } from "../../services/SimulacionEjecucionService";
+import { notify } from "../../shared/utils/notification";
 import Loader from "../Loader/Loader";
 
 export function SimulationRunner() {
@@ -30,7 +31,6 @@ export function SimulationRunner() {
   const [loading, setLoading] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [simData, setSimData] = useState<SimulacionRendirResponseDTO | null>(null);
 
   // Simulation execution state
@@ -151,7 +151,7 @@ export function SimulationRunner() {
     setObjectiveScores(newScores);
     setObjectiveCompleted(newCompleted);
     setCriticalErrors(type === "critical" ? 3 : type === "fail" ? 1 : 0);
-    setToastMessage(`Preset aplicado: ${type.toUpperCase()}`);
+    notify.info(`Preset aplicado: ${type.toUpperCase()}`);
   };
 
   const handleFinishSimulation = async (
@@ -198,7 +198,7 @@ export function SimulationRunner() {
       });
     } catch (err: any) {
       console.error("Error al finalizar simulación:", err);
-      setToastMessage(err?.message || "Ocurrió un error al enviar los resultados de la simulación.");
+      notify.error(err, "Ocurrió un error al enviar los resultados de la simulación.");
       setSubmitting(false);
     }
   };
@@ -239,13 +239,6 @@ export function SimulationRunner() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
-      {toastMessage && (
-        <Toast
-          message={toastMessage}
-          type="success"
-          onClose={() => setToastMessage(null)}
-        />
-      )}
 
       {/* Top Bar / VR HUD */}
       <header className="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-40">

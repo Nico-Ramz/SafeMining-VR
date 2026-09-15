@@ -13,7 +13,7 @@ import {
   Filter,
   AlertCircle,
 } from "lucide-react";
-import { toast } from "sonner";
+import { notify } from "../../shared/utils/notification";
 import { PageHeader, StatusBadge, ProgressBar, colors, Card, Avatar, EmptyState, OutlinedBtn } from "../shared";
 import { ReportesService } from "../../services/ReportesService";
 import { ReporteEmpleadoDTO, ReporteProgramaDTO } from "../../types/reportes.types";
@@ -56,7 +56,7 @@ export function CompanyReports() {
     } catch (err: any) {
       console.error("Error al cargar reportes:", err);
       setError(err?.message || "No se pudieron cargar los datos de reportes");
-      toast.error("Error al cargar datos de reportes");
+      notify.error(err, "Error al cargar datos de reportes");
     } finally {
       setLoading(false);
     }
@@ -81,7 +81,7 @@ export function CompanyReports() {
     else setExportingPdf(true);
 
     const reportName = activeTab === "employee" ? "Desempeño por Empleado" : "Consolidado por Programa";
-    const toastId = toast.loading(`Generando reporte ${format.toUpperCase()} de ${reportName}...`);
+    const toastId = notify.loading(`Generando reporte ${format.toUpperCase()} de ${reportName}...`);
 
     try {
       let blob: Blob;
@@ -97,10 +97,10 @@ export function CompanyReports() {
       }
 
       ReportesService.descargarArchivo(blob, filename);
-      toast.success(`Reporte ${format.toUpperCase()} descargado exitosamente`, { id: toastId });
+      notify.success(`Reporte ${format.toUpperCase()} descargado exitosamente`, { id: toastId });
     } catch (err: any) {
       console.error(`Error al exportar reporte ${format}:`, err);
-      toast.error(err?.message || `Error al exportar reporte ${format.toUpperCase()}`, { id: toastId });
+      notify.error(err, `Error al exportar reporte ${format.toUpperCase()}`, { id: toastId });
     } finally {
       if (isCsv) setExportingCsv(false);
       else setExportingPdf(false);

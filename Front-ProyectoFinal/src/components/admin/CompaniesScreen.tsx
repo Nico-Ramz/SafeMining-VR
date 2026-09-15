@@ -2,9 +2,10 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, Eye, Pencil, ToggleLeft, ToggleRight, Search, Filter, Building2, Loader2 } from "lucide-react";
-import { PageHeader, PrimaryBtn, StatusBadge, OutlinedBtn, colors, EmptyState, Toast } from "../shared";
+import { PageHeader, PrimaryBtn, StatusBadge, OutlinedBtn, colors, EmptyState } from "../shared";
 import { CompanyService } from "../../services";
 import type { IEmpresa } from "../../types";
+import { notify } from "../../shared/utils/notification";
 
 export function CompaniesScreen() {
   const navigate = useNavigate();
@@ -12,7 +13,6 @@ export function CompaniesScreen() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   const fetchCompanies = async () => {
     try {
@@ -21,7 +21,7 @@ export function CompaniesScreen() {
       setCompanies(data);
     } catch (err: any) {
       console.error("Error al cargar empresas:", err);
-      setToast({ message: "No se pudieron cargar las empresas", type: "error" });
+      notify.error(err, "No se pudieron cargar las empresas");
     } finally {
       setLoading(false);
     }
@@ -47,13 +47,12 @@ export function CompaniesScreen() {
     try {
       const updated = await CompanyService.toggleStatus(id);
       setCompanies(prev => prev.map(c => c.idEmpresa === id ? updated : c));
-      setToast({
-        message: updated.activo ? "Empresa reactivada exitosamente" : "Empresa dada de baja exitosamente",
-        type: "success"
-      });
+      notify.success(
+        updated.activo ? "Empresa reactivada exitosamente" : "Empresa dada de baja exitosamente"
+      );
     } catch (err: any) {
       console.error("Error al cambiar estado:", err);
-      setToast({ message: "Error al modificar el estado de la empresa", type: "error" });
+      notify.error(err, "Error al modificar el estado de la empresa");
     }
   };
 
@@ -197,8 +196,6 @@ export function CompaniesScreen() {
       <div className="flex items-center justify-between mt-4">
         <span className="text-sm" style={{ color: colors.textSecondary }}>Mostrando {filtered.length} de {companies.length} empresas</span>
       </div>
-
-      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </div>
   );
 }

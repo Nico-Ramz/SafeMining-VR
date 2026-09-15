@@ -4,7 +4,7 @@ import { PrimaryBtn, StatusBadge, OutlinedBtn, InputField, Avatar, colors, Empty
 import { SecurityAdminService } from "../../services/SecurityAdminService";
 import { CompanyService } from "../../services/CompanyService";
 import type { IUser, IRole, IEmpresa } from "../../types";
-import { toast } from "sonner";
+import { notify } from "../../shared/utils/notification";
 import { validateEmail, getPasswordErrorMessage } from "../../shared/utils/passwordPolicy";
 import { PasswordRequirements } from "../shared/PasswordRequirements";
 
@@ -286,8 +286,8 @@ export function AdminUsersScreen({ showCompanyFilter = true }: AdminUsersScreenP
         setUsers(uData);
         setRoles(rData);
       }
-    } catch (error) {
-      toast.error("Error al cargar datos");
+    } catch (error: any) {
+      notify.error(error, "Error al cargar datos");
     } finally {
       setLoading(false);
     }
@@ -321,10 +321,10 @@ export function AdminUsersScreen({ showCompanyFilter = true }: AdminUsersScreenP
   const toggleStatus = async (id: number) => {
     try {
       await SecurityAdminService.toggleUserStatus(id);
-      toast.success("Estado cambiado correctamente");
+      notify.success("Estado cambiado correctamente");
       loadData();
-    } catch (e) {
-      toast.error("Error al cambiar el estado");
+    } catch (e: any) {
+      notify.error(e, "Error al cambiar el estado");
     }
   };
 
@@ -338,7 +338,7 @@ export function AdminUsersScreen({ showCompanyFilter = true }: AdminUsersScreenP
           roles: formData.roles,
           idEmpresa: empresaId
         });
-        toast.success("Cuenta actualizada correctamente");
+        notify.success("Cuenta actualizada correctamente");
       } else {
         await SecurityAdminService.createUser({
           username: formData.username,
@@ -347,13 +347,13 @@ export function AdminUsersScreen({ showCompanyFilter = true }: AdminUsersScreenP
           roles: formData.roles,
           idEmpresa: empresaId
         });
-        toast.success("Cuenta creada correctamente");
+        notify.success("Cuenta creada correctamente");
       }
       setShowDrawer(false);
       setEditUser(null);
       loadData();
     } catch (e: any) {
-      toast.error(e.message || "Error al guardar la cuenta");
+      notify.error(e, "Error al guardar la cuenta");
     }
   };
 

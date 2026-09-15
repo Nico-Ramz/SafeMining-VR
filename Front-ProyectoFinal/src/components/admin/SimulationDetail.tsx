@@ -19,10 +19,10 @@ import {
   Breadcrumb,
   colors,
   Card,
-  Toast,
 } from "../shared";
 import { CompanyService } from "../../services/CompanyService";
 import { SimulacionService, IMetricaEvaluacion } from "../../services/SimulacionService";
+import { notify } from "../../shared/utils/notification";
 
 interface ICompanyOption {
   id: number;
@@ -72,7 +72,6 @@ export function SimulationDetail() {
 
   const [companies, setCompanies] = useState<ICompanyOption[]>([]);
   const [selectedCompanies, setSelectedCompanies] = useState<number[]>([]);
-  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -123,7 +122,7 @@ export function SimulationDetail() {
           }
         } catch (err: any) {
           console.error("Error al cargar simulación:", err);
-          setToast({ message: "No se pudo cargar la simulación", type: "error" });
+          notify.error(err, "No se pudo cargar la simulación");
         } finally {
           setLoading(false);
         }
@@ -193,16 +192,15 @@ export function SimulationDetail() {
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
-      setToast({ message: "Corrige los errores en los campos obligatorios", type: "error" });
+      notify.error("Corrige los errores en los campos obligatorios");
       return;
     }
     setErrors({});
 
     if (metrics.length > 0 && !weightOk) {
-      setToast({
-        message: `Los pesos de las métricas deben sumar exactamente 100% (actual: ${totalWeight}%)`,
-        type: "error",
-      });
+      notify.error(
+        `Los pesos de las métricas deben sumar exactamente 100% (actual: ${totalWeight}%)`
+      );
       return;
     }
 
@@ -232,20 +230,18 @@ export function SimulationDetail() {
           ? `Asignada a ${selectedCompanies.length} empresas.`
           : "No asignada a ninguna empresa.";
 
-      setToast({
-        message: isNew
+      notify.success(
+        isNew
           ? `Simulación creada exitosamente. ${companyMsg}`
-          : `Nueva versión de simulación guardada y publicada exitosamente. Se actualizó en los programas activos y se preservó el historial de intentos previos.`,
-        type: "success",
-      });
+          : `Nueva versión de simulación guardada y publicada exitosamente. Se actualizó en los programas activos y se preservó el historial de intentos previos.`
+      );
 
       setTimeout(() => {
         navigate("/admin/simulations");
       }, 2000);
     } catch (err: any) {
       console.error("Error al guardar simulación:", err);
-      const errMsg = err?.response?.data?.message || err?.message || "Error al guardar la simulación";
-      setToast({ message: errMsg, type: "error" });
+      notify.error(err, "Error al guardar la simulación");
     } finally {
       setIsSubmitting(false);
     }
@@ -598,14 +594,6 @@ export function SimulationDetail() {
           </div>
         </Card>
       </div>
-
-      {toast && (
-        <Toast
-          message={toast.message}
-          type={toast.type}
-          onClose={() => setToast(null)}
-        />
-      )}
     </div>
   );
 }

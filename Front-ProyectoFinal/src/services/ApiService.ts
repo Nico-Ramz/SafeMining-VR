@@ -11,12 +11,8 @@ interface RequestOptions {
 
 class ApiService {
   private getAuthHeaders(): Record<string, string> {
-    const token = localStorage.getItem('token');
     const currentRole = localStorage.getItem('currentRole');
     const headers: Record<string, string> = {};
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
     if (currentRole) {
       headers['X-Current-Role'] = currentRole;
     }
@@ -51,6 +47,7 @@ class ApiService {
     const config: RequestInit = {
       method,
       headers: requestHeaders,
+      credentials: 'include',
     };
 
     if (body) {
@@ -106,6 +103,7 @@ class ApiService {
     const response = await fetch(`${baseURL}${endpoint}`, {
       method: 'GET',
       headers,
+      credentials: 'include',
     });
     if (!response.ok) {
       const errorText = await response.text();

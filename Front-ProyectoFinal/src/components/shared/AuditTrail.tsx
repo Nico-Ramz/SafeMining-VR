@@ -49,7 +49,7 @@ export function AuditTrail() {
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
 
   const viewDetail = (id: string, eventType: string) => {
-    if (eventType !== "MODIFICACION") return;
+    if (eventType !== "MODIFICACION" && eventType !== "BAJA_LOGICA") return;
     if (details[id]) {
       setSelectedRecordId(id);
       return;
@@ -190,7 +190,7 @@ export function AuditTrail() {
                   <td className="px-5 py-4 font-mono text-xs" style={{ color: colors.textSecondary }}>{record.responsible}</td>
                   <td className="px-5 py-4">
                     <p className="max-w-[360px] text-sm leading-relaxed" style={{ color: colors.textPrimary }}>{record.detail}</p>
-                    {record.eventType === "MODIFICACION" && (
+                    {(record.eventType === "MODIFICACION" || record.eventType === "BAJA_LOGICA") && (
                       <button 
                         onClick={() => viewDetail(record.id, record.eventType)}
                         className="mt-2 flex items-center gap-1 text-xs font-medium text-orange-600 hover:text-orange-700 transition"

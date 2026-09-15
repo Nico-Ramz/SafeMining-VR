@@ -2,9 +2,10 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Award, Clock, CheckCircle, PlayCircle, RefreshCw, AlertCircle, Download } from "lucide-react";
 import { TextField } from "@mui/material";
-import { StatusBadge, ProgressBar, colors, Card, Avatar, EmptyState, OutlinedBtn, Toast } from "../shared";
+import { StatusBadge, ProgressBar, colors, Card, Avatar, EmptyState, OutlinedBtn } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
 import { ProgramaService, EmpleadoDashboardDTO } from "../../services/ProgramaService";
+import { notify, extractErrorMessage } from "../../shared/utils/notification";
 
 export function EmployeeDashboard() {
   const { user } = useAuth();
@@ -15,7 +16,6 @@ export function EmployeeDashboard() {
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [downloadingId, setDownloadingId] = useState<number | string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -25,7 +25,7 @@ export function EmployeeDashboard() {
       setDashboardData(data);
     } catch (err: any) {
       console.error("Error al cargar dashboard de empleado:", err);
-      setError(err?.message || "No se pudo cargar tu panel de entrenamiento.");
+      setError(extractErrorMessage(err, "No se pudo cargar tu panel de entrenamiento."));
     } finally {
       setLoading(false);
     }
@@ -48,10 +48,10 @@ export function EmployeeDashboard() {
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
-      setToastMessage("Certificado descargado exitosamente.");
+      notify.success("Certificado descargado exitosamente.");
     } catch (err: any) {
       console.error("Error al descargar certificado:", err);
-      setToastMessage("No se pudo descargar el certificado en este momento.");
+      notify.error(err, "No se pudo descargar el certificado en este momento.");
     } finally {
       setDownloadingId(null);
     }
@@ -67,13 +67,6 @@ export function EmployeeDashboard() {
 
   return (
     <div>
-      {toastMessage && (
-        <Toast
-          message={toastMessage}
-          type="success"
-          onClose={() => setToastMessage(null)}
-        />
-      )}
 
       <div className="flex items-center gap-4 mb-8">
         <Avatar name={user?.name ?? "Usuario"} size={52} />

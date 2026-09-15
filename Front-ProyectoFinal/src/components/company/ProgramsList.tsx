@@ -4,6 +4,7 @@ import { Plus, Copy, Calendar, Users, Play, FileText, Search, RefreshCw, AlertCi
 import { PageHeader, PrimaryBtn, OutlinedBtn, StatusBadge, ProgressBar, ConfirmModal, Toast, EmptyState, colors } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
 import { ProgramaService, ProgramaCardResponseDTO } from "../../services/ProgramaService";
+import { notify, extractErrorMessage } from "../../shared/utils/notification";
 
 const STATUS_COLORS: Record<string, string> = {
   activo: colors.primary,
@@ -41,7 +42,7 @@ export function ProgramsList() {
       setPrograms(data || []);
     } catch (err: any) {
       console.error("Error al cargar programas:", err);
-      setError(err?.message || "No se pudieron cargar los programas de capacitación.");
+      setError(extractErrorMessage(err, "No se pudieron cargar los programas de capacitación."));
     } finally {
       setLoading(false);
     }
@@ -58,11 +59,13 @@ export function ProgramsList() {
     try {
       setIsProcessing(true);
       await ProgramaService.clonar(id);
+      notify.success("Programa clonado exitosamente");
       setToastMessage({ text: "Programa clonado exitosamente", type: "success" });
       await fetchPrograms();
     } catch (err: any) {
       console.error("Error al clonar programa:", err);
-      setToastMessage({ text: err?.message || "Error al clonar el programa", type: "error" });
+      notify.error(err, "Error al clonar el programa");
+      setToastMessage({ text: extractErrorMessage(err, "Error al clonar el programa"), type: "error" });
     } finally {
       setIsProcessing(false);
     }
@@ -73,12 +76,15 @@ export function ProgramsList() {
     try {
       setIsProcessing(true);
       await ProgramaService.cerrar(programToClose.id);
-      setToastMessage({ text: `Programa "${programToClose.name}" cerrado exitosamente`, type: "success" });
+      const msg = `Programa "${programToClose.name}" cerrado exitosamente`;
+      notify.success(msg);
+      setToastMessage({ text: msg, type: "success" });
       setProgramToClose(null);
       await fetchPrograms();
     } catch (err: any) {
       console.error("Error al cerrar programa:", err);
-      setToastMessage({ text: err?.message || "Error al cerrar el programa", type: "error" });
+      notify.error(err, "Error al cerrar el programa");
+      setToastMessage({ text: extractErrorMessage(err, "Error al cerrar el programa"), type: "error" });
     } finally {
       setIsProcessing(false);
     }

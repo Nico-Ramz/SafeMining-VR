@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import { Download, Share2, Award, RefreshCw, AlertCircle } from "lucide-react";
-import { PageHeader, colors, EmptyState, OutlinedBtn, Toast } from "../shared";
+import { PageHeader, colors, EmptyState, OutlinedBtn } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
 import { ProgramaService, EmpleadoCertificadoDTO } from "../../services/ProgramaService";
+import { notify } from "../../shared/utils/notification";
 import Loader from "../Loader/Loader";
 
 export function MyCertificates() {
@@ -12,7 +13,6 @@ export function MyCertificates() {
   const [error, setError] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [sharingId, setSharingId] = useState<number | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const fetchCertificates = async () => {
     setLoading(true);
@@ -45,10 +45,10 @@ export function MyCertificates() {
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
-      setToastMessage("Certificado descargado exitosamente.");
+      notify.success("Certificado descargado exitosamente.");
     } catch (err: any) {
       console.error("Error al descargar certificado:", err);
-      alert(err?.message || "Ocurrió un error al descargar el certificado.");
+      notify.error(err, "Ocurrió un error al descargar el certificado.");
     } finally {
       setDownloadingId(null);
     }
@@ -71,12 +71,12 @@ export function MyCertificates() {
             title: `Certificado: ${cert.nombrePrograma}`,
             text: `Certificado de aprobación del programa "${cert.nombrePrograma}" en SafeMining VR.`,
           });
-          setToastMessage("Certificado compartido exitosamente.");
+          notify.success("Certificado compartido exitosamente.");
         } catch (err: any) {
           // Si el usuario canceló el diálogo nativo (AbortError), no mostramos error
           if (err?.name !== "AbortError") {
             console.error("Error al compartir archivo:", err);
-            setToastMessage("No se pudo completar el envío del certificado.");
+            notify.error(err, "No se pudo completar el envío del certificado.");
           }
         }
       } else if (navigator.share) {
@@ -110,11 +110,11 @@ export function MyCertificates() {
           );
         } catch (_) {}
 
-        setToastMessage("Se descargó el PDF del certificado y se copió la información para compartir.");
+        notify.info("Se descargó el PDF del certificado y se copió la información para compartir.");
       }
     } catch (err: any) {
       console.error("Error al preparar el certificado para compartir:", err);
-      setToastMessage("Ocurrió un error al preparar el PDF del certificado.");
+      notify.error(err, "Ocurrió un error al preparar el PDF del certificado.");
     } finally {
       setSharingId(null);
     }
@@ -122,13 +122,6 @@ export function MyCertificates() {
 
   return (
     <div>
-      {toastMessage && (
-        <Toast
-          message={toastMessage}
-          type="success"
-          onClose={() => setToastMessage(null)}
-        />
-      )}
 
       <PageHeader
         title="Mis Certificados"

@@ -10,7 +10,6 @@ import {
   SectionLabel, 
   Card, 
   Breadcrumb, 
-  Toast, 
   Toggle, 
   Avatar, 
   StatusBadge, 
@@ -20,6 +19,7 @@ import { CompanyService } from "../../services";
 import { validateEmail, getPasswordErrorMessage } from "../../shared/utils/passwordPolicy";
 import { formatCuit, validateCuit } from "../../shared/utils/cuitFormatter";
 import { PasswordRequirements } from "../shared/PasswordRequirements";
+import { notify } from "../../shared/utils/notification";
 
 interface PendingAdmin {
   id: string;
@@ -46,7 +46,6 @@ export function CompanyCreate() {
 
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   const validate = () => {
     const newErrors: Record<string, string> = {};
@@ -77,7 +76,7 @@ export function CompanyCreate() {
 
   const handleSave = async () => {
     if (!validate()) {
-      setToast({ message: "Por favor corrija los errores en el formulario", type: 'error' });
+      notify.error("Por favor corrija los errores en el formulario");
       return;
     }
 
@@ -108,10 +107,7 @@ export function CompanyCreate() {
         }
       }
 
-      setToast({ 
-        message: "Empresa creada exitosamente", 
-        type: 'success' 
-      });
+      notify.success("Empresa creada exitosamente");
       
       setTimeout(() => { 
         navigate("/admin/companies"); 
@@ -124,7 +120,7 @@ export function CompanyCreate() {
         setErrors(prev => ({ ...prev, cuitEmpresa: errMsg }));
       }
       
-      setToast({ message: errMsg, type: 'error' });
+      notify.error(err, "Error al crear la empresa");
     } finally {
       setLoading(false);
     }
@@ -428,8 +424,6 @@ export function CompanyCreate() {
           </div>
         </div>
       )}
-
-      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </div>
   );
 }

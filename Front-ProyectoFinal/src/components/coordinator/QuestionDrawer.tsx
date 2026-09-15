@@ -1,8 +1,8 @@
 // @ts-nocheck
 import { useState, useEffect } from "react";
-import { Plus, X, Minus, Info } from "lucide-react";
-import { PrimaryBtn, colors } from "../shared";
-import { toast } from "sonner";
+import { X, Plus, Trash2, Check, AlertCircle, Loader2, Minus, Info } from "lucide-react";
+import { PrimaryBtn, SecondaryBtn, colors } from "../shared";
+import { notify } from "../../shared/utils/notification";
 import { PreguntaService } from "../../services/PreguntaService";
 import type { IPreguntaListItem, IPreguntaRequest } from "../../types";
 
@@ -87,18 +87,18 @@ export function QuestionDrawer({
 
   const handleSubmit = async () => {
     if (!form.text.trim()) {
-      toast.error("El texto de la pregunta es obligatorio");
+      notify.error("El texto de la pregunta es obligatorio");
       return;
     }
 
     const validOptions = form.options.map(o => o.trim());
     if (validOptions.some(o => !o)) {
-      toast.error("Todas las opciones de respuesta deben tener texto");
+      notify.error("Todas las opciones de respuesta deben tener texto");
       return;
     }
 
     if (validOptions.length < 2 || validOptions.length > 5) {
-      toast.error("Debe ingresar entre 2 y 5 opciones de respuesta");
+      notify.error("Debe ingresar entre 2 y 5 opciones de respuesta");
       return;
     }
 
@@ -117,17 +117,17 @@ export function QuestionDrawer({
       let result: IPreguntaListItem;
       if (questionToEdit && questionToEdit.idPregunta) {
         result = await PreguntaService.update(questionToEdit.idPregunta, payload);
-        toast.success("Pregunta actualizada correctamente");
+        notify.success("Pregunta actualizada correctamente");
       } else {
         result = await PreguntaService.create(payload);
-        toast.success("Pregunta creada correctamente en el banco");
+        notify.success("Pregunta creada correctamente en el banco");
       }
 
       if (onSuccess) onSuccess(result);
       onClose();
     } catch (error: any) {
       console.error("Error al guardar la pregunta:", error);
-      toast.error(error.message || "Error al guardar la pregunta");
+      notify.error(error, "Error al guardar la pregunta");
     } finally {
       setSaving(false);
     }

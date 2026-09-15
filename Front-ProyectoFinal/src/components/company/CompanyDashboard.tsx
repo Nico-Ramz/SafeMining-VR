@@ -1,5 +1,14 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { Users, Briefcase, Award, TrendingUp, Play, RefreshCw, AlertCircle, Clock } from "lucide-react";
+import {
+  Users,
+  Briefcase,
+  Award,
+  TrendingUp,
+  Play,
+  RefreshCw,
+  AlertCircle,
+  Clock,
+} from "lucide-react";
 import { TextField, CircularProgress, Alert, Button } from "@mui/material";
 import {
   BarChart,
@@ -14,7 +23,13 @@ import {
   ResponsiveContainer,
   Legend,
 } from "recharts";
-import { PageHeader, StatCard, StatusBadge, colors, Card, Avatar } from "../shared";
+import {
+  PageHeader,
+  StatCard,
+  colors,
+  Card,
+  Avatar,
+} from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
 import { DashboardService } from "../../services/DashboardService";
 import { CompanyDashboardDTO } from "../../types/dashboard.types";
@@ -41,7 +56,10 @@ export function CompanyDashboard() {
       setData(response);
     } catch (err: any) {
       console.error("Error al cargar dashboard de Empresa:", err);
-      setError(err?.message || "No se pudo cargar la información del tablero de la empresa");
+      setError(
+        err?.message ||
+          "No se pudo cargar la información del tablero de la empresa",
+      );
     } finally {
       setLoading(false);
     }
@@ -53,7 +71,8 @@ export function CompanyDashboard() {
 
   // Derive distribution of program completions for PieChart
   const distributionData = useMemo(() => {
-    if (!data?.progresoPorPrograma || data.progresoPorPrograma.length === 0) return [];
+    if (!data?.progresoPorPrograma || data.progresoPorPrograma.length === 0)
+      return [];
     let completedCount = 0;
     let inProgressCount = 0;
     let notStartedCount = 0;
@@ -76,7 +95,8 @@ export function CompanyDashboard() {
     return list.filter((item) => item.value > 0);
   }, [data?.progresoPorPrograma]);
 
-  const companyTitle = data?.empresaNombre || user?.company || "Panel de Empresa";
+  const companyTitle =
+    data?.empresaNombre || user?.company || "Panel de Empresa";
 
   return (
     <div className="space-y-6">
@@ -95,7 +115,10 @@ export function CompanyDashboard() {
               borderRadius: "0.5rem",
               borderColor: colors.border,
               color: colors.textPrimary,
-              "&:hover": { borderColor: colors.primary, backgroundColor: "rgba(59, 130, 246, 0.05)" },
+              "&:hover": {
+                borderColor: colors.primary,
+                backgroundColor: "rgba(59, 130, 246, 0.05)",
+              },
             }}
           >
             Actualizar
@@ -104,7 +127,10 @@ export function CompanyDashboard() {
       />
 
       {/* Date Filters */}
-      <div className="flex flex-wrap items-center gap-4 p-4 rounded-xl border bg-card" style={{ borderColor: colors.border }}>
+      <div
+        className="flex flex-wrap items-center gap-4 p-4 rounded-xl border bg-card"
+        style={{ borderColor: colors.border }}
+      >
         <TextField
           label="Fecha Desde"
           type="date"
@@ -114,8 +140,14 @@ export function CompanyDashboard() {
           InputLabelProps={{ shrink: true }}
           sx={{
             minWidth: 180,
-            "& .MuiOutlinedInput-root": { borderRadius: "0.5rem", backgroundColor: colors.white, color: colors.textPrimary },
-            "& .MuiOutlinedInput-notchedOutline": { borderColor: colors.border },
+            "& .MuiOutlinedInput-root": {
+              borderRadius: "0.5rem",
+              backgroundColor: colors.white,
+              color: colors.textPrimary,
+            },
+            "& .MuiOutlinedInput-notchedOutline": {
+              borderColor: colors.border,
+            },
             "& .MuiInputLabel-root": { color: colors.textSecondary },
           }}
         />
@@ -128,8 +160,14 @@ export function CompanyDashboard() {
           InputLabelProps={{ shrink: true }}
           sx={{
             minWidth: 180,
-            "& .MuiOutlinedInput-root": { borderRadius: "0.5rem", backgroundColor: colors.white, color: colors.textPrimary },
-            "& .MuiOutlinedInput-notchedOutline": { borderColor: colors.border },
+            "& .MuiOutlinedInput-root": {
+              borderRadius: "0.5rem",
+              backgroundColor: colors.white,
+              color: colors.textPrimary,
+            },
+            "& .MuiOutlinedInput-notchedOutline": {
+              borderColor: colors.border,
+            },
             "& .MuiInputLabel-root": { color: colors.textSecondary },
           }}
         />
@@ -150,7 +188,11 @@ export function CompanyDashboard() {
 
       {/* Error Alert */}
       {error && (
-        <Alert severity="error" icon={<AlertCircle size={20} />} onClose={() => setError(null)}>
+        <Alert
+          severity="error"
+          icon={<AlertCircle size={20} />}
+          onClose={() => setError(null)}
+        >
           {error}
         </Alert>
       )}
@@ -159,7 +201,10 @@ export function CompanyDashboard() {
       {loading && !data && (
         <div className="flex flex-col items-center justify-center py-24">
           <CircularProgress size={48} sx={{ color: colors.primary }} />
-          <p className="mt-4 text-sm font-medium" style={{ color: colors.textSecondary }}>
+          <p
+            className="mt-4 text-sm font-medium"
+            style={{ color: colors.textSecondary }}
+          >
             Cargando estadísticas de la empresa...
           </p>
         </div>
@@ -183,7 +228,7 @@ export function CompanyDashboard() {
               color={colors.secondary}
             />
             <StatCard
-              label="Tasa de Finalización"
+              label="Tasa de Finalización de Programas"
               value={`${(data.tasaFinalizacion ?? 0).toFixed(1)}%`}
               icon={<TrendingUp size={22} />}
               trend={data.tendenciaFinalizacion}
@@ -207,15 +252,37 @@ export function CompanyDashboard() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {/* Chart 1: BarChart - Progreso por Programa */}
             <Card className="lg:col-span-2">
-              <h3 className="font-semibold mb-4" style={{ color: colors.textPrimary }}>
+              <h3
+                className="font-semibold mb-4"
+                style={{ color: colors.textPrimary }}
+              >
                 Progreso por Programa de Capacitación
               </h3>
-              {data.progresoPorPrograma && data.progresoPorPrograma.length > 0 ? (
+              {data.progresoPorPrograma &&
+              data.progresoPorPrograma.length > 0 ? (
                 <ResponsiveContainer width="100%" height={240}>
-                  <BarChart data={data.progresoPorPrograma} layout="vertical" margin={{ left: 20, right: 30 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke={colors.border} horizontal={false} />
-                    <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 10, fill: colors.textSecondary }} unit="%" />
-                    <YAxis type="category" dataKey="name" width={140} tick={{ fontSize: 11, fill: colors.textSecondary }} />
+                  <BarChart
+                    data={data.progresoPorPrograma}
+                    layout="vertical"
+                    margin={{ left: 20, right: 30 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke={colors.border}
+                      horizontal={false}
+                    />
+                    <XAxis
+                      type="number"
+                      domain={[0, 100]}
+                      tick={{ fontSize: 10, fill: colors.textSecondary }}
+                      unit="%"
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      width={140}
+                      tick={{ fontSize: 11, fill: colors.textSecondary }}
+                    />
                     <Tooltip
                       formatter={(v: any) => [`${v}%`, "Completado"]}
                       contentStyle={{
@@ -225,11 +292,19 @@ export function CompanyDashboard() {
                         borderRadius: 8,
                       }}
                     />
-                    <Bar dataKey="completion" name="% Finalización" fill={colors.primary} radius={[0, 4, 4, 0]} />
+                    <Bar
+                      dataKey="completion"
+                      name="% Finalización"
+                      fill={colors.primary}
+                      radius={[0, 4, 4, 0]}
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               ) : (
-                <div className="h-60 flex items-center justify-center text-sm" style={{ color: colors.textSecondary }}>
+                <div
+                  className="h-60 flex items-center justify-center text-sm"
+                  style={{ color: colors.textSecondary }}
+                >
                   No hay programas asignados en este período
                 </div>
               )}
@@ -237,7 +312,10 @@ export function CompanyDashboard() {
 
             {/* Chart 2: PieChart - Distribución de Estados */}
             <Card>
-              <h3 className="font-semibold mb-4" style={{ color: colors.textPrimary }}>
+              <h3
+                className="font-semibold mb-4"
+                style={{ color: colors.textPrimary }}
+              >
                 Distribución de Programas
               </h3>
               {distributionData.length > 0 ? (
@@ -254,7 +332,12 @@ export function CompanyDashboard() {
                       nameKey="name"
                     >
                       {distributionData.map((entry, index) => (
-                        <Cell key={`dist-${index}`} fill={entry.color || PIE_COLORS[index % PIE_COLORS.length]} />
+                        <Cell
+                          key={`dist-${index}`}
+                          fill={
+                            entry.color || PIE_COLORS[index % PIE_COLORS.length]
+                          }
+                        />
                       ))}
                     </Pie>
                     <Tooltip
@@ -265,11 +348,19 @@ export function CompanyDashboard() {
                         borderRadius: 8,
                       }}
                     />
-                    <Legend verticalAlign="bottom" height={40} iconType="circle" wrapperStyle={{ fontSize: "11px" }} />
+                    <Legend
+                      verticalAlign="bottom"
+                      height={40}
+                      iconType="circle"
+                      wrapperStyle={{ fontSize: "11px" }}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
               ) : (
-                <div className="h-60 flex items-center justify-center text-sm" style={{ color: colors.textSecondary }}>
+                <div
+                  className="h-60 flex items-center justify-center text-sm"
+                  style={{ color: colors.textSecondary }}
+                >
                   Sin datos de distribución
                 </div>
               )}
@@ -281,19 +372,43 @@ export function CompanyDashboard() {
             {/* Chart 3: BarChart - Tasas de Fallo */}
             <Card>
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold" style={{ color: colors.textPrimary }}>
+                <h3
+                  className="font-semibold"
+                  style={{ color: colors.textPrimary }}
+                >
                   Tasas de Fallo Más Altas
                 </h3>
-                <span className="text-xs font-medium px-2 py-0.5 rounded text-destructive" style={{ backgroundColor: "rgba(239, 68, 68, 0.1)" }}>
+                <span
+                  className="text-xs font-medium px-2 py-0.5 rounded text-destructive"
+                  style={{ backgroundColor: "rgba(239, 68, 68, 0.1)" }}
+                >
                   Atención
                 </span>
               </div>
               {data.tasasDeFallo && data.tasasDeFallo.length > 0 ? (
                 <ResponsiveContainer width="100%" height={250}>
-                  <BarChart data={data.tasasDeFallo} layout="vertical" margin={{ left: 10, right: 20 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke={colors.border} horizontal={false} />
-                    <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 10, fill: colors.textSecondary }} unit="%" />
-                    <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 10, fill: colors.textSecondary }} />
+                  <BarChart
+                    data={data.tasasDeFallo}
+                    layout="vertical"
+                    margin={{ left: 10, right: 20 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke={colors.border}
+                      horizontal={false}
+                    />
+                    <XAxis
+                      type="number"
+                      domain={[0, 100]}
+                      tick={{ fontSize: 10, fill: colors.textSecondary }}
+                      unit="%"
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      width={110}
+                      tick={{ fontSize: 10, fill: colors.textSecondary }}
+                    />
                     <Tooltip
                       formatter={(v: any) => [`${v}%`, "Tasa de Fallo"]}
                       contentStyle={{
@@ -303,11 +418,19 @@ export function CompanyDashboard() {
                         borderRadius: 8,
                       }}
                     />
-                    <Bar dataKey="rate" name="% Fallo" fill={colors.secondary} radius={[0, 4, 4, 0]} />
+                    <Bar
+                      dataKey="rate"
+                      name="% Fallo"
+                      fill={colors.secondary}
+                      radius={[0, 4, 4, 0]}
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               ) : (
-                <div className="h-60 flex items-center justify-center text-sm" style={{ color: colors.textSecondary }}>
+                <div
+                  className="h-60 flex items-center justify-center text-sm"
+                  style={{ color: colors.textSecondary }}
+                >
                   No se registran fallos críticos
                 </div>
               )}
@@ -317,15 +440,22 @@ export function CompanyDashboard() {
             <Card>
               <div className="flex items-center gap-2 mb-2">
                 <Clock size={18} style={{ color: colors.secondary }} />
-                <h3 className="font-semibold" style={{ color: colors.textPrimary }}>
+                <h3
+                  className="font-semibold"
+                  style={{ color: colors.textPrimary }}
+                >
                   Acciones Pendientes
                 </h3>
               </div>
-              <p className="text-xs mb-3" style={{ color: colors.textSecondary }}>
+              <p
+                className="text-xs mb-3"
+                style={{ color: colors.textSecondary }}
+              >
                 Empleados con fechas límite próximas o acciones requeridas
               </p>
               <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
-                {data.accionesPendientes && data.accionesPendientes.length > 0 ? (
+                {data.accionesPendientes &&
+                data.accionesPendientes.length > 0 ? (
                   data.accionesPendientes.map((p, i) => (
                     <div
                       key={p.id || i}
@@ -335,10 +465,16 @@ export function CompanyDashboard() {
                       <div className="flex items-center gap-2 min-w-0">
                         <Avatar name={p.name} size={28} />
                         <div className="min-w-0">
-                          <div className="text-xs font-medium truncate" style={{ color: colors.textPrimary }}>
+                          <div
+                            className="text-xs font-medium truncate"
+                            style={{ color: colors.textPrimary }}
+                          >
                             {p.name}
                           </div>
-                          <div className="text-xs truncate" style={{ color: colors.textSecondary }}>
+                          <div
+                            className="text-xs truncate"
+                            style={{ color: colors.textSecondary }}
+                          >
                             {p.program}
                           </div>
                         </div>
@@ -346,7 +482,8 @@ export function CompanyDashboard() {
                       <span
                         className="text-xs font-semibold px-2 py-0.5 rounded-full text-white flex-shrink-0 ml-2"
                         style={{
-                          backgroundColor: p.daysLeft <= 3 ? colors.error : colors.secondary,
+                          backgroundColor:
+                            p.daysLeft <= 3 ? colors.error : colors.secondary,
                         }}
                       >
                         {p.daysLeft}d restantes
@@ -354,7 +491,10 @@ export function CompanyDashboard() {
                     </div>
                   ))
                 ) : (
-                  <p className="text-sm py-4 text-center" style={{ color: colors.textSecondary }}>
+                  <p
+                    className="text-sm py-4 text-center"
+                    style={{ color: colors.textSecondary }}
+                  >
                     No hay acciones pendientes en este momento
                   </p>
                 )}
@@ -362,42 +502,6 @@ export function CompanyDashboard() {
             </Card>
 
             {/* Recent Assignments Table */}
-            <Card>
-              <h3 className="font-semibold mb-4" style={{ color: colors.textPrimary }}>
-                Asignaciones Recientes
-              </h3>
-              <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
-                {data.asignacionesRecientes && data.asignacionesRecientes.length > 0 ? (
-                  data.asignacionesRecientes.map((a, i) => (
-                    <div
-                      key={a.id || i}
-                      className="p-2.5 rounded-lg border flex items-center justify-between gap-2"
-                      style={{ borderColor: colors.border }}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Avatar name={a.name} size={28} />
-                        <div className="min-w-0">
-                          <p className="text-xs font-medium truncate" style={{ color: colors.textPrimary }}>
-                            {a.name}
-                          </p>
-                          <p className="text-xs truncate" style={{ color: colors.textSecondary }}>
-                            {a.program}
-                          </p>
-                          <p className="text-[10px]" style={{ color: colors.textSecondary }}>
-                            {a.dateStr || a.date}
-                          </p>
-                        </div>
-                      </div>
-                      <StatusBadge status={a.status} />
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-sm py-4 text-center" style={{ color: colors.textSecondary }}>
-                    No hay asignaciones recientes registradas
-                  </p>
-                )}
-              </div>
-            </Card>
           </div>
         </>
       )}

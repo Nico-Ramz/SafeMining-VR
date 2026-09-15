@@ -4,7 +4,7 @@ import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { ArrowLeft, Search, Plus, Trash2, GripVertical, ChevronUp, ChevronDown, Loader2 } from "lucide-react";
 import { PrimaryBtn, colors } from "../shared";
 import { Switch, FormControlLabel } from "@mui/material";
-import { toast } from "sonner";
+import { notify } from "../../shared/utils/notification";
 import { DndProvider, useDrag, useDrop } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
 import { PreguntaService } from "../../services/PreguntaService";
@@ -117,7 +117,7 @@ export function ExamCreate() {
       return uniqueBank;
     } catch (error: any) {
       console.error("Error al cargar preguntas del banco:", error);
-      toast.error("No se pudieron cargar las preguntas del banco.");
+      notify.error(error, "No se pudieron cargar las preguntas del banco.");
       return [];
     } finally {
       setLoadingQuestions(false);
@@ -144,7 +144,7 @@ export function ExamCreate() {
             const attemptsExist = Boolean(exam.hasAttempts || exam.canEdit === false);
             setHasAttempts(attemptsExist);
             if (attemptsExist) {
-              toast.error("Este examen ya fue rendido por usuarios y no puede ser modificado.");
+              notify.error("Este examen ya fue rendido por usuarios y no puede ser modificado.");
             }
             if (exam.preguntasDetalle && exam.preguntasDetalle.length > 0) {
               const unique = Array.from(new Map(exam.preguntasDetalle.map(q => [q.idPregunta, q])).values());
@@ -154,7 +154,7 @@ export function ExamCreate() {
         })
         .catch(err => {
           console.error("Error al cargar examen para editar:", err);
-          toast.error("No se pudo cargar la información del examen.");
+          notify.error(err, "No se pudo cargar la información del examen.");
         })
         .finally(() => {
           setLoadingExam(false);
@@ -164,23 +164,23 @@ export function ExamCreate() {
 
   const handleSave = async () => {
     if (hasAttempts) {
-      toast.error("No se puede guardar cambios: el examen ya fue rendido por usuarios.");
+      notify.error("No se puede guardar cambios: el examen ya fue rendido por usuarios.");
       return;
     }
     if (!name.trim()) {
-      toast.error("El nombre del examen es obligatorio");
+      notify.error("El nombre del examen es obligatorio");
       return;
     }
     if (!description.trim()) {
-      toast.error("La descripción es obligatoria");
+      notify.error("La descripción es obligatoria");
       return;
     }
     if (!durationMinutes || durationMinutes <= 0) {
-      toast.error("El tiempo límite debe ser mayor a 0 minutos");
+      notify.error("El tiempo límite debe ser mayor a 0 minutos");
       return;
     }
     if (selectedQuestions.length === 0) {
-      toast.error("Debe seleccionar al menos 1 pregunta");
+      notify.error("Debe seleccionar al menos 1 pregunta");
       return;
     }
 
@@ -196,16 +196,16 @@ export function ExamCreate() {
 
       if (isEditing && id) {
         await ExamenService.update(id, payload);
-        toast.success("Examen actualizado correctamente");
+        notify.success("Examen actualizado correctamente");
       } else {
         await ExamenService.create(payload);
-        toast.success("Examen creado correctamente en estado Borrador");
+        notify.success("Examen creado correctamente en estado Borrador");
       }
 
       navigate(examsListPath);
     } catch (error: any) {
       console.error("Error al guardar examen:", error);
-      toast.error(error.message || "Error al guardar el examen.");
+      notify.error(error, "Error al guardar el examen.");
     } finally {
       setSaving(false);
     }
@@ -213,9 +213,9 @@ export function ExamCreate() {
 
   const handleToggleQuestion = (question: IPreguntaListItem) => {
     if (selectedQuestions.find(q => q.idPregunta === question.idPregunta)) {
-      setSelectedQuestions(prev => prev.filter(q => q.idPregunta !== question.idPregunta));
+      setSelectedQuestions(selectedQuestions.filter(q => q.idPregunta !== question.idPregunta));
     } else {
-      setSelectedQuestions(prev => [...prev, question]);
+      setSelectedQuestions([...selectedQuestions, question]);
     }
   };
 
@@ -227,7 +227,7 @@ export function ExamCreate() {
         if (prev.some(q => q.idPregunta === found.idPregunta)) return prev;
         return [...prev, found];
       });
-      toast.success("Pregunta agregada a las seleccionadas.");
+      notify.success("Pregunta agregada a las seleccionadas.");
     }
   };
 

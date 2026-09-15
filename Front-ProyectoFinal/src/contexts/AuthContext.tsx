@@ -13,7 +13,7 @@ interface AuthContextType {
   loading: boolean;
   allowedPaths: FrontendPath[];
   login: (tokenData: Token, username: string) => void;
-  logout: () => void;
+  logout: (callApi?: boolean) => void;
   selectRole: (role: string) => void;
   clearRole: () => void;
   hasRole: (role: string) => boolean;
@@ -55,35 +55,37 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   };
 
   useEffect(() => {
-    const savedToken = localStorage.getItem('token');
     const savedRoles = localStorage.getItem('roles');
     const savedUsername = localStorage.getItem('username');
     const savedCurrentRole = localStorage.getItem('currentRole');
 
-    if (savedToken && savedRoles && savedUsername) {
-      const decoded = decodeJwt(savedToken);
-      const now = Date.now() / 1000;
-
-      if (decoded && decoded.exp && decoded.exp > now) {
-        setToken(savedToken);
-        setRoles(JSON.parse(savedRoles));
-        setUsername(savedUsername);
-        if (savedCurrentRole) {
-          setCurrentRole(savedCurrentRole);
-        } else if (JSON.parse(savedRoles).length === 1) {
-          setCurrentRole(JSON.parse(savedRoles)[0]);
-        }
-        setIsAuthenticated(true);
-
-        const timeout = (decoded.exp - now) * 1000;
-        setTimeout(() => {
-          logout();
-        }, timeout);
-      } else {
-        logout();
-      }
-    }
-    setLoading(false);
+    // Recuperamos estado inicial desde cookie llamando a /me
+    import('../services/ApiService').then(({ apiService }) => {
+      apiService.get<{username: string, roles: string[]}>('/auth/me')
+        .then((userData) => {
+          setUsername(userData.username);
+          setRoles(userData.roles);
+          setToken("cookie-session"); // Mock token para mantener retrocompatibilidad con componentes que validan (token != null)
+          
+          if (savedCurrentRole && userData.roles.includes(savedCurrentRole)) {
+            setCurrentRole(savedCurrentRole);
+          } else if (userData.roles.length > 0) {
+            setCurrentRole(userData.roles[0]);
+          }
+          
+          setIsAuthenticated(true);
+          
+          localStorage.setItem('roles', JSON.stringify(userData.roles));
+          localStorage.setItem('username', userData.username);
+        })
+        .catch(() => {
+          // Si no hay sesión válida, limpiamos estado
+          logout(false); // Llamada interna sin req al backend
+        })
+        .finally(() => {
+          setLoading(false);
+        });
+    });
   }, []);
 
   // Fetch paths whenever currentRole changes
@@ -122,7 +124,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       localStorage.removeItem('currentRole');
     }
 
-    localStorage.setItem('token', tokenData.token);
+    // Ya no guardamos el token en localStorage, la cookie hace el trabajo
+    localStorage.removeItem('token');
     localStorage.setItem('roles', JSON.stringify(tokenData.roles));
     localStorage.setItem('username', username);
 
@@ -148,7 +151,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     localStorage.removeItem('currentRole');
   };
 
-  const logout = () => {
+  const logout = (callApi = true) => {
+    if (callApi) {
+      import('../services/ApiService').then(({ apiService }) => {
+        apiService.post('/auth/logout', {}).catch(() => {});
+      });
+    }
     setToken(null);
     setRoles([]);
     setCurrentRole(null);
