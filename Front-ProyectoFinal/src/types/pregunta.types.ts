@@ -24,3 +24,21 @@ export interface IPreguntaRequest {
     ordenOpcionPregunta?: number;
   }[];
 }
+
+export const CATEGORIAS_PREGUNTAS_PREDEFINIDAS = [
+  "Inducción y Seguridad General",
+  "Seguridad Minera",
+  "Evacuación de Incendios",
+  "Bloqueo de Energía (LOTO)",
+  "Espacios Confinados",
+  "Trabajo en Altura",
+  "Primeros Auxilios",
+  "Manejo de Sustancias Peligrosas",
+  "Equipos de Protección Personal (EPP)",
+  "Riesgo Eléctrico",
+  "Normativa y Protocolos",
+  "Evaluación Multidisciplinaria",
+] as const;
+
+export const CATEGORIAS_PREDEFINIDAS = CATEGORIAS_PREGUNTAS_PREDEFINIDAS;
+

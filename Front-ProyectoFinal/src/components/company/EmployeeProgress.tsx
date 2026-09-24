@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Download, ChevronDown, ChevronUp, RefreshCw, AlertCircle, Search, MoreVertical, UserX, RotateCcw } from "lucide-react";
+import { Download, ChevronDown, ChevronUp, RefreshCw, AlertCircle, Search, MoreVertical, UserX, RotateCcw, Eye, EyeOff } from "lucide-react";
 import { Breadcrumb, PageHeader, StatusBadge, ProgressBar, Avatar, colors, EmptyState, OutlinedBtn, ConfirmModal } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
-import { ProgramaService, EmpleadoProgresoDTO, ProgramaResponseDTO } from "../../services/ProgramaService";
+import { ProgramaService, EmpleadoProgresoDTO, EmpleadoProgresoItemDTO, ProgramaResponseDTO } from "../../services/ProgramaService";
 import { notify, extractErrorMessage } from "../../shared/utils/notification";
+import { AttemptReviewModal } from "./AttemptReviewModal";
 
 export function EmployeeProgress() {
   const { id } = useParams<{ id: string }>();
@@ -23,6 +24,13 @@ export function EmployeeProgress() {
   const [activeMenuId, setActiveMenuId] = useState<number | null>(null);
   const [revokingEmp, setRevokingEmp] = useState<EmpleadoProgresoDTO | null>(null);
   const [isRevoking, setIsRevoking] = useState<boolean>(false);
+  const [bulkReviewModalOpen, setBulkReviewModalOpen] = useState<boolean>(false);
+  const [bulkActionType, setBulkActionType] = useState<"enable" | "disable">("enable");
+  const [isUpdatingReview, setIsUpdatingReview] = useState<boolean>(false);
+  const [reviewTarget, setReviewTarget] = useState<{
+    emp: EmpleadoProgresoDTO;
+    item: EmpleadoProgresoItemDTO;
+  } | null>(null);
 
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -46,7 +54,8 @@ export function EmployeeProgress() {
         ProgramaService.getProgreso(id),
       ]);
       setProgram(progData);
-      setEmployees(progProgress || []);
+      const sortedEmployees = (progProgress || []).slice().sort((a, b) => a.idEmpleado - b.idEmpleado);
+      setEmployees(sortedEmployees);
     } catch (err: any) {
       console.error("Error al cargar progreso del programa:", err);
       setError(extractErrorMessage(err, "No se pudo cargar el progreso de los empleados."));
@@ -118,6 +127,44 @@ export function EmployeeProgress() {
     }
   };
 
+  const handleToggleRevisionEmpleado = async (emp: EmpleadoProgresoDTO, habilitar: boolean, idExamen?: number) => {
+    if (!id || !emp.idEmpleado) return;
+    try {
+      await ProgramaService.habilitarRevisionEmpleado(id, emp.idEmpleado, habilitar, idExamen);
+      notify.success(
+        habilitar
+          ? `Revisión de examen habilitada para ${emp.nombreCompleto}.`
+          : `Revisión de examen deshabilitada para ${emp.nombreCompleto}.`
+      );
+      setActiveMenuId(null);
+      await fetchData();
+    } catch (err: any) {
+      console.error("Error al modificar revisión:", err);
+      notify.error(err, "No se pudo cambiar el estado de la revisión.");
+    }
+  };
+
+  const handleConfirmBulkRevision = async () => {
+    if (!id) return;
+    setIsUpdatingReview(true);
+    try {
+      const habilitar = bulkActionType === "enable";
+      await ProgramaService.habilitarRevisionTodos(id, habilitar);
+      notify.success(
+        habilitar
+          ? "Revisión de exámenes habilitada para todos los participantes."
+          : "Revisión de exámenes deshabilitada para todos los participantes."
+      );
+      setBulkReviewModalOpen(false);
+      await fetchData();
+    } catch (err: any) {
+      console.error("Error al actualizar revisión masiva:", err);
+      notify.error(err, "No se pudo actualizar la revisión para todos los empleados.");
+    } finally {
+      setIsUpdatingReview(false);
+    }
+  };
+
   const filteredEmployees = employees.filter((emp) => {
     const matchesSearch =
       searchTerm.trim() === "" ||
@@ -136,6 +183,30 @@ export function EmployeeProgress() {
 
   const programTitle = program?.nombrePrograma || "Programa de Capacitación";
 
+  const programPolicy =
+    program?.politicaRevision ||
+    employees[0]?.items?.find((it) => it.tipo?.toLowerCase() === "exam")?.politicaRevision ||
+    "AL_FINALIZAR_INTENTOS";
+
+  const isEmployeeReviewActive = (emp: EmpleadoProgresoDTO): boolean => {
+    const examItems = emp.items?.filter((it) => it.tipo?.toLowerCase() === "exam") || [];
+    if (examItems.length === 0) {
+      return programPolicy === "INMEDIATAMENTE";
+    }
+    return examItems.some((it) => {
+      if (it.revisionHabilitada !== undefined && it.revisionHabilitada !== null) {
+        return it.revisionHabilitada;
+      }
+      const pol = it.politicaRevision || programPolicy;
+      return pol === "INMEDIATAMENTE";
+    });
+  };
+
+  const isGlobalReviewActive =
+    employees.length > 0
+      ? employees.some((e) => isEmployeeReviewActive(e))
+      : programPolicy === "INMEDIATAMENTE";
+
   return (
     <div>
       {/* HU-123 CA2: Modal de Confirmación de Revocación */}
@@ -152,6 +223,31 @@ export function EmployeeProgress() {
         />
       )}
 
+      {/* Modal de Confirmación de Revisión Masiva */}
+      {bulkReviewModalOpen && (
+        <ConfirmModal
+          title={bulkActionType === "enable" ? "Habilitar Revisión de Exámenes a Todos" : "Deshabilitar Revisión de Exámenes a Todos"}
+          description={
+            bulkActionType === "enable"
+              ? "Todos los empleados inscriptos en este programa podrán acceder a la revisión pedagógica con el desglose de preguntas y respuestas correctas en sus intentos de examen."
+              : "Se desactivará el acceso al desglose pedagógico para todos los empleados que no cumplan la política de revisión estándar del examen."
+          }
+          confirmLabel={
+            isUpdatingReview
+              ? "Actualizando..."
+              : bulkActionType === "enable"
+              ? "Habilitar a Todos"
+              : "Deshabilitar a Todos"
+          }
+          dangerous={bulkActionType === "disable"}
+          onCancel={() => {
+            if (!isUpdatingReview) setBulkReviewModalOpen(false);
+          }}
+          onConfirm={handleConfirmBulkRevision}
+        />
+      )}
+
+      {/* Breadcrumb */}
       <Breadcrumb
         items={[
           { label: isCoordinator ? "Mis Programas" : "Programas", onClick: () => navigate(basePath) },
@@ -172,9 +268,30 @@ export function EmployeeProgress() {
         title="Progreso de Empleados"
         subtitle={programTitle}
         actions={
-          <OutlinedBtn onClick={fetchData}>
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Actualizar
-          </OutlinedBtn>
+          <div className="flex items-center gap-2">
+            {isGlobalReviewActive ? (
+              <OutlinedBtn
+                onClick={() => {
+                  setBulkActionType("disable");
+                  setBulkReviewModalOpen(true);
+                }}
+              >
+                <EyeOff size={14} className="text-amber-600" /> Deshabilitar revisión a todos
+              </OutlinedBtn>
+            ) : (
+              <OutlinedBtn
+                onClick={() => {
+                  setBulkActionType("enable");
+                  setBulkReviewModalOpen(true);
+                }}
+              >
+                <Eye size={14} className="text-emerald-600" /> Habilitar revisión a todos
+              </OutlinedBtn>
+            )}
+            <OutlinedBtn onClick={fetchData}>
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Actualizar
+            </OutlinedBtn>
+          </div>
         }
       />
 
@@ -430,13 +547,44 @@ export function EmployeeProgress() {
 
                               {isMenuOpen && (
                                 <div
-                                  className="absolute right-0 mt-1 w-52 rounded-xl shadow-2xl bg-white border z-50 py-1 text-sm animate-fade-in"
+                                  className="absolute right-0 mt-1 w-56 rounded-xl shadow-2xl bg-white border z-50 py-1 text-sm animate-fade-in"
                                   style={{
                                     borderColor: colors.border,
                                     boxShadow: "0 10px 30px rgba(0,0,0,0.15), 0 4px 6px rgba(0,0,0,0.05)",
-                                    minWidth: "200px"
+                                    minWidth: "220px"
                                   }}
                                 >
+
+                                  {(() => {
+                                    const isReviewActive = isEmployeeReviewActive(emp);
+                                    return (
+                                      <button
+                                        type="button"
+                                        className={`w-full text-left px-4 py-2.5 flex items-center gap-2 font-medium text-xs border-b transition-colors ${
+                                          isReviewActive
+                                            ? "hover:bg-amber-50 text-amber-700"
+                                            : "hover:bg-emerald-50 text-emerald-700"
+                                        }`}
+                                        style={{ borderColor: colors.border }}
+                                        onClick={() => {
+                                          handleToggleRevisionEmpleado(emp, !isReviewActive);
+                                        }}
+                                      >
+                                        {isReviewActive ? (
+                                          <>
+                                            <EyeOff size={14} />
+                                            Deshabilitar revisión de examen
+                                          </>
+                                        ) : (
+                                          <>
+                                            <Eye size={14} />
+                                            Habilitar revisión de examen
+                                          </>
+                                        )}
+                                      </button>
+                                    );
+                                  })()}
+
                                   <button
                                     type="button"
                                     className="w-full text-left px-4 py-2.5 flex items-center gap-2 hover:bg-amber-50 text-amber-700 transition-colors font-medium text-xs border-b"
@@ -551,6 +699,27 @@ export function EmployeeProgress() {
                                     >
                                       {item.fechaCompletado || "En curso"}
                                     </span>
+
+                                    {(item.intentosUtilizados || 0) > 0 || item.mejorNota != null || (item.resultado && item.resultado !== "Pendiente") ? (
+                                      <div className="flex items-center gap-2 ml-2 pl-2 border-l" style={{ borderColor: colors.border }}>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setReviewTarget({ emp, item });
+                                          }}
+                                          className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg font-medium transition-all border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100 hover:border-blue-300 shadow-2xs"
+                                          title="Revisar el mejor intento evaluativo"
+                                        >
+                                          <Eye size={12} className="text-blue-700" />
+                                          Revisar intento
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <div className="flex items-center gap-2 ml-2 pl-2 border-l" style={{ borderColor: colors.border }}>
+                                        <span className="text-[11px] text-gray-400 italic">Sin intentos</span>
+                                      </div>
+                                    )}
                                   </div>
                                 ))}
                               </div>
@@ -565,6 +734,18 @@ export function EmployeeProgress() {
             </table>
           </div>
         </div>
+      )}
+
+      {reviewTarget && id && (
+        <AttemptReviewModal
+          isOpen={Boolean(reviewTarget)}
+          onClose={() => setReviewTarget(null)}
+          idPrograma={id}
+          programTitle={programTitle}
+          idEmpleado={reviewTarget.emp.idEmpleado}
+          nombreEmpleado={reviewTarget.emp.nombreCompleto}
+          item={reviewTarget.item}
+        />
       )}
     </div>
   );

@@ -1,9 +1,10 @@
 // @ts-nocheck
-import { useState, useEffect } from "react";
-import { X, Plus, Trash2, Check, AlertCircle, Loader2, Minus, Info } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { X, Plus, Trash2, Check, AlertCircle, Loader2, Minus, Info, ChevronDown } from "lucide-react";
 import { PrimaryBtn, SecondaryBtn, colors } from "../shared";
 import { notify } from "../../shared/utils/notification";
 import { PreguntaService } from "../../services/PreguntaService";
+import { CATEGORIAS_PREGUNTAS_PREDEFINIDAS } from "../../types";
 import type { IPreguntaListItem, IPreguntaRequest } from "../../types";
 
 interface QuestionForm {
@@ -26,8 +27,10 @@ export function QuestionDrawer({
   questionToEdit,
   viewOnly = false,
 }: QuestionDrawerProps) {
-  const isReadOnly = viewOnly || (questionToEdit ? questionToEdit.hasAttempts : false);
+  const isReadOnly = viewOnly || (questionToEdit ? (questionToEdit.usedIn > 0 || questionToEdit.hasAttempts) : false);
   const [saving, setSaving] = useState(false);
+  const [isCategoryOpen, setIsCategoryOpen] = useState(false);
+  const categoryRef = useRef<HTMLDivElement>(null);
 
   const [form, setForm] = useState<QuestionForm>({
     text: "",
@@ -35,6 +38,16 @@ export function QuestionDrawer({
     correct: 0,
     category: "",
   });
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (categoryRef.current && !categoryRef.current.contains(event.target as Node)) {
+        setIsCategoryOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   useEffect(() => {
     if (questionToEdit) {
@@ -61,6 +74,7 @@ export function QuestionDrawer({
       });
     }
   }, [questionToEdit]);
+
 
   const addOption = () => {
     if (form.options.length < 5) {
@@ -139,7 +153,7 @@ export function QuestionDrawer({
       <div className="absolute right-0 top-0 bottom-0 w-[520px] bg-card shadow-2xl flex flex-col z-10">
         <div className="flex items-center justify-between px-6 py-5 border-b" style={{ borderColor: colors.border }}>
           <h3 className="font-semibold" style={{ color: colors.textPrimary }}>
-            {viewOnly ? "Ver Pregunta" : (questionToEdit ? "Editar Pregunta" : "Nueva Pregunta")}
+            {isReadOnly ? "Ver Pregunta" : (questionToEdit ? "Editar Pregunta" : "Nueva Pregunta")}
           </h3>
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-muted transition-colors" style={{ color: colors.textSecondary }}>
             <X size={18} />
@@ -148,9 +162,9 @@ export function QuestionDrawer({
 
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {!viewOnly && isReadOnly && (
-            <div className="bg-blue-500/10 border border-blue-500/30 p-3 rounded-lg flex gap-3 text-sm text-blue-600 dark:text-blue-400">
+            <div className="bg-amber-500/10 border border-amber-500/30 p-3 rounded-lg flex gap-3 text-sm text-amber-700 dark:text-amber-400">
               <Info size={18} className="shrink-0 mt-0.5" />
-              <p>Esta pregunta tiene intentos de examen registrados. Para preservar la integridad de los registros, no se puede modificar el enunciado ni las opciones de respuesta.</p>
+              <p>Esta pregunta está vinculada a uno o más exámenes o cuenta con intentos registrados. Para preservar la integridad de los datos, no se puede modificar.</p>
             </div>
           )}
 
@@ -169,18 +183,80 @@ export function QuestionDrawer({
             />
           </div>
 
-          <div>
+          <div className="relative" ref={categoryRef}>
             <label className="block text-sm font-medium mb-1" style={{ color: colors.textPrimary }}>
-              Categoría
+              Categoría Temática
             </label>
-            <input
-              value={form.category}
-              onChange={e => setForm(p => ({ ...p, category: e.target.value }))}
-              placeholder="ej. Seguridad Incendios, EPP, Energía"
-              disabled={viewOnly}
-              className={`w-full px-3 py-2.5 rounded-lg border text-sm outline-none ${viewOnly ? 'bg-gray-50 text-gray-500 cursor-not-allowed' : ''}`}
-              style={{ borderColor: colors.border }}
-            />
+            <div className="relative flex items-center">
+              <input
+                type="text"
+                value={form.category}
+                onChange={e => {
+                  setForm(p => ({ ...p, category: e.target.value }));
+                  setIsCategoryOpen(true);
+                }}
+                onFocus={() => setIsCategoryOpen(true)}
+                placeholder="Escribe o busca una categoría temática..."
+                disabled={isReadOnly}
+                className={`w-full px-3 py-2.5 pr-10 rounded-lg border text-sm outline-none transition-all ${
+                  isReadOnly ? 'bg-gray-50 text-gray-500 cursor-not-allowed' : 'bg-card'
+                }`}
+                style={{ borderColor: colors.border, color: colors.textPrimary }}
+              />
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => setIsCategoryOpen(prev => !prev)}
+                  className="absolute right-2 p-1.5 rounded-md hover:bg-muted text-gray-400 hover:text-gray-600 transition-colors"
+                  tabIndex={-1}
+                  title="Mostrar categorías"
+                >
+                  <ChevronDown
+                    size={16}
+                    className={`transition-transform duration-200 ${isCategoryOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              )}
+            </div>
+
+            {isCategoryOpen && !isReadOnly && (
+              <div
+                className="absolute left-0 right-0 top-full mt-1 max-h-60 overflow-y-auto rounded-lg border shadow-xl z-50 py-1 bg-card"
+                style={{ borderColor: colors.border }}
+              >
+                {CATEGORIAS_PREGUNTAS_PREDEFINIDAS.filter(cat =>
+                  !form.category.trim() || cat.toLowerCase().includes(form.category.trim().toLowerCase())
+                ).length > 0 ? (
+                  CATEGORIAS_PREGUNTAS_PREDEFINIDAS.filter(cat =>
+                    !form.category.trim() || cat.toLowerCase().includes(form.category.trim().toLowerCase())
+                  ).map(cat => {
+                    const isSelected = form.category.trim().toLowerCase() === cat.toLowerCase();
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          setForm(p => ({ ...p, category: cat }));
+                          setIsCategoryOpen(false);
+                        }}
+                        className={`w-full text-left px-3 py-2 text-sm flex items-center justify-between hover:bg-muted/70 transition-colors ${
+                          isSelected ? 'font-medium bg-muted/40' : ''
+                        }`}
+                        style={{ color: colors.textPrimary }}
+                      >
+                        <span>{cat}</span>
+                        {isSelected && <Check size={14} style={{ color: colors.primary }} />}
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="px-3 py-2.5 text-xs text-muted-foreground flex items-center justify-between">
+                    <span>Categoría personalizada: <strong className="text-foreground">"{form.category}"</strong></span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 border border-blue-200 font-medium">Válida</span>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div>
@@ -235,7 +311,7 @@ export function QuestionDrawer({
         </div>
 
         <div className="px-6 py-4 border-t flex justify-end gap-3" style={{ borderColor: colors.border }}>
-          {viewOnly ? (
+          {isReadOnly ? (
             <PrimaryBtn onClick={onClose}>Cerrar</PrimaryBtn>
           ) : (
             <>

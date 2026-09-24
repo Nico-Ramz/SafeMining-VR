@@ -42,7 +42,7 @@ export interface DesglosePreguntaResultadoDTO {
   idOpcionSeleccionada: number | null;
   textoOpcionSeleccionada: string;
   idOpcionCorrecta: number | null;
-  textoOpcionCorrecta: string;
+  textoOpcionCorrecta: string | null;
   esCorrecta: boolean;
   ponderacion: number;
   puntajeObtenido: number;
@@ -61,6 +61,11 @@ export interface ExamenResultadoResponseDTO {
   estado: string;
   aprobado: boolean;
   puedeReintentar: boolean;
+  politicaRevision?: string;
+  puedeVerRespuestasCorrectas?: boolean;
+  revisionHabilitada?: boolean;
+  preguntasTotales?: number;
+  preguntasAcertadas?: number;
   fechaInicio: string;
   fechaFin: string;
   desglose: DesglosePreguntaResultadoDTO[];

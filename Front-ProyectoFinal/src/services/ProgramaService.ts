@@ -1,4 +1,6 @@
 import { apiService } from './ApiService';
+import type { ExamenResultadoResponseDTO } from '../types/examenRendicion.types';
+import type { SimulacionResultadoResponseDTO } from './SimulacionEjecucionService';
 
 export interface ProgramaCardResponseDTO {
   id: number;
@@ -50,6 +52,7 @@ export interface ProgramaItemContenidoDTO {
   ponderacion: number;
   esObligatorio: boolean;
   objetivos?: ObjetivoReconfiguradoDTO[];
+  politicaRevision?: string;
 }
 
 export interface ProgramaCreateRequestDTO {
@@ -61,6 +64,7 @@ export interface ProgramaCreateRequestDTO {
   coordinadorIds: number[];
   asignarTodos: boolean;
   notificarAlAsignar: boolean;
+  politicaRevision?: string;
   activar?: boolean;
 }
 
@@ -73,6 +77,7 @@ export interface ProgramaUpdateRequestDTO {
   coordinadorIds: number[];
   asignarTodos: boolean;
   notificarAlAsignar: boolean;
+  politicaRevision?: string;
   activar?: boolean;
 }
 
@@ -93,6 +98,7 @@ export interface ProgramaResponseDTO {
   creadoPorUsername?: string;
   asignarTodos: boolean;
   notificarAlAsignar: boolean;
+  politicaRevision?: string;
   hasAttempts?: boolean;
   canEdit?: boolean;
   coordinadorIds: number[];
@@ -118,6 +124,7 @@ export interface SimCatalogoItem {
 export interface ExamCatalogoItem {
   id: number;
   name: string;
+  category?: string;
   questions: number;
 }
 
@@ -142,6 +149,10 @@ export interface EmpleadoProgresoItemDTO {
   intentosMaximos: number;
   mejorNota?: number;
   fechaCompletado?: string;
+  itemId?: number;
+  programaExamenId?: number;
+  revisionHabilitada?: boolean;
+  politicaRevision?: string;
 }
 
 export interface EmpleadoProgresoDTO {
@@ -392,6 +403,47 @@ export const ProgramaService = {
 
   getMisCertificados: async (): Promise<EmpleadoCertificadoDTO[]> => {
     return apiService.get<EmpleadoCertificadoDTO[]>('/programas/mis-certificados');
+  },
+
+  habilitarRevisionEmpleado: async (
+    idPrograma: number | string,
+    idCapacitado: number | string,
+    habilitar = true,
+    idExamen?: number | string
+  ): Promise<any> => {
+    const params = new URLSearchParams({ habilitar: String(habilitar) });
+    if (idExamen) params.append('idExamen', String(idExamen));
+    return apiService.put(`/programas/${idPrograma}/empleados/${idCapacitado}/habilitar-revision?${params.toString()}`);
+  },
+
+  habilitarRevisionTodos: async (
+    idPrograma: number | string,
+    habilitar = true,
+    idExamen?: number | string
+  ): Promise<any> => {
+    const params = new URLSearchParams({ habilitar: String(habilitar) });
+    if (idExamen) params.append('idExamen', String(idExamen));
+    return apiService.put(`/programas/${idPrograma}/habilitar-revision-todos?${params.toString()}`);
+  },
+
+  getRevisionMejorIntentoExamen: async (
+    idPrograma: number | string,
+    idCapacitado: number | string,
+    idExamen: number | string
+  ): Promise<ExamenResultadoResponseDTO> => {
+    return apiService.get<ExamenResultadoResponseDTO>(
+      `/programas/${idPrograma}/capacitados/${idCapacitado}/examenes/${idExamen}/mejor-intento`
+    );
+  },
+
+  getRevisionMejorIntentoSimulacion: async (
+    idPrograma: number | string,
+    idCapacitado: number | string,
+    idCapacitacion: number | string
+  ): Promise<SimulacionResultadoResponseDTO> => {
+    return apiService.get<SimulacionResultadoResponseDTO>(
+      `/programas/${idPrograma}/capacitados/${idCapacitado}/simulaciones/${idCapacitacion}/mejor-intento`
+    );
   },
 };
 
