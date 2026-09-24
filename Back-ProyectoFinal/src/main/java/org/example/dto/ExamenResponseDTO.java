@@ -15,6 +15,9 @@ public class ExamenResponseDTO {
     private Long idExamen;
     private String nombreExamen;
     private String descripcionExamen;
+    private String categoria;
+    private String categoriaExamen;
+    private Boolean activoExamen;
     private int preguntas;
     private Integer tiempoLimiteExamen;
     private int intentosMax;

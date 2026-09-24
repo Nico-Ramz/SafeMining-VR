@@ -41,6 +41,9 @@ public class CapacitadoPrograma {
     @Column(name = "fecha_baja_capacitado_p")
     private LocalDateTime fechaBajaCapacitadoP;
 
+    @Column(name = "revision_habilitada")
+    private Boolean revisionHabilitada;
+
     @Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "estado_capacitado_programa_id")

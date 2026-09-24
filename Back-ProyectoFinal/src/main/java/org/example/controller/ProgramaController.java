@@ -32,6 +32,8 @@ public class ProgramaController {
     private final CapacitadoProgramaService capacitadoProgramaService;
     private final ProgresoProgramaService progresoProgramaService;
     private final CertificadoService certificadoService;
+    private final org.example.service.ExamenService examenService;
+    private final org.example.service.SimulacionEjecucionService simulacionEjecucionService;
 
     @GetMapping
     public ResponseEntity<Page<ProgramaCardResponseDTO>> listarProgramas(
@@ -105,9 +107,13 @@ public class ProgramaController {
 
     @PostMapping
     public ResponseEntity<ProgramaResponseDTO> crearPrograma(
+            @RequestParam(required = false) Boolean activar,
             @Valid @RequestBody ProgramaCreateRequestDTO dto,
             Authentication authentication
     ) {
+        if (activar != null && dto.getActivar() == null) {
+            dto.setActivar(activar);
+        }
         ProgramaResponseDTO creado = programaService.crearPrograma(dto, authentication);
         return ResponseEntity.status(HttpStatus.CREATED).body(creado);
     }
@@ -115,9 +121,13 @@ public class ProgramaController {
     @PutMapping("/{id:[0-9]+}")
     public ResponseEntity<ProgramaResponseDTO> actualizarPrograma(
             @PathVariable Long id,
+            @RequestParam(required = false) Boolean activar,
             @RequestBody ProgramaUpdateRequestDTO dto,
             Authentication authentication
     ) {
+        if (activar != null && dto.getActivar() == null) {
+            dto.setActivar(activar);
+        }
         return ResponseEntity.ok(programaService.actualizarPrograma(id, dto, authentication));
     }
 
@@ -197,6 +207,27 @@ public class ProgramaController {
         return ResponseEntity.ok(progresoProgramaService.obtenerProgresoPrograma(id, authentication));
     }
 
+    @PutMapping("/{id:[0-9]+}/empleados/{idCapacitado:[0-9]+}/habilitar-revision")
+    public ResponseEntity<?> habilitarRevisionExamenEmpleado(
+            @PathVariable Long id,
+            @PathVariable Long idCapacitado,
+            @RequestParam(defaultValue = "true") boolean habilitar,
+            @RequestParam(required = false) Long idExamen,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(programaService.habilitarRevisionExamenEmpleado(id, idCapacitado, habilitar, idExamen, authentication));
+    }
+
+    @PutMapping("/{id:[0-9]+}/habilitar-revision-todos")
+    public ResponseEntity<?> habilitarRevisionExamenTodos(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "true") boolean habilitar,
+            @RequestParam(required = false) Long idExamen,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(programaService.habilitarRevisionExamenTodos(id, habilitar, idExamen, authentication));
+    }
+
     @GetMapping("/{id:[0-9]+}/empleados-asignacion")
     public ResponseEntity<List<EmpleadoAsignacionDTO>> obtenerEmpleadosParaAsignacion(
             @PathVariable Long id,
@@ -263,5 +294,25 @@ public class ProgramaController {
             Authentication authentication
     ) {
         return ResponseEntity.ok(capacitadoProgramaService.habilitarIntentosAdicionales(id, capacitadoId, authentication));
+    }
+
+    @GetMapping("/{idPrograma}/capacitados/{idCapacitado}/examenes/{idExamen}/mejor-intento")
+    public ResponseEntity<ExamenResultadoResponseDTO> obtenerRevisionMejorIntentoExamen(
+            @PathVariable Long idPrograma,
+            @PathVariable Long idCapacitado,
+            @PathVariable Long idExamen,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(examenService.obtenerRevisionMejorIntento(idPrograma, idCapacitado, idExamen, authentication));
+    }
+
+    @GetMapping("/{idPrograma}/capacitados/{idCapacitado}/simulaciones/{idCapacitacion}/mejor-intento")
+    public ResponseEntity<SimulacionResultadoResponseDTO> obtenerRevisionMejorIntentoSimulacion(
+            @PathVariable Long idPrograma,
+            @PathVariable Long idCapacitado,
+            @PathVariable Long idCapacitacion,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(simulacionEjecucionService.obtenerRevisionMejorIntento(idPrograma, idCapacitado, idCapacitacion, authentication));
     }
 }

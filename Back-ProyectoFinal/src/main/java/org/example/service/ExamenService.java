@@ -32,6 +32,7 @@ public class ExamenService {
     private final OpcionPreguntaRepository opcionPreguntaRepository;
     private final ProgramaExamenRepository programaExamenRepository;
     private final ProgramaService programaService;
+    private final CapacitadoProgramaRepository capacitadoProgramaRepository;
 
     // ==========================================
     // GESTIÓN ADMINISTRATIVA DE EXÁMENES (CRUD)
@@ -66,6 +67,8 @@ public class ExamenService {
         Examen examen = Examen.builder()
                 .nombreExamen(dto.getNombreExamen().trim())
                 .descripcionExamen(dto.getDescripcionExamen().trim())
+                .categoriaExamen(dto.resolveCategoria())
+                .activoExamen(true)
                 .tiempoLimiteExamen(dto.getTiempoLimiteExamen())
                 .ordenAleatorio(Boolean.TRUE.equals(dto.getOrdenAleatorio()))
                 .versionExamen(1)
@@ -110,6 +113,7 @@ public class ExamenService {
 
         examen.setNombreExamen(dto.getNombreExamen().trim());
         examen.setDescripcionExamen(dto.getDescripcionExamen().trim());
+        examen.setCategoriaExamen(dto.resolveCategoria());
         examen.setTiempoLimiteExamen(dto.getTiempoLimiteExamen());
         examen.setOrdenAleatorio(Boolean.TRUE.equals(dto.getOrdenAleatorio()));
 
@@ -158,6 +162,85 @@ public class ExamenService {
         Examen saved = examenRepository.save(examen);
         return mapToDTO(saved);
     }
+
+    @Transactional
+    public ExamenResponseDTO clonarExamen(Long id) {
+        Examen origen = examenRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Examen no encontrado con ID: " + id));
+
+        if (origen.getFechaBajaExamen() != null) {
+            throw new IllegalStateException("No se puede duplicar un examen dado de baja.");
+        }
+
+        String nuevoNombre = origen.getNombreExamen() + " (Copia)";
+        int counter = 1;
+        while (examenRepository.findByNombreExamenIgnoreCaseAndFechaBajaExamenIsNull(nuevoNombre).isPresent()) {
+            nuevoNombre = origen.getNombreExamen() + " (Copia " + counter + ")";
+            counter++;
+        }
+
+        Examen clon = Examen.builder()
+                .nombreExamen(nuevoNombre)
+                .descripcionExamen(origen.getDescripcionExamen())
+                .categoriaExamen(origen.getCategoriaExamen())
+                .activoExamen(true)
+                .tiempoLimiteExamen(origen.getTiempoLimiteExamen())
+                .ordenAleatorio(origen.getOrdenAleatorio())
+                .versionExamen(1)
+                .empresa(origen.getEmpresa())
+                .examenPreguntas(new ArrayList<>())
+                .build();
+
+        LocalDateTime now = LocalDateTime.now();
+        if (origen.getExamenPreguntas() != null) {
+            for (ExamenPregunta epOrigen : origen.getExamenPreguntas()) {
+                if (epOrigen.getFechaBajaExamenPregunta() == null &&
+                        epOrigen.getPregunta() != null &&
+                        epOrigen.getPregunta().getFechaBajaPregunta() == null) {
+                    ExamenPregunta epClon = ExamenPregunta.builder()
+                            .examen(clon)
+                            .pregunta(epOrigen.getPregunta())
+                            .ordenExamenPregunta(epOrigen.getOrdenExamenPregunta())
+                            .ponderacionExamenPregunta(epOrigen.getPonderacionExamenPregunta())
+                            .fechaInicioExamenPregunta(now)
+                            .build();
+                    clon.getExamenPreguntas().add(epClon);
+                }
+            }
+        }
+
+        Examen saved = examenRepository.save(clon);
+        return mapToDTO(saved);
+    }
+
+    @Transactional
+    public ExamenResponseDTO desactivarExamen(Long id) {
+        Examen examen = examenRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Examen no encontrado con ID: " + id));
+
+        if (examen.getFechaBajaExamen() != null) {
+            throw new IllegalStateException("No se puede desactivar un examen dado de baja.");
+        }
+
+        examen.setActivoExamen(false);
+        Examen saved = examenRepository.save(examen);
+        return mapToDTO(saved);
+    }
+
+    @Transactional
+    public ExamenResponseDTO activarExamen(Long id) {
+        Examen examen = examenRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Examen no encontrado con ID: " + id));
+
+        if (examen.getFechaBajaExamen() != null) {
+            throw new IllegalStateException("No se puede reactivar un examen dado de baja.");
+        }
+
+        examen.setActivoExamen(true);
+        Examen saved = examenRepository.save(examen);
+        return mapToDTO(saved);
+    }
+
 
     // ==========================================
     // PROCESO DE RENDICIÓN DE EXAMEN (ALUMNO)
@@ -235,6 +318,17 @@ public class ExamenService {
 
             EstadoIntentoExamen estadoEnCurso = getOrCreateEstado("EN_CURSO", "En Curso");
 
+            Boolean revHabInicial = null;
+            if (pe != null && pe.getPrograma() != null) {
+                Optional<CapacitadoPrograma> cpOpt = capacitadoProgramaRepository
+                        .findByProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(
+                                pe.getPrograma().getIdPrograma(), capacitado.getIdCapacitado()
+                        );
+                if (cpOpt.isPresent()) {
+                    revHabInicial = cpOpt.get().getRevisionHabilitada();
+                }
+            }
+
             intento = IntentoExamenCapacitado.builder()
                     .examen(examen)
                     .programaExamen(pe)
@@ -243,6 +337,7 @@ public class ExamenService {
                     .numeroIntentoExamen((int) intentosPrevios + 1)
                     .fechaInicioIEC(LocalDateTime.now())
                     .estadoIntentoExamen(estadoEnCurso)
+                    .revisionHabilitada(revHabInicial)
                     .build();
 
             intento = intentoRepository.save(intento);
@@ -338,6 +433,8 @@ public class ExamenService {
 
         float defaultPonderacion = 100.0f / examenPreguntas.size();
         float puntajeObtenido = 0.0f;
+        int preguntasTotales = examenPreguntas.size();
+        int preguntasAcertadas = 0;
         List<DesglosePreguntaResultadoDTO> desglose = new ArrayList<>();
 
         // Limpiar elecciones previas si las hubiera
@@ -360,6 +457,9 @@ public class ExamenService {
                     .orElse(null);
 
             boolean esCorrecta = opcionSeleccionada != null && Boolean.TRUE.equals(opcionSeleccionada.getEsCorrecta());
+            if (esCorrecta) {
+                preguntasAcertadas++;
+            }
             float ponderacion = ep.getPonderacionExamenPregunta() != null ? ep.getPonderacionExamenPregunta() : defaultPonderacion;
             float puntosPregunta = esCorrecta ? ponderacion : 0.0f;
             puntajeObtenido += puntosPregunta;
@@ -448,6 +548,26 @@ public class ExamenService {
                 && "CERRADO".equalsIgnoreCase(intento.getProgramaExamen().getPrograma().getEstadoPrograma().getCodigoEstadoPrograma());
         boolean puedeReintentar = !aprobado && intentosRestantes > 0 && !progCerrado;
 
+        // Determinar política de revisión de respuestas correctas
+        boolean revisionHabilitada = Boolean.TRUE.equals(intento.getRevisionHabilitada());
+        String politicaRevision = "AL_FINALIZAR_INTENTOS";
+        if (intento.getProgramaExamen() != null && intento.getProgramaExamen().getPoliticaRevision() != null) {
+            politicaRevision = intento.getProgramaExamen().getPoliticaRevision();
+        }
+
+        boolean puedeVerRespuestasCorrectas;
+        if (intento.getRevisionHabilitada() != null) {
+            puedeVerRespuestasCorrectas = Boolean.TRUE.equals(intento.getRevisionHabilitada());
+        } else if ("INMEDIATAMENTE".equalsIgnoreCase(politicaRevision)) {
+            puedeVerRespuestasCorrectas = true;
+        } else if ("NUNCA".equalsIgnoreCase(politicaRevision)) {
+            puedeVerRespuestasCorrectas = false;
+        } else { // "AL_FINALIZAR_INTENTOS" o "SOLO_AL_APROBAR"
+            puedeVerRespuestasCorrectas = aprobado;
+        }
+
+        List<DesglosePreguntaResultadoDTO> desgloseFinal = puedeVerRespuestasCorrectas ? desglose : Collections.emptyList();
+
         return ExamenResultadoResponseDTO.builder()
                 .idIntento(intento.getIdIntentoExamen())
                 .idExamen(examen.getIdExamen())
@@ -460,70 +580,23 @@ public class ExamenService {
                 .estado(estadoFinal.getCodigoEstadoIntentoExamen())
                 .aprobado(aprobado)
                 .puedeReintentar(puedeReintentar)
+                .politicaRevision(politicaRevision)
+                .puedeVerRespuestasCorrectas(puedeVerRespuestasCorrectas)
+                .revisionHabilitada(revisionHabilitada)
+                .preguntasTotales(preguntasTotales)
+                .preguntasAcertadas(preguntasAcertadas)
                 .fechaInicio(intento.getFechaInicioIEC())
                 .fechaFin(intento.getFechaFinIEC())
-                .desglose(desglose)
+                .desglose(desgloseFinal)
                 .build();
     }
 
     @Transactional(readOnly = true)
-    public ExamenResultadoResponseDTO obtenerResultado(Long idIntento) {
-        IntentoExamenCapacitado intento = intentoRepository.findById(idIntento)
-                .orElseThrow(() -> new IllegalArgumentException("Intento no encontrado con ID: " + idIntento));
-
-        Capacitado capacitado = obtenerCapacitadoActual();
-        if (!intento.getCapacitado().getIdCapacitado().equals(capacitado.getIdCapacitado())) {
-            throw new IllegalArgumentException("No tienes permiso para ver este resultado.");
-        }
-
+    public ExamenResultadoResponseDTO construirResultadoResponse(IntentoExamenCapacitado intento, boolean forzarRevisionCompleta) {
         Examen examen = intento.getExamen();
         List<ExamenPregunta> examenPreguntas = examen.getExamenPreguntas().stream()
                 .filter(ep -> ep.getFechaBajaExamenPregunta() == null && ep.getPregunta() != null && ep.getPregunta().getFechaBajaPregunta() == null)
                 .collect(Collectors.toList());
-
-        float defaultPonderacion = 100.0f / (examenPreguntas.isEmpty() ? 1 : examenPreguntas.size());
-        List<DesglosePreguntaResultadoDTO> desglose = new ArrayList<>();
-
-        Map<Long, EleccionExamen> eleccionMap = (intento.getElecciones() != null)
-                ? intento.getElecciones().stream().collect(Collectors.toMap(e -> e.getPregunta().getIdPregunta(), e -> e, (e1, e2) -> e1))
-                : Collections.emptyMap();
-
-        for (ExamenPregunta ep : examenPreguntas) {
-            Pregunta p = ep.getPregunta();
-            EleccionExamen eleccion = eleccionMap.get(p.getIdPregunta());
-
-            OpcionPregunta opcionSeleccionada = eleccion != null ? eleccion.getOpcionPregunta() : null;
-            OpcionPregunta opcionCorrecta = p.getOpciones().stream()
-                    .filter(o -> Boolean.TRUE.equals(o.getEsCorrecta()) && o.getFechaBajaOpcionPregunta() == null)
-                    .findFirst()
-                    .orElse(null);
-
-            boolean esCorrecta = opcionSeleccionada != null && Boolean.TRUE.equals(opcionSeleccionada.getEsCorrecta());
-            float ponderacion = ep.getPonderacionExamenPregunta() != null ? ep.getPonderacionExamenPregunta() : defaultPonderacion;
-            float puntosPregunta = esCorrecta ? ponderacion : 0.0f;
-
-            List<OpcionRendirDTO> opcionesDTO = p.getOpciones().stream()
-                    .filter(op -> op.getFechaBajaOpcionPregunta() == null)
-                    .map(op -> OpcionRendirDTO.builder()
-                            .idOpcionPregunta(op.getIdOpcionPregunta())
-                            .textoOpcionPregunta(op.getTextoOpcionPregunta())
-                            .ordenOpcionPregunta(op.getOrdenOpcionPregunta())
-                            .build())
-                    .collect(Collectors.toList());
-
-            desglose.add(DesglosePreguntaResultadoDTO.builder()
-                    .idPregunta(p.getIdPregunta())
-                    .enunciadoPregunta(p.getEnunciadoPregunta())
-                    .idOpcionSeleccionada(opcionSeleccionada != null ? opcionSeleccionada.getIdOpcionPregunta() : null)
-                    .textoOpcionSeleccionada(opcionSeleccionada != null ? opcionSeleccionada.getTextoOpcionPregunta() : "(Sin responder)")
-                    .idOpcionCorrecta(opcionCorrecta != null ? opcionCorrecta.getIdOpcionPregunta() : null)
-                    .textoOpcionCorrecta(opcionCorrecta != null ? opcionCorrecta.getTextoOpcionPregunta() : "N/A")
-                    .esCorrecta(esCorrecta)
-                    .ponderacion(ponderacion)
-                    .puntajeObtenido(puntosPregunta)
-                    .opciones(opcionesDTO)
-                    .build());
-        }
 
         float puntajeObtenido = intento.getResultadoIntentoExamen() != null && intento.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen() != null
                 ? intento.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen()
@@ -548,6 +621,80 @@ public class ExamenService {
                 && "CERRADO".equalsIgnoreCase(intento.getProgramaExamen().getPrograma().getEstadoPrograma().getCodigoEstadoPrograma());
         boolean puedeReintentar = !aprobado && intentosRestantes > 0 && !progCerrado;
 
+        // Determinar política de revisión de respuestas correctas
+        boolean revisionHabilitada = forzarRevisionCompleta || Boolean.TRUE.equals(intento.getRevisionHabilitada());
+        String politicaRevision = "AL_FINALIZAR_INTENTOS";
+        if (intento.getProgramaExamen() != null && intento.getProgramaExamen().getPoliticaRevision() != null) {
+            politicaRevision = intento.getProgramaExamen().getPoliticaRevision();
+        }
+
+        boolean puedeVerRespuestasCorrectas;
+        if (forzarRevisionCompleta) {
+            puedeVerRespuestasCorrectas = true;
+        } else if (intento.getRevisionHabilitada() != null) {
+            puedeVerRespuestasCorrectas = Boolean.TRUE.equals(intento.getRevisionHabilitada());
+        } else if ("INMEDIATAMENTE".equalsIgnoreCase(politicaRevision)) {
+            puedeVerRespuestasCorrectas = true;
+        } else if ("NUNCA".equalsIgnoreCase(politicaRevision)) {
+            puedeVerRespuestasCorrectas = false;
+        } else { // "AL_FINALIZAR_INTENTOS" o "SOLO_AL_APROBAR"
+            puedeVerRespuestasCorrectas = aprobado;
+        }
+
+        float defaultPonderacion = 100.0f / (examenPreguntas.isEmpty() ? 1 : examenPreguntas.size());
+        int preguntasTotales = examenPreguntas.size();
+        int preguntasAcertadas = 0;
+        List<DesglosePreguntaResultadoDTO> desglose = new ArrayList<>();
+
+        Map<Long, EleccionExamen> eleccionMap = (intento.getElecciones() != null)
+                ? intento.getElecciones().stream().collect(Collectors.toMap(e -> e.getPregunta().getIdPregunta(), e -> e, (e1, e2) -> e1))
+                : Collections.emptyMap();
+
+        for (ExamenPregunta ep : examenPreguntas) {
+            Pregunta p = ep.getPregunta();
+            EleccionExamen eleccion = eleccionMap.get(p.getIdPregunta());
+
+            OpcionPregunta opcionSeleccionada = eleccion != null ? eleccion.getOpcionPregunta() : null;
+            OpcionPregunta opcionCorrecta = p.getOpciones().stream()
+                    .filter(o -> Boolean.TRUE.equals(o.getEsCorrecta()) && o.getFechaBajaOpcionPregunta() == null)
+                    .findFirst()
+                    .orElse(null);
+
+            boolean esCorrecta = opcionSeleccionada != null && Boolean.TRUE.equals(opcionSeleccionada.getEsCorrecta());
+            if (esCorrecta) {
+                preguntasAcertadas++;
+            }
+            float ponderacion = ep.getPonderacionExamenPregunta() != null ? ep.getPonderacionExamenPregunta() : defaultPonderacion;
+            float puntosPregunta = esCorrecta ? ponderacion : 0.0f;
+
+            if (puedeVerRespuestasCorrectas) {
+                List<OpcionRendirDTO> opcionesDTO = p.getOpciones().stream()
+                        .filter(op -> op.getFechaBajaOpcionPregunta() == null)
+                        .map(op -> OpcionRendirDTO.builder()
+                                .idOpcionPregunta(op.getIdOpcionPregunta())
+                                .textoOpcionPregunta(op.getTextoOpcionPregunta())
+                                .ordenOpcionPregunta(op.getOrdenOpcionPregunta())
+                                .build())
+                        .collect(Collectors.toList());
+
+                Long idCorrecta = opcionCorrecta != null ? opcionCorrecta.getIdOpcionPregunta() : null;
+                String textoCorrecta = opcionCorrecta != null ? opcionCorrecta.getTextoOpcionPregunta() : null;
+
+                desglose.add(DesglosePreguntaResultadoDTO.builder()
+                        .idPregunta(p.getIdPregunta())
+                        .enunciadoPregunta(p.getEnunciadoPregunta())
+                        .idOpcionSeleccionada(opcionSeleccionada != null ? opcionSeleccionada.getIdOpcionPregunta() : null)
+                        .textoOpcionSeleccionada(opcionSeleccionada != null ? opcionSeleccionada.getTextoOpcionPregunta() : "(Sin responder)")
+                        .idOpcionCorrecta(idCorrecta)
+                        .textoOpcionCorrecta(textoCorrecta)
+                        .esCorrecta(esCorrecta)
+                        .ponderacion(ponderacion)
+                        .puntajeObtenido(puntosPregunta)
+                        .opciones(opcionesDTO)
+                        .build());
+            }
+        }
+
         return ExamenResultadoResponseDTO.builder()
                 .idIntento(intento.getIdIntentoExamen())
                 .idExamen(examen.getIdExamen())
@@ -560,10 +707,63 @@ public class ExamenService {
                 .estado(intento.getEstadoIntentoExamen() != null ? intento.getEstadoIntentoExamen().getCodigoEstadoIntentoExamen() : "PENDIENTE")
                 .aprobado(aprobado)
                 .puedeReintentar(puedeReintentar)
+                .politicaRevision(politicaRevision)
+                .puedeVerRespuestasCorrectas(puedeVerRespuestasCorrectas)
+                .revisionHabilitada(revisionHabilitada)
+                .preguntasTotales(preguntasTotales)
+                .preguntasAcertadas(preguntasAcertadas)
                 .fechaInicio(intento.getFechaInicioIEC())
                 .fechaFin(intento.getFechaFinIEC())
                 .desglose(desglose)
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public ExamenResultadoResponseDTO obtenerResultado(Long idIntento) {
+        IntentoExamenCapacitado intento = intentoRepository.findById(idIntento)
+                .orElseThrow(() -> new IllegalArgumentException("Intento no encontrado con ID: " + idIntento));
+
+        Capacitado capacitado = obtenerCapacitadoActual();
+        if (!intento.getCapacitado().getIdCapacitado().equals(capacitado.getIdCapacitado())) {
+            throw new IllegalArgumentException("No tienes permiso para ver este resultado.");
+        }
+
+        return construirResultadoResponse(intento, false);
+    }
+
+    @Transactional(readOnly = true)
+    public ExamenResultadoResponseDTO obtenerRevisionMejorIntento(Long idPrograma, Long idCapacitado, Long idExamen, Authentication authentication) {
+        List<IntentoExamenCapacitado> intentos = intentoRepository
+                .findByProgramaExamenProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaIECIsNull(idPrograma, idCapacitado);
+
+        if (intentos == null || intentos.isEmpty()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "No se registraron intentos para este examen en el programa.");
+        }
+
+        List<IntentoExamenCapacitado> intentosDelExamen = intentos.stream()
+                .filter(i -> i.getExamen() != null && i.getExamen().getIdExamen().equals(idExamen))
+                .collect(Collectors.toList());
+
+        if (intentosDelExamen.isEmpty()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "No se encontraron intentos para este examen específico.");
+        }
+
+        IntentoExamenCapacitado mejor = null;
+        Float maxScore = null;
+        for (IntentoExamenCapacitado iec : intentosDelExamen) {
+            float score = (iec.getResultadoIntentoExamen() != null && iec.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen() != null)
+                    ? iec.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen()
+                    : 0f;
+            if (maxScore == null || score > maxScore) {
+                maxScore = score;
+                mejor = iec;
+            }
+        }
+        if (mejor == null) {
+            mejor = intentosDelExamen.get(0);
+        }
+
+        return construirResultadoResponse(mejor, true);
     }
 
     @Transactional(readOnly = true)
@@ -645,6 +845,9 @@ public class ExamenService {
                 .idExamen(examen.getIdExamen())
                 .nombreExamen(examen.getNombreExamen())
                 .descripcionExamen(examen.getDescripcionExamen())
+                .categoria(examen.getCategoriaExamen())
+                .categoriaExamen(examen.getCategoriaExamen())
+                .activoExamen(Boolean.TRUE.equals(examen.getActivoExamen()))
                 .tiempoLimiteExamen(examen.getTiempoLimiteExamen())
                 .preguntas(preguntasCount)
                 .intentosMax(maxIntentos)
@@ -704,6 +907,9 @@ public class ExamenService {
 
     private String determineEstado(Examen examen, int preguntasCount, int usedIn) {
         if (examen.getFechaBajaExamen() != null) {
+            return "inactivo";
+        }
+        if (Boolean.FALSE.equals(examen.getActivoExamen())) {
             return "inactivo";
         }
         if (usedIn == 0) {

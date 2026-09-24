@@ -35,6 +35,7 @@ public class SimulacionEjecucionService {
     private final OpcionCapacitacionRepository opcionCapacitacionRepository;
     private final EleccionOpcionCapacitacionRepository eleccionOpcionCapacitacionRepository;
     private final ObjetivosCapacitacionRepository objetivosCapacitacionRepository;
+    private final CapacitacionObjetivosRepository capacitacionObjetivosRepository;
 
     // =========================================================================
     // 1. INICIAR INTENTO DE SIMULACIÓN VR (HU-070 CA1, CA2, CA3)
@@ -435,6 +436,39 @@ public class SimulacionEjecucionService {
         return construirResultadoResponse(ultimo);
     }
 
+    @Transactional(readOnly = true)
+    public SimulacionResultadoResponseDTO obtenerRevisionMejorIntento(Long idPrograma, Long idCapacitado, Long idCapacitacion, Authentication authentication) {
+        List<IntentoCapacitacionCapacitado> intentos = intentoRepository
+                .findByProgramaCapacitacionProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNull(idPrograma, idCapacitado);
+
+        if (intentos == null || intentos.isEmpty()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "No se registraron intentos para esta simulación en el programa.");
+        }
+
+        List<IntentoCapacitacionCapacitado> intentosDeSim = intentos.stream()
+                .filter(i -> i.getCapacitacion() != null && i.getCapacitacion().getIdCapacitacion().equals(idCapacitacion))
+                .collect(Collectors.toList());
+
+        if (intentosDeSim.isEmpty()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "No se encontraron intentos para esta simulación específica.");
+        }
+
+        IntentoCapacitacionCapacitado mejor = null;
+        Float maxScore = null;
+        for (IntentoCapacitacionCapacitado icc : intentosDeSim) {
+            float score = (icc.getNotaIntento() != null) ? icc.getNotaIntento() : 0f;
+            if (maxScore == null || score > maxScore) {
+                maxScore = score;
+                mejor = icc;
+            }
+        }
+        if (mejor == null) {
+            mejor = intentosDeSim.get(0);
+        }
+
+        return construirResultadoResponse(mejor);
+    }
+
     // =========================================================================
     // HELPER METHODS
     // =========================================================================
@@ -525,7 +559,7 @@ public class SimulacionEjecucionService {
         return objetivos;
     }
 
-    private SimulacionResultadoResponseDTO construirResultadoResponse(IntentoCapacitacionCapacitado intento) {
+    public SimulacionResultadoResponseDTO construirResultadoResponse(IntentoCapacitacionCapacitado intento) {
         Capacitacion capacitacion = intento.getCapacitacion();
         ProgramaCapacitacion pc = intento.getProgramaCapacitacion();
         Programa programa = pc != null ? pc.getPrograma() : null;
@@ -548,7 +582,31 @@ public class SimulacionEjecucionService {
                 && "CERRADO".equalsIgnoreCase(pc.getPrograma().getEstadoPrograma().getCodigoEstadoPrograma());
         boolean puedeReintentar = !aprobado && intentosRestantes > 0 && !programaCerrado;
 
-        List<ObjetivoRendirDTO> rendirDTOs = obtenerObjetivosRendir(capacitacion, pc);
+        // Recuperar los objetivos con los que efectivamente se rindió esta versión de la capacitación
+        List<ObjetivoRendirDTO> rendirDTOs = new ArrayList<>();
+        if (capacitacion != null && capacitacion.getIdCapacitacion() != null) {
+            List<CapacitacionObjetivos> capObjs = capacitacionObjetivosRepository.findByCapacitacionIdCapacitacion(capacitacion.getIdCapacitacion());
+            if (capObjs != null && !capObjs.isEmpty()) {
+                float pesoDefecto = 100.0f / capObjs.size();
+                for (CapacitacionObjetivos co : capObjs) {
+                    ObjetivosCapacitacion oc = co.getObjetivoscapacitacion();
+                    if (oc != null) {
+                        rendirDTOs.add(ObjetivoRendirDTO.builder()
+                                .idObjetivoCapacitacion(oc.getIdObjetivoCapacitacion())
+                                .codObjCapacitacion(oc.getCodObjCapacitacion())
+                                .enunciadoOC(oc.getEnunciadoOC())
+                                .descripcionOC(oc.getDescripcionOC())
+                                .peso(oc.getPesoObjetivoDefault() != null && oc.getPesoObjetivoDefault() > 0 ? oc.getPesoObjetivoDefault() : pesoDefecto)
+                                .umbralObjetivo(oc.getUmbralObjetivo() != null ? oc.getUmbralObjetivo() : 75.0f)
+                                .esObligatorio(true)
+                                .build());
+                    }
+                }
+            }
+        }
+        if (rendirDTOs.isEmpty()) {
+            rendirDTOs = obtenerObjetivosRendir(capacitacion, pc);
+        }
         List<ObjetivoEvaluadoDTO> desglose = new ArrayList<>();
 
         float puntaje = intento.getNotaIntento() != null ? intento.getNotaIntento() : 0.0f;

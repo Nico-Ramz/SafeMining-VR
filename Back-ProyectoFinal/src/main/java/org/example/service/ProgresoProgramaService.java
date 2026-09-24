@@ -313,7 +313,7 @@ public class ProgresoProgramaService {
         Programa p = programaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Programa no encontrado con ID: " + id));
 
-        List<CapacitadoPrograma> inscriptos = capacitadoProgramaRepository.findByProgramaIdProgramaAndFechaBajaCapacitadoPIsNull(id);
+        List<CapacitadoPrograma> inscriptos = capacitadoProgramaRepository.findByProgramaIdProgramaAndFechaBajaCapacitadoPIsNullOrderByIdCapacitadoProgramaAsc(id);
 
         List<EmpleadoProgresoDTO> resultado = new ArrayList<>();
 
@@ -338,6 +338,9 @@ public class ProgresoProgramaService {
             String estadoCP = cp.getEstadoCapacitadoPrograma() != null
                     ? cp.getEstadoCapacitadoPrograma().getNombreEstadoCP()
                     : "Sin comenzar";
+            if ("PENDIENTE".equalsIgnoreCase(estadoCP) || "No iniciado".equalsIgnoreCase(estadoCP)) {
+                estadoCP = "Sin comenzar";
+            }
 
             boolean completado = "COMPLETADO".equalsIgnoreCase(
                     cp.getEstadoCapacitadoPrograma() != null ? cp.getEstadoCapacitadoPrograma().getCodigoEstadoCP() : ""
@@ -424,6 +427,10 @@ public class ProgresoProgramaService {
                                 .intentosMaximos(pc.getMaxIntentosPC())
                                 .mejorNota(mejorNotaSim)
                                 .fechaCompletado(simAprobada && ultimaFechaSim != null ? ultimaFechaSim.format(DATE_FORMATTER) : (simAprobada && cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : null))
+                                .itemId(pc.getCapacitacion().getIdCapacitacion())
+                                .programaExamenId(null)
+                                .revisionHabilitada(false)
+                                .politicaRevision(null)
                                 .build());
                     }
                 }
@@ -497,6 +504,20 @@ public class ProgresoProgramaService {
                             fechaUltimaActividad = ultimaFechaIntento;
                         }
 
+                        String pol = pe.getPoliticaRevision() != null ? pe.getPoliticaRevision()
+                                : (p.getPoliticaRevision() != null ? p.getPoliticaRevision() : "AL_FINALIZAR_INTENTOS");
+
+                        boolean revHab;
+                        if (cp.getRevisionHabilitada() != null) {
+                            revHab = Boolean.TRUE.equals(cp.getRevisionHabilitada());
+                        } else if ("INMEDIATAMENTE".equalsIgnoreCase(pol)) {
+                            boolean explicitamenteDeshabilitada = intentos != null && !intentos.isEmpty()
+                                    && intentos.stream().anyMatch(i -> Boolean.FALSE.equals(i.getRevisionHabilitada()));
+                            revHab = !explicitamenteDeshabilitada;
+                        } else {
+                            revHab = intentos != null && intentos.stream().anyMatch(i -> Boolean.TRUE.equals(i.getRevisionHabilitada()));
+                        }
+
                         items.add(EmpleadoProgresoItemDTO.builder()
                                 .nombreItem(pe.getExamen().getNombreExamen())
                                 .tipo("Exam")
@@ -505,6 +526,10 @@ public class ProgresoProgramaService {
                                 .intentosMaximos(pe.getMaxIntentosProgramaExamen())
                                 .mejorNota(mejorNota)
                                 .fechaCompletado(ultimaFechaIntento != null ? ultimaFechaIntento.format(DATE_FORMATTER) : (completado && cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : null))
+                                .itemId(pe.getExamen().getIdExamen())
+                                .programaExamenId(pe.getIdProgramaExamen())
+                                .revisionHabilitada(revHab)
+                                .politicaRevision(pe.getPoliticaRevision() != null ? pe.getPoliticaRevision() : "AL_FINALIZAR_INTENTOS")
                                 .build());
                     }
                 }
@@ -558,12 +583,26 @@ public class ProgresoProgramaService {
                 Programa p = cp.getPrograma();
                 if (p == null || p.getFechaBajaPrograma() != null) continue;
 
+                boolean isClosed = p.getEstadoPrograma() != null &&
+                        ("CERRADO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma()) ||
+                         "ARCHIVADO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma()));
+
+                // Si el programa está cerrado o archivado a nivel administración, no aparece en Mi Entrenamiento del empleado
+                if (isClosed) {
+                    continue;
+                }
+
                 String codigoEstadoCP = cp.getEstadoCapacitadoPrograma() != null
                         ? cp.getEstadoCapacitadoPrograma().getCodigoEstadoCP()
                         : "SIN_COMENZAR";
                 String nombreEstado = cp.getEstadoCapacitadoPrograma() != null
                         ? cp.getEstadoCapacitadoPrograma().getNombreEstadoCP()
-                        : "No iniciado";
+                        : "Sin comenzar";
+
+                if ("PENDIENTE".equalsIgnoreCase(codigoEstadoCP) || "SIN_COMENZAR".equalsIgnoreCase(codigoEstadoCP)
+                        || "Pendiente".equalsIgnoreCase(nombreEstado) || "No iniciado".equalsIgnoreCase(nombreEstado)) {
+                    nombreEstado = "Sin comenzar";
+                }
 
                 boolean esCompletado = "COMPLETADO".equalsIgnoreCase(codigoEstadoCP);
                 if (esCompletado) {
@@ -613,10 +652,6 @@ public class ProgresoProgramaService {
                 LocalDate today = LocalDate.now();
                 boolean noIniciado = p.getFechaInicioPrograma() != null && today.isBefore(p.getFechaInicioPrograma());
                 boolean finalizado = p.getFechaFinEstimadaPrograma() != null && today.isAfter(p.getFechaFinEstimadaPrograma());
-                boolean isClosed = p.getEstadoPrograma() != null && ("CERRADO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma()) || "ARCHIVADO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma()));
-                if (isClosed && !esCompletado) {
-                    nombreEstado = "Cerrado";
-                }
                 boolean isArchived = currentUser != null && usuarioProgramaArchivadoRepository.existsByUsuarioIdAndProgramaIdPrograma(currentUser.getId(), p.getIdPrograma());
                 boolean alertaDias = diasRestantes != null && diasRestantes <= 7 && diasRestantes >= 0;
                 boolean alertaUrgente = diasRestantes != null && diasRestantes <= 3 && diasRestantes >= 0;
@@ -678,7 +713,10 @@ public class ProgresoProgramaService {
         boolean isProgramClosed = p.getEstadoPrograma() != null && ("CERRADO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma()) || "ARCHIVADO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma()));
         String nombreEstado = cp.getEstadoCapacitadoPrograma() != null
                 ? cp.getEstadoCapacitadoPrograma().getNombreEstadoCP()
-                : "No iniciado";
+                : "Sin comenzar";
+        if ("PENDIENTE".equalsIgnoreCase(nombreEstado) || "No iniciado".equalsIgnoreCase(nombreEstado)) {
+            nombreEstado = "Sin comenzar";
+        }
         boolean esCompletado = cp.getEstadoCapacitadoPrograma() != null &&
                 "COMPLETADO".equalsIgnoreCase(cp.getEstadoCapacitadoPrograma().getCodigoEstadoCP());
 

@@ -67,28 +67,30 @@ public class PreguntaService {
         Pregunta pregunta = preguntaRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Pregunta no encontrada con ID: " + id));
 
+        int usedIn = calculateUsedIn(pregunta);
+        if (usedIn > 0) {
+            throw new IllegalStateException("No se puede editar la pregunta porque está siendo utilizada en " + usedIn + " examen(es).");
+        }
+
         boolean hasAttempts = hasAttempts(pregunta);
         if (hasAttempts) {
-            // Solo permite modificar categoría para proteger la integridad de los intentos previos
-            if (dto.getCategoria() != null) {
-                pregunta.setCategoria(dto.getCategoria().trim());
-            }
-        } else {
-            validatePreguntaRequest(dto);
-            pregunta.setEnunciadoPregunta(dto.getEnunciadoPregunta().trim());
-            pregunta.setCategoria(dto.getCategoria() != null ? dto.getCategoria().trim() : null);
+            throw new IllegalStateException("No se puede editar la pregunta porque cuenta con intentos de examen registrados.");
+        }
 
-            pregunta.getOpciones().clear();
-            for (int i = 0; i < dto.getOpciones().size(); i++) {
-                OpcionPreguntaDTO optDTO = dto.getOpciones().get(i);
-                OpcionPregunta opcion = OpcionPregunta.builder()
-                        .textoOpcionPregunta(optDTO.getTextoOpcionPregunta().trim())
-                        .esCorrecta(Boolean.TRUE.equals(optDTO.getEsCorrecta()))
-                        .ordenOpcionPregunta(optDTO.getOrdenOpcionPregunta() != null ? optDTO.getOrdenOpcionPregunta() : i + 1)
-                        .pregunta(pregunta)
-                        .build();
-                pregunta.getOpciones().add(opcion);
-            }
+        validatePreguntaRequest(dto);
+        pregunta.setEnunciadoPregunta(dto.getEnunciadoPregunta().trim());
+        pregunta.setCategoria(dto.getCategoria() != null ? dto.getCategoria().trim() : null);
+
+        pregunta.getOpciones().clear();
+        for (int i = 0; i < dto.getOpciones().size(); i++) {
+            OpcionPreguntaDTO optDTO = dto.getOpciones().get(i);
+            OpcionPregunta opcion = OpcionPregunta.builder()
+                    .textoOpcionPregunta(optDTO.getTextoOpcionPregunta().trim())
+                    .esCorrecta(Boolean.TRUE.equals(optDTO.getEsCorrecta()))
+                    .ordenOpcionPregunta(optDTO.getOrdenOpcionPregunta() != null ? optDTO.getOrdenOpcionPregunta() : i + 1)
+                    .pregunta(pregunta)
+                    .build();
+            pregunta.getOpciones().add(opcion);
         }
 
         Pregunta saved = preguntaRepository.save(pregunta);

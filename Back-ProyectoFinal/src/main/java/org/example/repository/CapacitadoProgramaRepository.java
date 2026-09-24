@@ -12,6 +12,8 @@ public interface CapacitadoProgramaRepository extends JpaRepository<CapacitadoPr
 
     List<CapacitadoPrograma> findByProgramaIdProgramaAndFechaBajaCapacitadoPIsNull(Long idPrograma);
 
+    List<CapacitadoPrograma> findByProgramaIdProgramaAndFechaBajaCapacitadoPIsNullOrderByIdCapacitadoProgramaAsc(Long idPrograma);
+
     long countByProgramaIdProgramaAndFechaBajaCapacitadoPIsNull(Long idPrograma);
 
     long countByProgramaIdProgramaAndEstadoCapacitadoProgramaCodigoEstadoCPAndFechaBajaCapacitadoPIsNull(

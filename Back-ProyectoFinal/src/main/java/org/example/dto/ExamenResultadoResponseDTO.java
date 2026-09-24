@@ -24,6 +24,11 @@ public class ExamenResultadoResponseDTO {
     private String estado;
     private Boolean aprobado;
     private Boolean puedeReintentar;
+    private String politicaRevision;
+    private Boolean puedeVerRespuestasCorrectas;
+    private Boolean revisionHabilitada;
+    private Integer preguntasTotales;
+    private Integer preguntasAcertadas;
     private LocalDateTime fechaInicio;
     private LocalDateTime fechaFin;
     private List<DesglosePreguntaResultadoDTO> desglose;

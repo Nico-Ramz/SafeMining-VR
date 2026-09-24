@@ -9,4 +9,5 @@ import java.util.List;
 @Repository
 public interface CapacitacionObjetivosRepository extends JpaRepository<CapacitacionObjetivos, Long> {
     List<CapacitacionObjetivos> findByCapacitacionIdCapacitacionAndFechaBajaCapacitacionOIsNull(Long idCapacitacion);
+    List<CapacitacionObjetivos> findByCapacitacionIdCapacitacion(Long idCapacitacion);
 }

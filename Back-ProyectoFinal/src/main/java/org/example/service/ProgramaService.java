@@ -34,6 +34,7 @@ public class ProgramaService {
     private final CoordinadorRepository coordinadorRepository;
     private final CoordinadorProgramaRepository coordinadorProgramaRepository;
     private final CapacitadoProgramaRepository capacitadoProgramaRepository;
+    private final CapacitadoRepository capacitadoRepository;
     private final CapacitacionRepository capacitacionRepository;
     private final ExamenRepository examenRepository;
     private final UserRepository userRepository;
@@ -379,6 +380,7 @@ public class ProgramaService {
                             .notaMinima(pe.getNotaMinimaProgramaExamen())
                             .ponderacion(pe.getPonderacionExamen())
                             .esObligatorio(pe.getObligatorioProgramaExamen())
+                            .politicaRevision(pe.getPoliticaRevision() != null ? pe.getPoliticaRevision() : "AL_FINALIZAR_INTENTOS")
                             .build());
                 });
 
@@ -411,6 +413,7 @@ public class ProgramaService {
                 .coordinadorIds(coordIds)
                 .coordinadorNombres(coordNombres)
                 .itemsContenido(items)
+                .politicaRevision(p.getPoliticaRevision() != null ? p.getPoliticaRevision() : "AL_FINALIZAR_INTENTOS")
                 .build();
     }
 
@@ -443,12 +446,24 @@ public class ProgramaService {
                 .creadoPor(currentUser)
                 .asignarTodos(dto.getAsignarTodos() != null ? dto.getAsignarTodos() : false)
                 .notificarAlAsignar(dto.getNotificarAlAsignar() != null ? dto.getNotificarAlAsignar() : true)
+                .politicaRevision(dto.getPoliticaRevision() != null ? dto.getPoliticaRevision() : "AL_FINALIZAR_INTENTOS")
                 .build();
 
         Programa guardado = programaRepository.save(programa);
 
-        guardarContenidos(guardado, dto.getItemsContenido(), currentUser, now);
-        guardarCoordinadores(guardado, dto.getCoordinadorIds(), currentUser, now);
+        Set<Long> aNotificar = Collections.emptySet();
+        if (activar) {
+            if (dto.getCoordinadorIds() != null && !dto.getCoordinadorIds().isEmpty()) {
+                aNotificar = new HashSet<>(dto.getCoordinadorIds());
+            } else {
+                aNotificar = Set.of(-1L);
+            }
+        }
+        guardarCoordinadores(guardado, dto.getCoordinadorIds(), currentUser, now, aNotificar);
+
+        if (dto.getItemsContenido() != null && !dto.getItemsContenido().isEmpty()) {
+            guardarContenidos(guardado, dto.getItemsContenido(), currentUser, now);
+        }
 
         if (activar && Boolean.TRUE.equals(dto.getAsignarTodos())) {
             capacitadoProgramaService.asignarATodosLosEmpleados(guardado, currentUser, now);
@@ -510,8 +525,21 @@ public class ProgramaService {
         if (dto.getNotificarAlAsignar() != null) {
             p.setNotificarAlAsignar(dto.getNotificarAlAsignar());
         }
+        if (dto.getPoliticaRevision() != null) {
+            p.setPoliticaRevision(dto.getPoliticaRevision());
+        }
 
         boolean activar = Boolean.TRUE.equals(dto.getActivar());
+        boolean wasBorrador = p.getEstadoPrograma() != null && "BORRADOR".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma());
+        boolean isBecomingActiveFirstTime = wasBorrador && activar;
+
+        Set<Long> previouslyAssignedCoordIds = coordinadorProgramaRepository
+                .findByProgramaIdProgramaAndFechaBajaCPIsNull(p.getIdPrograma())
+                .stream()
+                .map(cp -> cp.getCoordinador() != null ? cp.getCoordinador().getIdCoordinador() : null)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
         if (activar) {
             validarRequisitosActivacion(dto.getItemsContenido(), dto.getCoordinadorIds(), currentUser);
             p.setEstadoPrograma(obtenerEstado("ACTIVO"));
@@ -525,9 +553,33 @@ public class ProgramaService {
             guardarContenidos(guardado, dto.getItemsContenido(), currentUser, now);
         }
 
+        boolean isCurrentlyActive = guardado.getEstadoPrograma() != null && "ACTIVO".equalsIgnoreCase(guardado.getEstadoPrograma().getCodigoEstadoPrograma());
+
         if (dto.getCoordinadorIds() != null) {
+            Set<Long> aNotificar = new HashSet<>();
+            if (isBecomingActiveFirstTime) {
+                // Si el programa pasa de Borrador a Activo por primera vez, se notifica a los coordinadores asignados
+                aNotificar.addAll(dto.getCoordinadorIds());
+                if (dto.getCoordinadorIds().isEmpty()) {
+                    aNotificar.add(-1L);
+                }
+            } else if (isCurrentlyActive) {
+                // Si ya estaba activo previamente, NO se renotifica a los coordinadores que ya estaban asignados
+                for (Long cId : dto.getCoordinadorIds()) {
+                    if (!previouslyAssignedCoordIds.contains(cId)) {
+                        aNotificar.add(cId);
+                    }
+                }
+            }
             limpiarCoordinadores(guardado, now);
-            guardarCoordinadores(guardado, dto.getCoordinadorIds(), currentUser, now);
+            guardarCoordinadores(guardado, dto.getCoordinadorIds(), currentUser, now, aNotificar);
+        } else if (isBecomingActiveFirstTime) {
+            List<CoordinadorPrograma> cps = coordinadorProgramaRepository.findByProgramaIdProgramaAndFechaBajaCPIsNull(guardado.getIdPrograma());
+            for (CoordinadorPrograma cp : cps) {
+                if (cp.getCoordinador() != null) {
+                    notificarCoordinadorAsignado(cp.getCoordinador(), guardado);
+                }
+            }
         }
 
         if (activar && Boolean.TRUE.equals(p.getAsignarTodos())) {
@@ -567,6 +619,15 @@ public class ProgramaService {
         p.setEstadoPrograma(obtenerEstado("ACTIVO"));
         p.setFechaModPrograma(now);
         Programa guardado = programaRepository.save(p);
+
+        // Notificar por correo a los coordinadores asignados ahora que el programa pasa a estar ACTIVO
+        List<CoordinadorPrograma> cps = coordinadorProgramaRepository.findByProgramaIdProgramaAndFechaBajaCPIsNull(guardado.getIdPrograma());
+        log.info("activarPrograma: Notificando por correo a {} coordinadores del programa #{} '{}'", cps.size(), guardado.getIdPrograma(), guardado.getNombrePrograma());
+        for (CoordinadorPrograma cp : cps) {
+            if (cp.getCoordinador() != null) {
+                notificarCoordinadorAsignado(cp.getCoordinador(), guardado);
+            }
+        }
 
         if (Boolean.TRUE.equals(p.getAsignarTodos())) {
             capacitadoProgramaService.asignarATodosLosEmpleados(guardado, currentUser, now);
@@ -654,7 +715,9 @@ public class ProgramaService {
                 coordinadorProgramaRepository.save(nuevoCP);
                 p.getCoordinadorProgramas().add(nuevoCP);
 
-                notificarCoordinadorAsignado(nuevoCoord, p);
+                if (p.getEstadoPrograma() != null && "ACTIVO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma())) {
+                    notificarCoordinadorAsignado(nuevoCoord, p);
+                }
             }
         }
 
@@ -738,16 +801,49 @@ public class ProgramaService {
 
         AppUser currentUser = getCurrentUser(authentication);
 
-        String cod = p.getEstadoPrograma() != null ? p.getEstadoPrograma().getCodigoEstadoPrograma() : "";
-        if (!"CERRADO".equalsIgnoreCase(cod) && !"ARCHIVADO".equalsIgnoreCase(cod)) {
-            throw new IllegalStateException("Solo se pueden archivar programas que se encuentren en estado Cerrado.");
-        }
+        boolean isManagement = isUserAdmin(currentUser) || isUserCoordinator(currentUser) || isUserAuthorizedToChangeCoordinator(currentUser);
+        boolean isEmployee = currentUser.getRoles() != null && currentUser.getRoles().stream()
+                .anyMatch(r -> "ROLE_USER".equalsIgnoreCase(r.getName()) || "USER".equalsIgnoreCase(r.getName())
+                        || "ROLE_EMPLEADO".equalsIgnoreCase(r.getName()) || "EMPLEADO".equalsIgnoreCase(r.getName()));
 
-        // Si el estado en BD estaba como ARCHIVADO (de pruebas previas), normalizar a CERRADO
-        if ("ARCHIVADO".equalsIgnoreCase(cod)) {
-            p.setEstadoPrograma(obtenerEstado("CERRADO"));
-            p.setFechaModPrograma(LocalDateTime.now());
-            p = programaRepository.save(p);
+        Optional<Capacitado> capacitadoOpt = capacitadoRepository.findByUsuario(currentUser)
+                .or(() -> capacitadoRepository.findByUsuarioId(currentUser.getId()))
+                .or(() -> {
+                    if (currentUser.getEmail() != null && !currentUser.getEmail().isBlank()) {
+                        return capacitadoRepository.findByEmailCapacitado(currentUser.getEmail());
+                    }
+                    return Optional.empty();
+                });
+
+        Optional<CapacitadoPrograma> cpOpt = capacitadoOpt.flatMap(c ->
+                capacitadoProgramaRepository.findByProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(id, c.getIdCapacitado())
+        );
+
+        String cod = p.getEstadoPrograma() != null ? p.getEstadoPrograma().getCodigoEstadoPrograma() : "";
+        boolean isProgramClosed = "CERRADO".equalsIgnoreCase(cod) || "ARCHIVADO".equalsIgnoreCase(cod);
+
+        if (!isManagement || isEmployee || cpOpt.isPresent()) {
+            // Flujo de Empleado / Mi Entrenamiento: solo puede archivar si completó el programa
+            if (cpOpt.isPresent()) {
+                CapacitadoPrograma cp = cpOpt.get();
+                boolean isCompleted = cp.getEstadoCapacitadoPrograma() != null
+                        && "COMPLETADO".equalsIgnoreCase(cp.getEstadoCapacitadoPrograma().getCodigoEstadoCP());
+                if (!isCompleted) {
+                    throw new IllegalStateException("Solo se pueden archivar programas que hayas completado.");
+                }
+            } else if (!isProgramClosed) {
+                throw new IllegalStateException("Solo se pueden archivar programas que hayas completado o que se encuentren en estado Cerrado.");
+            }
+        } else {
+            // Flujo de Administrador / Empresa / Coordinador en gestión global de programas: requiere programa cerrado
+            if (!isProgramClosed) {
+                throw new IllegalStateException("Solo se pueden archivar programas que se encuentren en estado Cerrado.");
+            }
+            if ("ARCHIVADO".equalsIgnoreCase(cod)) {
+                p.setEstadoPrograma(obtenerEstado("CERRADO"));
+                p.setFechaModPrograma(LocalDateTime.now());
+                p = programaRepository.save(p);
+            }
         }
 
         if (!usuarioProgramaArchivadoRepository.existsByUsuarioIdAndProgramaIdPrograma(currentUser.getId(), p.getIdPrograma())) {
@@ -915,6 +1011,7 @@ public class ProgramaService {
                         .notaMinimaProgramaExamen(peOrigen.getNotaMinimaProgramaExamen())
                         .obligatorioProgramaExamen(peOrigen.getObligatorioProgramaExamen())
                         .ponderacionExamen(peOrigen.getPonderacionExamen())
+                        .politicaRevision(peOrigen.getPoliticaRevision() != null ? peOrigen.getPoliticaRevision() : "AL_FINALIZAR_INTENTOS")
                         .fechaAltaPE(now)
                         .build();
                 programaExamenRepository.save(peClon);
@@ -1069,7 +1166,9 @@ public class ProgramaService {
         }
 
         List<Capacitacion> sims = new ArrayList<>(latestMap.values());
-        List<Examen> exams = examenRepository.findByFechaBajaExamenIsNullOrderByNombreExamenAsc();
+        List<Examen> exams = examenRepository.findByFechaBajaExamenIsNullOrderByNombreExamenAsc().stream()
+                .filter(e -> e.getActivoExamen() == null || Boolean.TRUE.equals(e.getActivoExamen()))
+                .collect(Collectors.toList());
 
         // Filtrar exámenes por empresa si no es admin
         if (!isAdmin && currentUser != null && currentUser.getEmpresa() != null) {
@@ -1105,6 +1204,7 @@ public class ProgramaService {
                 .map(e -> CatalogoContenidoResponseDTO.ExamItem.builder()
                         .id(e.getIdExamen())
                         .name(e.getNombreExamen())
+                        .category(e.getCategoriaExamen())
                         .questions(e.getExamenPreguntas() != null ? e.getExamenPreguntas().size() : 0)
                         .build())
                 .collect(Collectors.toList());
@@ -1225,6 +1325,7 @@ public class ProgramaService {
                         .build();
 
                 ProgramaCapacitacion pcGuardado = programaCapacitacionRepository.save(pc);
+                programa.getProgramaCapacitaciones().add(pcGuardado);
 
                 if (item.getObjetivos() != null && !item.getObjetivos().isEmpty()) {
                     for (ObjetivoReconfiguradoDTO objDTO : item.getObjetivos()) {
@@ -1263,6 +1364,9 @@ public class ProgramaService {
                         .orElseThrow(() -> new IllegalArgumentException("Examen no encontrado con ID: " + item.getId()));
 
                 boolean esOblig = item.getEsObligatorio() != null ? item.getEsObligatorio() : true;
+                String politica = (programa.getPoliticaRevision() != null && !programa.getPoliticaRevision().isBlank())
+                        ? programa.getPoliticaRevision()
+                        : ((item.getPoliticaRevision() != null && !item.getPoliticaRevision().isBlank()) ? item.getPoliticaRevision() : "AL_FINALIZAR_INTENTOS");
                 ProgramaExamen pe = ProgramaExamen.builder()
                         .programa(programa)
                         .examen(ex)
@@ -1271,15 +1375,17 @@ public class ProgramaService {
                         .notaMinimaProgramaExamen(item.getNotaMinima() != null ? item.getNotaMinima() : 75.0f)
                         .obligatorioProgramaExamen(esOblig)
                         .ponderacionExamen(esOblig ? (item.getPonderacion() != null ? item.getPonderacion() : 100.0f) : 0.0f)
+                        .politicaRevision(politica)
                         .fechaAltaPE(now)
                         .build();
 
-                programaExamenRepository.save(pe);
+                ProgramaExamen peGuardado = programaExamenRepository.save(pe);
+                programa.getProgramaExamenes().add(peGuardado);
             }
         }
     }
 
-    private void guardarCoordinadores(Programa programa, List<Long> coordIds, AppUser user, LocalDateTime now) {
+    private void guardarCoordinadores(Programa programa, List<Long> coordIds, AppUser user, LocalDateTime now, Set<Long> coordIdsANotificar) {
         if (coordIds != null && !coordIds.isEmpty()) {
             for (Long cId : coordIds) {
                 Coordinador coord = coordinadorRepository.findById(cId).orElse(null);
@@ -1291,7 +1397,9 @@ public class ProgramaService {
                             .asignadoPor(user)
                             .build();
                     coordinadorProgramaRepository.save(cp);
-                    notificarCoordinadorAsignado(coord, programa);
+                    if (coordIdsANotificar != null && coordIdsANotificar.contains(cId)) {
+                        notificarCoordinadorAsignado(coord, programa);
+                    }
                 }
             }
         } else if (isUserCoordinator(user)) {
@@ -1304,7 +1412,9 @@ public class ProgramaService {
                         .asignadoPor(user)
                         .build();
                 coordinadorProgramaRepository.save(cp);
-                notificarCoordinadorAsignado(coord, programa);
+                if (coordIdsANotificar != null && (coordIdsANotificar.contains(coord.getIdCoordinador()) || coordIdsANotificar.contains(-1L))) {
+                    notificarCoordinadorAsignado(coord, programa);
+                }
             }
         }
     }
@@ -1312,9 +1422,15 @@ public class ProgramaService {
     private void notificarCoordinadorAsignado(Coordinador coord, Programa programa) {
         if (coord == null || programa == null) return;
         try {
-            String coordEmail = (coord.getEmailCoordinador() != null && !coord.getEmailCoordinador().isBlank())
-                    ? coord.getEmailCoordinador().trim()
-                    : (coord.getUsuario() != null && coord.getUsuario().getEmail() != null ? coord.getUsuario().getEmail().trim() : null);
+            String coordEmail = null;
+            if (coord.getUsuario() != null && coord.getUsuario().getEmail() != null && !coord.getUsuario().getEmail().isBlank()) {
+                coordEmail = coord.getUsuario().getEmail().trim();
+            } else if (coord.getEmailCoordinador() != null && !coord.getEmailCoordinador().isBlank()) {
+                coordEmail = coord.getEmailCoordinador().trim();
+            }
+
+            log.info("Notificando por correo al coordinador ID={}, nombre={}, email={} para el programa #{} '{}'",
+                    coord.getIdCoordinador(), coord.getNombreCoordinador(), coordEmail, programa.getIdPrograma(), programa.getNombrePrograma());
 
             if (coordEmail != null && !coordEmail.isBlank()) {
                 String nomCoord = coord.getNombreCoordinador() != null ? coord.getNombreCoordinador().trim() : "Coordinador";
@@ -1332,9 +1448,12 @@ public class ProgramaService {
                         "<strong>Fecha Fin Estimada:</strong> " + fin + "</p>" +
                         "<p>Puedes acceder a la plataforma para gestionar asignaciones, revisar contenidos y monitorear el progreso de los participantes.</p>"
                 );
+                log.info("Correo de asignación enviado exitosamente a {} ({}) para programa {}", nomCoord, coordEmail, progName);
+            } else {
+                log.warn("El coordinador ID={} ({}) no posee dirección de email configurada.", coord.getIdCoordinador(), coord.getNombreCoordinador());
             }
         } catch (Exception e) {
-            log.warn("No se pudo enviar email de asignación al coordinador {}: {}", coord.getIdCoordinador(), e.getMessage());
+            log.error("Error al enviar email de asignación al coordinador {}: {}", coord.getIdCoordinador(), e.getMessage(), e);
         }
     }
 
@@ -1379,6 +1498,84 @@ public class ProgramaService {
                             .build();
                     return coordinadorRepository.save(nuevo);
                 });
+    }
+
+    @Transactional
+    public Map<String, Object> habilitarRevisionExamenEmpleado(Long idPrograma, Long idCapacitado, boolean habilitar, Long idExamen, Authentication authentication) {
+        AppUser currentUser = getCurrentUser(authentication);
+        Programa p = programaRepository.findById(idPrograma)
+                .orElseThrow(() -> new IllegalArgumentException("Programa no encontrado con ID: " + idPrograma));
+
+        if (currentUser.getEmpresa() != null && p.getEmpresa() != null && !currentUser.getEmpresa().getIdEmpresa().equals(p.getEmpresa().getIdEmpresa())) {
+            throw new IllegalArgumentException("No tienes permisos para modificar este programa.");
+        }
+
+        // Actualizar asignación del capacitado para persistir estado aún si no tiene intentos todavía
+        capacitadoProgramaRepository.findByProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(idPrograma, idCapacitado)
+                .ifPresent(cp -> {
+                    cp.setRevisionHabilitada(habilitar);
+                    capacitadoProgramaRepository.save(cp);
+                });
+
+        List<IntentoExamenCapacitado> intentos = intentoExamenCapacitadoRepository
+                .findByProgramaExamenProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaIECIsNull(idPrograma, idCapacitado);
+
+        int updated = 0;
+        for (IntentoExamenCapacitado intento : intentos) {
+            if (idExamen == null || (intento.getExamen() != null && intento.getExamen().getIdExamen().equals(idExamen))) {
+                intento.setRevisionHabilitada(habilitar);
+                intentoExamenCapacitadoRepository.save(intento);
+                updated++;
+            }
+        }
+
+        return Map.of(
+                "success", true,
+                "habilitado", habilitar,
+                "intentosActualizados", updated,
+                "message", habilitar
+                        ? "Revisión de examen habilitada exitosamente."
+                        : "Revisión de examen deshabilitada exitosamente."
+        );
+    }
+
+    @Transactional
+    public Map<String, Object> habilitarRevisionExamenTodos(Long idPrograma, boolean habilitar, Long idExamen, Authentication authentication) {
+        AppUser currentUser = getCurrentUser(authentication);
+        Programa p = programaRepository.findById(idPrograma)
+                .orElseThrow(() -> new IllegalArgumentException("Programa no encontrado con ID: " + idPrograma));
+
+        if (currentUser.getEmpresa() != null && p.getEmpresa() != null && !currentUser.getEmpresa().getIdEmpresa().equals(p.getEmpresa().getIdEmpresa())) {
+            throw new IllegalArgumentException("No tienes permisos para modificar este programa.");
+        }
+
+        // Actualizar asignaciones de todos los participantes del programa
+        List<CapacitadoPrograma> asignaciones = capacitadoProgramaRepository.findByProgramaIdProgramaAndFechaBajaCapacitadoPIsNull(idPrograma);
+        for (CapacitadoPrograma cp : asignaciones) {
+            cp.setRevisionHabilitada(habilitar);
+            capacitadoProgramaRepository.save(cp);
+        }
+
+        List<IntentoExamenCapacitado> intentos = intentoExamenCapacitadoRepository
+                .findByProgramaExamenProgramaIdProgramaAndFechaBajaIECIsNull(idPrograma);
+
+        int updated = 0;
+        for (IntentoExamenCapacitado intento : intentos) {
+            if (idExamen == null || (intento.getExamen() != null && intento.getExamen().getIdExamen().equals(idExamen))) {
+                intento.setRevisionHabilitada(habilitar);
+                intentoExamenCapacitadoRepository.save(intento);
+                updated++;
+            }
+        }
+
+        return Map.of(
+                "success", true,
+                "habilitado", habilitar,
+                "intentosActualizados", updated,
+                "message", habilitar
+                        ? "Revisión de examen habilitada exitosamente para todos los participantes."
+                        : "Revisión de examen deshabilitada exitosamente para todos los participantes."
+        );
     }
 
     private EstadoPrograma obtenerEstado(String codigo) {

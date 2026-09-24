@@ -63,6 +63,10 @@ public class Programa implements SingleTenant {
     @Builder.Default
     private Boolean notificarAlAsignar = true;
 
+    @Column(name = "politica_revision")
+    @Builder.Default
+    private String politicaRevision = "AL_FINALIZAR_INTENTOS";
+
     @Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "estado_programa_id", nullable = false)

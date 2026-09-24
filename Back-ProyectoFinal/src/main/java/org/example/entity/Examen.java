@@ -36,6 +36,13 @@ public class Examen implements SingleTenant {
     @Column(name = "descripcion_examen", columnDefinition = "TEXT")
     private String descripcionExamen;
 
+    @Column(name = "categoria_examen")
+    private String categoriaExamen;
+
+    @Column(name = "activo_examen")
+    @Builder.Default
+    private Boolean activoExamen = true;
+
     @Column(name = "version_examen")
     @Builder.Default
     private Integer versionExamen = 1;
