@@ -52,6 +52,10 @@ public interface IntentoCapacitacionCapacitadoRepository extends JpaRepository<I
     // Verificar si existen intentos de capacitación en un programa
     boolean existsByProgramaCapacitacionProgramaIdProgramaAndFechaBajaIntentoCCIsNull(Long idPrograma);
 
+    List<IntentoCapacitacionCapacitado> findByProgramaCapacitacionProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNull(
+            Long idPrograma, Long idCapacitado
+    );
+
     long countByFechaBajaIntentoCCIsNull();
 
     long countByEstadoIntentoCapacitacionCapacitadoCodigoEstadoIntentoCCIgnoreCaseAndFechaBajaIntentoCCIsNull(String codigo);

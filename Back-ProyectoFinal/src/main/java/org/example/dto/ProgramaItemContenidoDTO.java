@@ -36,5 +36,8 @@ public class ProgramaItemContenidoDTO {
     private Boolean esObligatorio = true;
 
     @Builder.Default
+    private String politicaRevision = "AL_FINALIZAR_INTENTOS";
+
+    @Builder.Default
     private List<ObjetivoReconfiguradoDTO> objetivos = new ArrayList<>();
 }

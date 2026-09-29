@@ -40,6 +40,9 @@ public class IntentoExamenCapacitado implements SingleTenant {
     @Column(name = "fecha_baja_iec")
     private LocalDateTime fechaBajaIEC;
 
+    @Column(name = "revision_habilitada")
+    private Boolean revisionHabilitada;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "examen_id", nullable = false)
     private Examen examen;

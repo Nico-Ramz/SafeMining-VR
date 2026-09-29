@@ -48,6 +48,22 @@ public class ExamenController {
         return ResponseEntity.ok(examenService.deleteExamen(id));
     }
 
+    @PostMapping(value = {"/{id}/duplicar", "/{id}/clonar"})
+    public ResponseEntity<ExamenResponseDTO> duplicarExamen(@PathVariable Long id) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(examenService.clonarExamen(id));
+    }
+
+    @PostMapping(value = {"/{id}/desactivar", "/{id}/inactivar"})
+    public ResponseEntity<ExamenResponseDTO> desactivarExamen(@PathVariable Long id) {
+        return ResponseEntity.ok(examenService.desactivarExamen(id));
+    }
+
+    @PostMapping(value = {"/{id}/activar", "/{id}/reactivar"})
+    public ResponseEntity<ExamenResponseDTO> activarExamen(@PathVariable Long id) {
+        return ResponseEntity.ok(examenService.activarExamen(id));
+    }
+
+
     // ==========================================
     // ENDPOINTS DE RENDICIÓN DE EXAMEN (ALUMNO)
     // ==========================================

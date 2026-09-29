@@ -207,10 +207,10 @@ public class SimulacionService {
 
         List<CapacitacionObjetivos> capObjsExistentes = capacitacionObjetivosRepository.findByCapacitacionIdCapacitacionAndFechaBajaCapacitacionOIsNull(original.getIdCapacitacion());
         
-        boolean coreContentChanged = isCoreContentChanged(original, currentSceneId, currentAssetUrl, capObjsExistentes, dto);
+        VersionChangeType changeType = determineVersionChangeType(original, currentSceneId, currentAssetUrl, capObjsExistentes, dto);
 
         // Si solo se cambiaron las empresas asignadas o el estado activo/inactivo, sincronizar sin cambiar versión
-        if (!coreContentChanged) {
+        if (changeType == VersionChangeType.NONE) {
             log.info("Actualización de simulación ID #{} sin cambios de contenido base. Sincronizando asignación a empresas sin modificar versionado.", original.getIdCapacitacion());
 
             if (dto.getStatus() != null) {
@@ -225,16 +225,23 @@ public class SimulacionService {
             return obtenerSimulacionPorId(original.getIdCapacitacion(), username);
         }
 
-        // 1. Calcular nueva versión automática (e.g. v1.0 -> v2.0)
-        int versionAnterior = original.getVersionActualCapacitacion() != null ? original.getVersionActualCapacitacion() : 1;
-        int nuevaVersionInt = versionAnterior + 1;
-        String nuevaVersionTexto;
+        // 1. Calcular nueva versión automática según SemVer (MAJOR -> +1.0, MINOR -> +0.1)
+        int[] semver = parseSemver(original.getVersionTexto(), original.getVersionActualCapacitacion());
+        int major = semver[0];
+        int minor = semver[1];
 
-        if (dto.getVersion() != null && !dto.getVersion().trim().isEmpty() && !dto.getVersion().trim().equalsIgnoreCase(original.getVersionTexto())) {
-            nuevaVersionTexto = dto.getVersion().trim();
+        if (changeType == VersionChangeType.MAJOR) {
+            major = major + 1;
+            minor = 0;
         } else {
-            nuevaVersionTexto = nuevaVersionInt + ".0";
+            minor = minor + 1;
         }
+
+        int nuevaVersionInt = major;
+        String nuevaVersionTexto = major + "." + minor;
+
+        log.info("Incrementando versión de simulación ID #{} de '{}' a '{}' (Tipo: {})",
+                original.getIdCapacitacion(), original.getVersionTexto(), nuevaVersionTexto, changeType);
 
         // 2. Crear nueva entidad Capacitacion con la nueva versión
         Capacitacion nueva = Capacitacion.builder()
@@ -342,46 +349,117 @@ public class SimulacionService {
         return obtenerSimulacionPorId(nueva.getIdCapacitacion(), username);
     }
 
-    private boolean isCoreContentChanged(
+    public enum VersionChangeType {
+        NONE,
+        MINOR,
+        MAJOR
+    }
+
+    private int[] parseSemver(String versionTexto, Integer versionActualInt) {
+        int major = 1;
+        int minor = 0;
+        if (versionTexto != null && !versionTexto.trim().isEmpty()) {
+            String clean = versionTexto.trim().replaceAll("^[vV]", "");
+            String[] parts = clean.split("\\.");
+            if (parts.length > 0) {
+                try {
+                    major = Integer.parseInt(parts[0].trim());
+                } catch (NumberFormatException ignored) {}
+            }
+            if (parts.length > 1) {
+                try {
+                    minor = Integer.parseInt(parts[1].trim());
+                } catch (NumberFormatException ignored) {}
+            }
+        } else if (versionActualInt != null && versionActualInt > 0) {
+            major = versionActualInt;
+            minor = 0;
+        }
+        return new int[]{major, minor};
+    }
+
+    private VersionChangeType determineVersionChangeType(
             Capacitacion original,
             String currentSceneId,
             String currentAssetUrl,
             List<CapacitacionObjetivos> capObjsExistentes,
             SimulacionCreacionDTO dto
     ) {
-        if (!Objects.equals(dto.getNombre().trim(), original.getNombreCapacitacion().trim())) {
-            return true;
+        // --- 1. Reglas MAJOR (+1.0) ---
+        // Cambio de Escena Unity
+        String newSceneId = dto.getIdEscenaUnity() != null ? dto.getIdEscenaUnity().trim() : "";
+        if (!Objects.equals(newSceneId, currentSceneId != null ? currentSceneId.trim() : "")) {
+            return VersionChangeType.MAJOR;
         }
-        if (!Objects.equals(dto.getDescripcion().trim(), original.getDescripcionCapacitacion() != null ? original.getDescripcionCapacitacion().trim() : "")) {
-            return true;
+
+        // Cambio de AssetBundle VR
+        String newAssetUrl = dto.getUrlAssetBundle() != null ? dto.getUrlAssetBundle().trim() : "";
+        if (!Objects.equals(newAssetUrl, currentAssetUrl != null ? currentAssetUrl.trim() : "")) {
+            return VersionChangeType.MAJOR;
         }
-        if (dto.getDificultad() != null && !Objects.equals(dto.getDificultad().trim(), original.getDificultadCapacitacion() != null ? original.getDificultadCapacitacion().trim() : "")) {
-            return true;
-        }
-        if (dto.getDuracion() != null && !Objects.equals(dto.getDuracion(), original.getTiempoLimiteCapacitacion())) {
-            return true;
-        }
-        if (dto.getIdEscenaUnity() != null && !Objects.equals(dto.getIdEscenaUnity().trim(), currentSceneId.trim())) {
-            return true;
-        }
-        String dtoAssetUrl = dto.getUrlAssetBundle() != null ? dto.getUrlAssetBundle().trim() : "";
-        if (!Objects.equals(dtoAssetUrl, currentAssetUrl.trim())) {
-            return true;
-        }
+
+        // Cambio estructural en métricas (agregar, quitar o renombrar métricas)
         List<SimulacionCreacionDTO.MetricaEvaluacionDTO> nuevasMetricas = dto.getMetricas() != null ? dto.getMetricas() : Collections.emptyList();
         if (nuevasMetricas.size() != capObjsExistentes.size()) {
-            return true;
+            return VersionChangeType.MAJOR;
         }
+
         for (int i = 0; i < nuevasMetricas.size(); i++) {
             SimulacionCreacionDTO.MetricaEvaluacionDTO nm = nuevasMetricas.get(i);
             ObjetivosCapacitacion em = capObjsExistentes.get(i).getObjetivoscapacitacion();
-            if (em == null) return true;
-            if (!Objects.equals(nm.getName() != null ? nm.getName().trim() : "", em.getEnunciadoOC() != null ? em.getEnunciadoOC().trim() : "")) return true;
-            if (nm.getWeight() != null && !Objects.equals(nm.getWeight(), em.getPesoObjetivoDefault())) return true;
-            if (nm.getThreshold() != null && !Objects.equals(nm.getThreshold(), em.getUmbralObjetivo())) return true;
+            if (em == null) {
+                return VersionChangeType.MAJOR;
+            }
+            String nmName = nm.getName() != null ? nm.getName().trim() : "";
+            String emName = em.getEnunciadoOC() != null ? em.getEnunciadoOC().trim() : "";
+            if (!Objects.equals(nmName, emName)) {
+                return VersionChangeType.MAJOR;
+            }
         }
 
-        return false;
+        // --- 2. Reglas MINOR (+0.1) ---
+        // Nombre de la simulación
+        String newNombre = dto.getNombre() != null ? dto.getNombre().trim() : "";
+        String origNombre = original.getNombreCapacitacion() != null ? original.getNombreCapacitacion().trim() : "";
+        if (!Objects.equals(newNombre, origNombre)) {
+            return VersionChangeType.MINOR;
+        }
+
+        // Descripción
+        String newDesc = dto.getDescripcion() != null ? dto.getDescripcion().trim() : "";
+        String origDesc = original.getDescripcionCapacitacion() != null ? original.getDescripcionCapacitacion().trim() : "";
+        if (!Objects.equals(newDesc, origDesc)) {
+            return VersionChangeType.MINOR;
+        }
+
+        // Dificultad
+        String newDiff = dto.getDificultad() != null ? dto.getDificultad().trim() : "";
+        String origDiff = original.getDificultadCapacitacion() != null ? original.getDificultadCapacitacion().trim() : "";
+        if (!Objects.equals(newDiff, origDiff)) {
+            return VersionChangeType.MINOR;
+        }
+
+        // Duración
+        if (dto.getDuracion() != null && !Objects.equals(dto.getDuracion(), original.getTiempoLimiteCapacitacion())) {
+            return VersionChangeType.MINOR;
+        }
+
+        // Pesos o umbrales de las métricas existentes
+        for (int i = 0; i < nuevasMetricas.size(); i++) {
+            SimulacionCreacionDTO.MetricaEvaluacionDTO nm = nuevasMetricas.get(i);
+            ObjetivosCapacitacion em = capObjsExistentes.get(i).getObjetivoscapacitacion();
+            if (em != null) {
+                if (nm.getWeight() != null && !Objects.equals(nm.getWeight(), em.getPesoObjetivoDefault())) {
+                    return VersionChangeType.MINOR;
+                }
+                if (nm.getThreshold() != null && !Objects.equals(nm.getThreshold(), em.getUmbralObjetivo())) {
+                    return VersionChangeType.MINOR;
+                }
+            }
+        }
+
+        // --- 3. Ningún cambio de contenido relevante (solo empresas o estado) ---
+        return VersionChangeType.NONE;
     }
 
     private void sincronizarEmpresas(Capacitacion capacitacion, List<Long> empresaIds, AppUser usuario, LocalDateTime ahora) {
@@ -482,9 +560,21 @@ public class SimulacionService {
             if (existing == null) {
                 latestMap.put(key, c);
             } else {
-                int vExisting = existing.getVersionActualCapacitacion() != null ? existing.getVersionActualCapacitacion() : 1;
-                int vCurrent = c.getVersionActualCapacitacion() != null ? c.getVersionActualCapacitacion() : 1;
-                if (vCurrent > vExisting || (vCurrent == vExisting && c.getIdCapacitacion() > existing.getIdCapacitacion())) {
+                int[] vExistingSemver = parseSemver(existing.getVersionTexto(), existing.getVersionActualCapacitacion());
+                int[] vCurrentSemver = parseSemver(c.getVersionTexto(), c.getVersionActualCapacitacion());
+
+                boolean isNewer = false;
+                if (vCurrentSemver[0] > vExistingSemver[0]) {
+                    isNewer = true;
+                } else if (vCurrentSemver[0] == vExistingSemver[0]) {
+                    if (vCurrentSemver[1] > vExistingSemver[1]) {
+                        isNewer = true;
+                    } else if (vCurrentSemver[1] == vExistingSemver[1]) {
+                        isNewer = c.getIdCapacitacion() > existing.getIdCapacitacion();
+                    }
+                }
+
+                if (isNewer) {
                     latestMap.put(key, c);
                 }
             }

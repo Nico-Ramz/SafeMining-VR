@@ -36,6 +36,10 @@ public class ProgramaExamen {
     @Column(name = "orden_programa_examen")
     private Integer ordenProgramaExamen;
 
+    @Column(name = "politica_revision")
+    @Builder.Default
+    private String politicaRevision = "AL_FINALIZAR_INTENTOS";
+
     @Column(name = "fecha_alta_pe")
     private LocalDateTime fechaAltaPE;
 

@@ -46,6 +46,7 @@ public class CatalogoContenidoResponseDTO {
     public static class ExamItem {
         private Long id;
         private String name;
+        private String category;
         private Integer questions;
     }
 

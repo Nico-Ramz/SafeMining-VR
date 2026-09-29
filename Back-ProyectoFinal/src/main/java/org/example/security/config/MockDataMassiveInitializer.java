@@ -358,6 +358,7 @@ public class MockDataMassiveInitializer implements CommandLineRunner {
         crearExamenSiNoExiste(
                 "Evaluación Integral de Trabajo Seguro en Altura y Andamios",
                 "Evaluación sobre cálculo de factor de caída, inspección de arneses según norma IRAM 3622-1 y procedimientos de rescate en suspensión.",
+                "Altura",
                 15,
                 List.of(
                         new PreguntaConfig(
@@ -397,6 +398,7 @@ public class MockDataMassiveInitializer implements CommandLineRunner {
         crearExamenSiNoExiste(
                 "Certificación de Operación de Camiones Fuera de Ruta y Seguridad Vial",
                 "Control de conocimientos de normas de tránsito minero, prioridades de paso, frenado retardador y distancia entre equipos pesados.",
+                "Operación",
                 20,
                 List.of(
                         new PreguntaConfig(
@@ -436,6 +438,7 @@ public class MockDataMassiveInitializer implements CommandLineRunner {
         crearExamenSiNoExiste(
                 "Examen de Manejo de Sustancias Químicas y Protocolo Cianuro",
                 "Evaluación de procedimientos de seguridad con cianuro de sodio, Hojas de Seguridad (HDS), almacenamiento y neutralización de vertidos.",
+                "Químicos",
                 20,
                 List.of(
                         new PreguntaConfig(
@@ -475,6 +478,7 @@ public class MockDataMassiveInitializer implements CommandLineRunner {
         crearExamenSiNoExiste(
                 "Evaluación de Desatado de Rocas y Sostenimiento con Shotcrete",
                 "Conocimientos geomecánicos prácticos sobre acuñadura, fallas de macizo rocoso, pernos de anclaje y aplicación de hormigón proyectado.",
+                "Geomecánica",
                 15,
                 List.of(
                         new PreguntaConfig(
@@ -514,6 +518,7 @@ public class MockDataMassiveInitializer implements CommandLineRunner {
         crearExamenSiNoExiste(
                 "Control Teórico de Seguridad Eléctrica y Reglas de Oro (NFPA 70E)",
                 "Evaluación sobre las Cinco Reglas de Oro de seguridad eléctrica, cálculo del límite de aproximación y maniobras en media tensión.",
+                "Electricidad",
                 20,
                 List.of(
                         new PreguntaConfig(
@@ -572,7 +577,7 @@ public class MockDataMassiveInitializer implements CommandLineRunner {
         }
     }
 
-    private void crearExamenSiNoExiste(String nombre, String desc, int tiempo, List<PreguntaConfig> preguntas) {
+    private void crearExamenSiNoExiste(String nombre, String desc, String categoria, int tiempo, List<PreguntaConfig> preguntas) {
         boolean exists = examenRepository.findAll().stream()
                 .anyMatch(e -> nombre.equalsIgnoreCase(e.getNombreExamen()));
         if (exists) return;
@@ -580,6 +585,8 @@ public class MockDataMassiveInitializer implements CommandLineRunner {
         Examen examen = examenRepository.save(Examen.builder()
                 .nombreExamen(nombre)
                 .descripcionExamen(desc)
+                .categoriaExamen(categoria)
+                .activoExamen(true)
                 .tiempoLimiteExamen(tiempo)
                 .versionExamen(1)
                 .ordenAleatorio(true)
@@ -777,6 +784,7 @@ public class MockDataMassiveInitializer implements CommandLineRunner {
                         .notaMinimaProgramaExamen(70.0f)
                         .maxIntentosProgramaExamen(2)
                         .obligatorioProgramaExamen(true)
+                        .politicaRevision("AL_FINALIZAR_INTENTOS")
                         .fechaAltaPE(prog.getFechaAltaPrograma())
                         .build());
 

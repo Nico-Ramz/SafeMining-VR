@@ -40,6 +40,9 @@ public class ProgramaCreateRequestDTO {
     @Builder.Default
     private Boolean notificarAlAsignar = true;
 
+    @Builder.Default
+    private String politicaRevision = "AL_FINALIZAR_INTENTOS";
+
     // Acción directa: guardar como borrador o activar
     @Builder.Default
     private Boolean activar = false;

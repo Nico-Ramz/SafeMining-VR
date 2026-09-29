@@ -15,4 +15,8 @@ public class EmpleadoProgresoItemDTO {
     private Integer intentosMaximos;
     private Float mejorNota;
     private String fechaCompletado;
+    private Long itemId;
+    private Long programaExamenId;
+    private Boolean revisionHabilitada;
+    private String politicaRevision;
 }

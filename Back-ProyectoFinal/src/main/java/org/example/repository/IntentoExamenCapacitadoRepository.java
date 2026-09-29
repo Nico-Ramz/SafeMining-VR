@@ -71,4 +71,10 @@ public interface IntentoExamenCapacitadoRepository extends JpaRepository<Intento
     List<IntentoExamenCapacitado> findByFechaInicioIECBetweenAndFechaBajaIECIsNull(
             java.time.LocalDateTime start, java.time.LocalDateTime end
     );
+
+    List<IntentoExamenCapacitado> findByProgramaExamenProgramaIdProgramaAndFechaBajaIECIsNull(Long idPrograma);
+
+    List<IntentoExamenCapacitado> findByProgramaExamenProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaIECIsNull(
+            Long idPrograma, Long idCapacitado
+    );
 }

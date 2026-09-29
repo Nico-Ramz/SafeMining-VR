@@ -517,6 +517,9 @@ public class CustomDataInitializer implements CommandLineRunner {
                 .entornovr(List.of(envFuego))
                 .build());
 
+        envFuego.setCapacitacion(sim1);
+        entornoVRRepository.save(envFuego);
+
         crearMetrica(sim1, "Tiempo de Respuesta", "Tiempo total en alcanzar la zona segura", 70.0f, 30.0f);
         crearMetrica(sim1, "Cumplimiento de Protocolo", "Seguimiento correcto del protocolo de evacuación", 75.0f, 40.0f);
         crearMetrica(sim1, "Uso de EPP y Autorrescatador", "Correcta colocación del equipo de respiración autónoma", 80.0f, 30.0f);
@@ -535,6 +538,9 @@ public class CustomDataInitializer implements CommandLineRunner {
                 .entornovr(List.of(envGases))
                 .build());
 
+        envGases.setCapacitacion(sim2);
+        entornoVRRepository.save(envGases);
+
         crearMetrica(sim2, "Precisión de Medición", "Calibración y lectura correcta del detector multigás", 85.0f, 40.0f);
         crearMetrica(sim2, "Protocolo de Ventilación", "Inspección y ajuste de ductos de ventilación secundaria", 75.0f, 35.0f);
         crearMetrica(sim2, "Comunicación con Superficie", "Reporte radial claro según código de emergencias", 80.0f, 25.0f);
@@ -552,6 +558,9 @@ public class CustomDataInitializer implements CommandLineRunner {
                 .fechaAltaCapacitacion(LocalDateTime.now())
                 .entornovr(List.of(envLOTO))
                 .build());
+
+        envLOTO.setCapacitacion(sim3);
+        entornoVRRepository.save(envLOTO);
 
         crearMetrica(sim3, "Aislamiento de Energía Cero", "Verificación de energía residual y colocación de candado", 90.0f, 50.0f);
         crearMetrica(sim3, "Inspección de EPP", "Revisión de arnés, casco, botas dieléctricas y guantes", 80.0f, 30.0f);
@@ -590,8 +599,20 @@ public class CustomDataInitializer implements CommandLineRunner {
 
     private void seedExamenesYPreguntas(Map<String, Empresa> empresas) {
         examenRepository.findAll().forEach(e -> {
+            boolean updated = false;
             if (e.getTiempoLimiteExamen() == null || e.getTiempoLimiteExamen() <= 0) {
                 e.setTiempoLimiteExamen(20);
+                updated = true;
+            }
+            if (e.getActivoExamen() == null) {
+                e.setActivoExamen(true);
+                updated = true;
+            }
+            if (e.getCategoriaExamen() == null || e.getCategoriaExamen().isBlank()) {
+                e.setCategoriaExamen("Seguridad");
+                updated = true;
+            }
+            if (updated) {
                 examenRepository.save(e);
             }
         });
@@ -603,6 +624,8 @@ public class CustomDataInitializer implements CommandLineRunner {
         Examen exAndina = examenRepository.save(Examen.builder()
                 .nombreExamen("Evaluación Teórica de Seguridad y Protocolos Subterráneos")
                 .descripcionExamen("Examen obligatorio para personal de interior mina enfocado en evacuación, autorrescatadores y refugios mineros.")
+                .categoriaExamen("Seguridad")
+                .activoExamen(true)
                 .versionExamen(1)
                 .tiempoLimiteExamen(20)
                 .ordenAleatorio(true)
@@ -644,6 +667,8 @@ public class CustomDataInitializer implements CommandLineRunner {
         Examen exCerro = examenRepository.save(Examen.builder()
                 .nombreExamen("Evaluación de Ventilación y Manejo de Gases Tóxicos")
                 .descripcionExamen("Evaluación técnica sobre monitoreo atmosférico, límites permisibles y ventilación en labores subterráneas.")
+                .categoriaExamen("Gases")
+                .activoExamen(true)
                 .versionExamen(1)
                 .tiempoLimiteExamen(15)
                 .ordenAleatorio(true)
@@ -685,6 +710,8 @@ public class CustomDataInitializer implements CommandLineRunner {
         Examen exYamana = examenRepository.save(Examen.builder()
                 .nombreExamen("Examen de Prevención de Riesgos y Bloqueo LOTO")
                 .descripcionExamen("Control de conocimientos sobre las 5 reglas de oro de aislamiento de energías y uso de EPP para plantas y mina.")
+                .categoriaExamen("LOTO")
+                .activoExamen(true)
                 .versionExamen(1)
                 .tiempoLimiteExamen(25)
                 .ordenAleatorio(true)
@@ -823,7 +850,7 @@ public class CustomDataInitializer implements CommandLineRunner {
             programaCapacitacionRepository.save(ProgramaCapacitacion.builder().programa(p1).capacitacion(simEvacuacion).ordenPC(1).ponderacionCapacitacion(50.0f).umbralCapacitacion(75.0f).maxIntentosPC(3).obligatoriaPC(true).fechaAltaPC(now).build());
         }
         if (exAndina != null) {
-            programaExamenRepository.save(ProgramaExamen.builder().programa(p1).examen(exAndina).ordenProgramaExamen(2).ponderacionExamen(50.0f).notaMinimaProgramaExamen(70.0f).maxIntentosProgramaExamen(2).obligatorioProgramaExamen(true).fechaAltaPE(now).build());
+            programaExamenRepository.save(ProgramaExamen.builder().programa(p1).examen(exAndina).ordenProgramaExamen(2).ponderacionExamen(50.0f).notaMinimaProgramaExamen(70.0f).maxIntentosProgramaExamen(2).obligatorioProgramaExamen(true).politicaRevision("AL_FINALIZAR_INTENTOS").fechaAltaPE(now).build());
         }
         if (capEsteban != null) {
             capacitadoProgramaRepository.save(CapacitadoPrograma.builder().programa(p1).capacitado(capEsteban).estadoCapacitadoPrograma(ecpEnProgreso).notaFinalCapacitadoP(50.0f).fechaInicioCapacitadoP(now.minusDays(5)).asignadoPor(marcos).build());
@@ -853,7 +880,7 @@ public class CustomDataInitializer implements CommandLineRunner {
             programaCapacitacionRepository.save(ProgramaCapacitacion.builder().programa(p2).capacitacion(simLoto).ordenPC(1).ponderacionCapacitacion(50.0f).umbralCapacitacion(85.0f).maxIntentosPC(3).obligatoriaPC(true).fechaAltaPC(now).build());
         }
         if (exAndina != null) {
-            programaExamenRepository.save(ProgramaExamen.builder().programa(p2).examen(exAndina).ordenProgramaExamen(2).ponderacionExamen(50.0f).notaMinimaProgramaExamen(70.0f).maxIntentosProgramaExamen(2).obligatorioProgramaExamen(true).fechaAltaPE(now).build());
+            programaExamenRepository.save(ProgramaExamen.builder().programa(p2).examen(exAndina).ordenProgramaExamen(2).ponderacionExamen(50.0f).notaMinimaProgramaExamen(70.0f).maxIntentosProgramaExamen(2).obligatorioProgramaExamen(true).politicaRevision("AL_FINALIZAR_INTENTOS").fechaAltaPE(now).build());
         }
         if (capEsteban != null) {
             capacitadoProgramaRepository.save(CapacitadoPrograma.builder().programa(p2).capacitado(capEsteban).estadoCapacitadoPrograma(ecpEnProgreso).notaFinalCapacitadoP(60.0f).fechaInicioCapacitadoP(now.minusDays(2)).asignadoPor(marcos).build());
@@ -880,7 +907,7 @@ public class CustomDataInitializer implements CommandLineRunner {
             programaCapacitacionRepository.save(ProgramaCapacitacion.builder().programa(p3).capacitacion(simGases).ordenPC(1).ponderacionCapacitacion(50.0f).umbralCapacitacion(80.0f).maxIntentosPC(2).obligatoriaPC(true).fechaAltaPC(now).build());
         }
         if (exAndina != null) {
-            programaExamenRepository.save(ProgramaExamen.builder().programa(p3).examen(exAndina).ordenProgramaExamen(2).ponderacionExamen(50.0f).notaMinimaProgramaExamen(75.0f).maxIntentosProgramaExamen(2).obligatorioProgramaExamen(true).fechaAltaPE(now).build());
+            programaExamenRepository.save(ProgramaExamen.builder().programa(p3).examen(exAndina).ordenProgramaExamen(2).ponderacionExamen(50.0f).notaMinimaProgramaExamen(75.0f).maxIntentosProgramaExamen(2).obligatorioProgramaExamen(true).politicaRevision("AL_FINALIZAR_INTENTOS").fechaAltaPE(now).build());
         }
         if (capValeria != null) {
             capacitadoProgramaRepository.save(CapacitadoPrograma.builder().programa(p3).capacitado(capValeria).estadoCapacitadoPrograma(ecpCompletado).notaFinalCapacitadoP(100.0f).fechaInicioCapacitadoP(now.minusDays(25)).fechaFinCapacitadoP(now.minusDays(6)).asignadoPor(marcos).build());
@@ -929,7 +956,7 @@ public class CustomDataInitializer implements CommandLineRunner {
             programaCapacitacionRepository.save(ProgramaCapacitacion.builder().programa(p5).capacitacion(simEvacuacion).ordenPC(1).ponderacionCapacitacion(50.0f).umbralCapacitacion(75.0f).maxIntentosPC(2).obligatoriaPC(true).fechaAltaPC(now).build());
         }
         if (exAndina != null) {
-            programaExamenRepository.save(ProgramaExamen.builder().programa(p5).examen(exAndina).ordenProgramaExamen(2).ponderacionExamen(50.0f).notaMinimaProgramaExamen(70.0f).maxIntentosProgramaExamen(2).obligatorioProgramaExamen(true).fechaAltaPE(now).build());
+            programaExamenRepository.save(ProgramaExamen.builder().programa(p5).examen(exAndina).ordenProgramaExamen(2).ponderacionExamen(50.0f).notaMinimaProgramaExamen(70.0f).maxIntentosProgramaExamen(2).obligatorioProgramaExamen(true).politicaRevision("AL_FINALIZAR_INTENTOS").fechaAltaPE(now).build());
         }
         if (capEsteban != null) {
             capacitadoProgramaRepository.save(CapacitadoPrograma.builder().programa(p5).capacitado(capEsteban).estadoCapacitadoPrograma(ecpCompletado).notaFinalCapacitadoP(100.0f).fechaInicioCapacitadoP(now.minusDays(55)).fechaFinCapacitadoP(now.minusDays(16)).asignadoPor(marcos).build());
