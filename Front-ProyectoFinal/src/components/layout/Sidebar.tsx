@@ -119,7 +119,7 @@ export function Sidebar() {
             Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="flex items-center gap-3 px-3 py-2.5 rounded-lg">
                 <div className="w-[18px] h-[18px] rounded bg-current opacity-10 animate-pulse" />
-                <div className="h-3.5 rounded bg-current opacity-10 animate-pulse" style={{ width: `${60 + Math.random() * 60}px` }} />
+                <div className="h-3.5 rounded bg-current opacity-10 animate-pulse" style={{ width: `${60 + (i % 3) * 25}px` }} />
               </div>
             ))
           ) : (

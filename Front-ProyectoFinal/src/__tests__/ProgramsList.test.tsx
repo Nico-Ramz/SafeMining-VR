@@ -98,7 +98,7 @@ describe('ProgramsList Component (F3 Frontend)', () => {
     // Botones de acción
     expect(screen.getByRole('button', { name: /Nuevo Programa/i })).toBeInTheDocument();
     expect(screen.getByText('Editar')).toBeInTheDocument();
-    expect(screen.getAllByText('Ver Progreso')).toHaveLength(2);
+    expect(screen.getAllByText('Ver Progreso')).toHaveLength(1);
   });
 
   it('navega con prefijo /coordinator cuando el usuario tiene ROLE_COORDINATOR', async () => {
@@ -150,7 +150,7 @@ describe('ProgramsList Component (F3 Frontend)', () => {
 
     expect(await screen.findByText('Programa de Seguridad Subterránea')).toBeInTheDocument();
 
-    const cloneButtons = screen.getAllByTitle('Clonar este programa');
+    const cloneButtons = screen.getAllByTitle('Duplicar programa');
     expect(cloneButtons.length).toBeGreaterThan(0);
 
     await user.click(cloneButtons[0]);
