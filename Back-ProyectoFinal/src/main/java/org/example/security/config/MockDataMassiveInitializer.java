@@ -681,7 +681,7 @@ public class MockDataMassiveInitializer implements CommandLineRunner {
             List<Capacitacion> todasSimulaciones, List<Examen> todosExamenes
     ) {
         List<EmpresaTemplate> templates = buildEmpresasTemplates();
-        Random random = new Random(42); // Semilla determinística para consistencia
+        Random random = new java.security.SecureRandom();
         LocalDateTime now = LocalDateTime.now();
 
         for (int empIdx = 0; empIdx < templates.size(); empIdx++) {

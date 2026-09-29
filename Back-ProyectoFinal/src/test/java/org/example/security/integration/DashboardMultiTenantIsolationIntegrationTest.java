@@ -20,6 +20,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
 import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -42,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@DirtiesContext
 public class DashboardMultiTenantIsolationIntegrationTest {
 
     @Autowired
@@ -71,6 +73,9 @@ public class DashboardMultiTenantIsolationIntegrationTest {
     @Autowired
     private CustomDataInitializer customDataInitializer;
 
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
     @Autowired(required = false)
     private CacheManager cacheManager;
 
@@ -85,12 +90,22 @@ public class DashboardMultiTenantIsolationIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        org.example.security.tenant.TenantContext.clear();
+        try {
+            org.hibernate.Session session = entityManager.unwrap(org.hibernate.Session.class);
+            session.disableFilter("tenantColumnFilter");
+            session.disableFilter("empresaFilter");
+            session.disableFilter("tenantFilter");
+        } catch (Exception ignored) {}
+
         if (cacheManager != null && cacheManager.getCache("userTenantCache") != null) {
             cacheManager.getCache("userTenantCache").clear();
         }
 
-        if (userRepository.findByUsername("admin").isEmpty() || empresaRepository.count() == 0) {
+        if (userRepository.findByUsername("admin").isEmpty()) {
             dataInitializer.run();
+        }
+        if (userRepository.findByUsername("marcos").isEmpty()) {
             customDataInitializer.run();
         }
 
@@ -103,6 +118,17 @@ public class DashboardMultiTenantIsolationIntegrationTest {
                 .filter(e -> "30-70567890-1".equals(e.getCuitEmpresa()))
                 .findFirst()
                 .orElse(null);
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void tearDown() {
+        org.example.security.tenant.TenantContext.clear();
+        try {
+            org.hibernate.Session session = entityManager.unwrap(org.hibernate.Session.class);
+            session.disableFilter("tenantColumnFilter");
+            session.disableFilter("empresaFilter");
+            session.disableFilter("tenantFilter");
+        } catch (Exception ignored) {}
     }
 
     private String obtainToken(String username, String password) throws Exception {

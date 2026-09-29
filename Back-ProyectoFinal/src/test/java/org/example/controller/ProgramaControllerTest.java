@@ -3,7 +3,7 @@ package org.example.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.example.dto.*;
-import org.example.service.ProgramaService;
+import org.example.service.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,6 +34,15 @@ class ProgramaControllerTest {
     @Mock
     private ProgramaService programaService;
 
+    @Mock
+    private CapacitadoProgramaService capacitadoProgramaService;
+
+    @Mock
+    private ProgresoProgramaService progresoProgramaService;
+
+    @Mock
+    private CertificadoService certificadoService;
+
     @InjectMocks
     private ProgramaController programaController;
 
@@ -54,7 +63,7 @@ class ProgramaControllerTest {
                 .completion(75)
                 .build();
 
-        when(programaService.listarProgramas(any(), any(), any(), any()))
+        when(programaService.listarProgramas(any(), any(), any(), any(), any()))
                 .thenReturn(new PageImpl<>(List.of(card)));
 
         mockMvc.perform(get("/api/v1/programas")
@@ -155,7 +164,7 @@ class ProgramaControllerTest {
                 .porcentajeProgreso(60)
                 .build();
 
-        when(programaService.obtenerProgresoPrograma(eq(1L), any()))
+        when(progresoProgramaService.obtenerProgresoPrograma(eq(1L), any()))
                 .thenReturn(List.of(emp));
 
         mockMvc.perform(get("/api/v1/programas/1/progreso"))

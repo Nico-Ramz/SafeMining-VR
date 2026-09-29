@@ -59,6 +59,9 @@ class ReportesControllerIntegrationTest {
     @Autowired
     private CustomDataInitializer customDataInitializer;
 
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
     private String tokenAdmin;
     private String tokenCompanyAndina;
     private String tokenCoordAndina;
@@ -70,8 +73,18 @@ class ReportesControllerIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        org.example.security.tenant.TenantContext.clear();
+        try {
+            org.hibernate.Session session = entityManager.unwrap(org.hibernate.Session.class);
+            session.disableFilter("tenantColumnFilter");
+            session.disableFilter("empresaFilter");
+            session.disableFilter("tenantFilter");
+        } catch (Exception ignored) {}
+
         if (userRepository.findByUsername("admin").isEmpty()) {
             dataInitializer.run();
+        }
+        if (userRepository.findByUsername("marcos").isEmpty()) {
             customDataInitializer.run();
         }
 
@@ -84,6 +97,17 @@ class ReportesControllerIntegrationTest {
                 .filter(e -> "30-70567890-1".equals(e.getCuitEmpresa()))
                 .findFirst()
                 .orElse(null);
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void tearDown() {
+        org.example.security.tenant.TenantContext.clear();
+        try {
+            org.hibernate.Session session = entityManager.unwrap(org.hibernate.Session.class);
+            session.disableFilter("tenantColumnFilter");
+            session.disableFilter("empresaFilter");
+            session.disableFilter("tenantFilter");
+        } catch (Exception ignored) {}
     }
 
     private String obtainToken(String username, String password) throws Exception {

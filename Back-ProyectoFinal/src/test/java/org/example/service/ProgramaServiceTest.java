@@ -43,6 +43,14 @@ class ProgramaServiceTest {
     @Mock private ExamenRepository examenRepository;
     @Mock private UserRepository userRepository;
     @Mock private Authentication authentication;
+    @Mock private IntentoCapacitacionCapacitadoRepository intentoCapacitacionCapacitadoRepository;
+    @Mock private IntentoExamenCapacitadoRepository intentoExamenCapacitadoRepository;
+    @Mock private CapacitacionEmpresaRepository capacitacionEmpresaRepository;
+    @Mock private org.example.security.service.EmailService emailService;
+    @Mock private CapacitadoProgramaService capacitadoProgramaService;
+    @Mock private ProgresoProgramaService progresoProgramaService;
+    @Mock private CertificadoService certificadoService;
+    @Mock private UsuarioProgramaArchivadoRepository usuarioProgramaArchivadoRepository;
 
     @InjectMocks
     private ProgramaService programaService;
@@ -115,8 +123,8 @@ class ProgramaServiceTest {
     }
 
     @Test
-    @DisplayName("Crear programa activo falla si la suma de ponderaciones no es 100%")
-    void testCrearProgramaActivoFallaPonderacionNo100() {
+    @DisplayName("Crear programa activo falla si no se asigna coordinador")
+    void testCrearProgramaActivoFallaSinCoordinador() {
         when(authentication.getName()).thenReturn("admin@minera.com");
         when(userRepository.findByUsername("admin@minera.com")).thenReturn(Optional.of(companyUser));
         when(programaRepository.findByNombreProgramaIgnoreCaseAndFechaBajaProgramaIsNull(anyString())).thenReturn(Optional.empty());
@@ -132,14 +140,14 @@ class ProgramaServiceTest {
                 .nombrePrograma("Programa Invalido")
                 .fechaInicioPrograma(LocalDate.now())
                 .activar(true)
-                .coordinadorIds(List.of(1L))
+                .coordinadorIds(Collections.emptyList())
                 .itemsContenido(List.of(item1))
                 .build();
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
                 programaService.crearPrograma(dto, authentication)
         );
-        assertTrue(ex.getMessage().contains("100%"));
+        assertTrue(ex.getMessage().contains("coordinador"));
     }
 
     @Test
