@@ -128,6 +128,12 @@ export function ExamResults() {
   const passed = resultado.aprobado;
   const score = resultado.puntajeObtenido;
   const desglose = resultado.desglose || [];
+  const puedeVerDesglose = Boolean(resultado.puedeVerRespuestasCorrectas || resultado.revisionHabilitada);
+
+  const totalPreguntas = resultado.preguntasTotales || (desglose.length > 0 ? desglose.length : null);
+  const acertadas = resultado.preguntasAcertadas != null
+    ? resultado.preguntasAcertadas
+    : (desglose.length > 0 ? desglose.filter((q) => q.esCorrecta).length : null);
 
   return (
     <div className="min-h-screen flex items-center justify-center py-12 px-4" style={{ backgroundColor: colors.bg }}>
@@ -163,29 +169,90 @@ export function ExamResults() {
               )}
             </div>
 
-            <p className="text-sm max-w-md mx-auto mt-3" style={{ color: colors.textSecondary }}>
+            {/* Grid de métricas clave */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 max-w-md mx-auto my-5 text-center">
+              <div className="p-2.5 rounded-xl border bg-muted/20" style={{ borderColor: colors.border }}>
+                <span className="text-[10px] block uppercase font-medium" style={{ color: colors.textSecondary }}>
+                  Calificación
+                </span>
+                <span className="text-base font-bold" style={{ color: passed ? colors.success : colors.error }}>
+                  {score}%
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-xl border bg-muted/20" style={{ borderColor: colors.border }}>
+                <span className="text-[10px] block uppercase font-medium" style={{ color: colors.textSecondary }}>
+                  Nota Mínima
+                </span>
+                <span className="text-base font-bold" style={{ color: colors.textPrimary }}>
+                  {resultado.notaMinima}%
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-xl border bg-muted/20" style={{ borderColor: colors.border }}>
+                <span className="text-[10px] block uppercase font-medium" style={{ color: colors.textSecondary }}>
+                  Aciertos
+                </span>
+                <span className="text-base font-bold" style={{ color: passed ? colors.success : colors.textPrimary }}>
+                  {totalPreguntas != null ? `${acertadas ?? 0} de ${totalPreguntas}` : `${score}%`}
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-xl border bg-muted/20" style={{ borderColor: colors.border }}>
+                <span className="text-[10px] block uppercase font-medium" style={{ color: colors.textSecondary }}>
+                  Intentos
+                </span>
+                <span className="text-base font-bold" style={{ color: colors.textPrimary }}>
+                  {resultado.numeroIntento} / {resultado.maxIntentos}
+                </span>
+              </div>
+            </div>
+
+            <p className="text-sm max-w-md mx-auto mt-2" style={{ color: colors.textSecondary }}>
               {passed
                 ? "¡Felicitaciones! Has superado el examen exitosamente."
-                : `Necesitas un ${resultado.notaMinima}% o más para aprobar. Revisa el desglose de preguntas a continuación e inténtalo nuevamente.`}
+                : resultado.intentosRestantes > 0
+                ? `Necesitas un ${resultado.notaMinima}% o más para aprobar. Repasa los contenidos formativos antes de utilizar tu siguiente intento.`
+                : "Has utilizado todos los intentos disponibles para esta evaluación."}
             </p>
 
-            {!passed && (
+            {!passed && resultado.intentosRestantes > 0 && (
               <div className="mt-3 inline-block">
-                <span className="text-xs font-semibold px-3 py-1 rounded-full bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                  Intentos restantes: {resultado.intentosRestantes}
+                <span className="text-xs font-semibold px-3 py-1 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                  Intentos disponibles restantes: {resultado.intentosRestantes}
                 </span>
+              </div>
+            )}
+
+            {/* Aviso informativo cuando el desglose no está habilitado */}
+            {!puedeVerDesglose && !passed && (
+              <div className="mt-4 p-3 rounded-xl bg-gray-50 border border-gray-200 text-xs text-gray-600 max-w-md mx-auto text-center">
+                {resultado.politicaRevision === "NUNCA" ? (
+                  <span>🔒 En esta evaluación formal de certificación no se muestra el desglose de preguntas.</span>
+                ) : resultado.intentosRestantes > 0 ? (
+                  <span>🛡️ Las preguntas y respuestas correctas se mostrarán una vez que apruebes la evaluación.</span>
+                ) : (
+                  <span>💡 Has completado tus intentos. Si necesitas repasar en qué te equivocaste con fines pedagógicos, puedes solicitar a tu coordinador o tutor que habilite la revisión.</span>
+                )}
               </div>
             )}
           </div>
         </div>
 
-        {/* Desglose de preguntas */}
-        {desglose.length > 0 && (
+        {/* Desglose de preguntas: solo visible si puedeVerDesglose es true */}
+        {puedeVerDesglose && desglose.length > 0 && (
           <div className="bg-card rounded-2xl border shadow-sm p-6 mb-6" style={{ borderColor: colors.border }}>
+            {resultado.revisionHabilitada && (
+              <div className="mb-4 p-3 rounded-xl bg-blue-50 border border-blue-200 flex items-center gap-2 text-xs text-blue-900 font-medium">
+                <span className="text-base">🎓</span>
+                <span><strong>Revisión pedagógica habilitada por el coordinador:</strong> Puedes consultar a continuación el detalle de preguntas y respuestas correctas para analizar tus errores.</span>
+              </div>
+            )}
+
             <h2 className="text-base font-bold mb-4 flex items-center justify-between" style={{ color: colors.textPrimary }}>
-              <span>Desglose de Preguntas</span>
+              <span>Desglose de Preguntas y Respuestas</span>
               <span className="text-xs font-normal" style={{ color: colors.textSecondary }}>
-                {desglose.filter((q) => q.esCorrecta).length} de {desglose.length} acertadas
+                {acertadas ?? desglose.filter((q) => q.esCorrecta).length} de {desglose.length} acertadas
               </span>
             </h2>
 
@@ -218,7 +285,7 @@ export function ExamResults() {
                       <p className="text-xs mb-1" style={{ color: q.esCorrecta ? colors.success : colors.error }}>
                         Tu respuesta: <strong className="font-semibold">{q.textoOpcionSeleccionada}</strong>
                       </p>
-                      {!q.esCorrecta && (
+                      {!q.esCorrecta && q.textoOpcionCorrecta && (
                         <p className="text-xs mt-1 font-medium" style={{ color: colors.success }}>
                           Respuesta correcta: <strong>{q.textoOpcionCorrecta}</strong>
                         </p>

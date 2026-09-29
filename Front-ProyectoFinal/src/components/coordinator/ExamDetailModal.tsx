@@ -51,6 +51,21 @@ export function ExamDetailModal({ examId, onClose, onEdit }: ExamDetailModalProp
               {!loading && exam && (
                 <div className="flex items-center gap-2 mt-0.5">
                   <StatusBadge status={exam.estado} />
+                  {(exam.categoriaExamen || exam.categoria) && (
+                    <>
+                      <span className="text-xs text-gray-400">•</span>
+                      <span
+                        className="text-xs px-2.5 py-0.5 rounded-full font-medium"
+                        style={{
+                          backgroundColor: `color-mix(in srgb, ${colors.primary} 10%, transparent)`,
+                          color: colors.primary,
+                          border: `1px solid color-mix(in srgb, ${colors.primary} 25%, transparent)`
+                        }}
+                      >
+                        {exam.categoriaExamen || exam.categoria}
+                      </span>
+                    </>
+                  )}
                   <span className="text-xs text-gray-400">•</span>
                   <span className="text-xs text-gray-500">Versión {exam.versionExamen || 1}</span>
                 </div>
@@ -74,25 +89,31 @@ export function ExamDetailModal({ examId, onClose, onEdit }: ExamDetailModalProp
           ) : (
             <>
               {/* Info grid */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="bg-muted/40 p-4 rounded-xl border" style={{ borderColor: colors.border }}>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div className="bg-muted/40 p-3.5 rounded-xl border" style={{ borderColor: colors.border }}>
+                  <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: colors.textSecondary }}>Categoría</p>
+                  <p className="text-sm font-semibold truncate" style={{ color: colors.textPrimary }} title={exam.categoria || "Sin categoría"}>
+                    {exam.categoria || "Sin categoría"}
+                  </p>
+                </div>
+                <div className="bg-muted/40 p-3.5 rounded-xl border" style={{ borderColor: colors.border }}>
                   <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: colors.textSecondary }}>Preguntas</p>
-                  <p className="text-xl font-bold" style={{ color: colors.textPrimary }}>{exam.preguntas || 0}</p>
+                  <p className="text-lg font-bold" style={{ color: colors.textPrimary }}>{exam.preguntas || 0}</p>
                 </div>
-                <div className="bg-muted/40 p-4 rounded-xl border" style={{ borderColor: colors.border }}>
+                <div className="bg-muted/40 p-3.5 rounded-xl border" style={{ borderColor: colors.border }}>
                   <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: colors.textSecondary }}>Tiempo Límite</p>
-                  <p className="text-xl font-bold font-mono" style={{ color: colors.textPrimary }}>{exam.tiempoLimiteExamen || 20} min</p>
+                  <p className="text-lg font-bold font-mono" style={{ color: colors.textPrimary }}>{exam.tiempoLimiteExamen || 20} min</p>
                 </div>
-                <div className="bg-muted/40 p-4 rounded-xl border" style={{ borderColor: colors.border }}>
+                <div className="bg-muted/40 p-3.5 rounded-xl border" style={{ borderColor: colors.border }}>
                   <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: colors.textSecondary }}>Orden</p>
-                  <div className="flex items-center gap-1.5 font-bold" style={{ color: colors.textPrimary }}>
-                    {exam.ordenAleatorio ? <Shuffle size={16} className="text-blue-500" /> : <ArrowRight size={16} style={{ color: colors.textSecondary }} />}
+                  <div className="flex items-center gap-1 font-semibold text-sm" style={{ color: colors.textPrimary }}>
+                    {exam.ordenAleatorio ? <Shuffle size={14} className="text-blue-500" /> : <ArrowRight size={14} style={{ color: colors.textSecondary }} />}
                     <span>{exam.ordenAleatorio ? "Aleatorio" : "Fijo"}</span>
                   </div>
                 </div>
-                <div className="bg-muted/40 p-4 rounded-xl border" style={{ borderColor: colors.border }}>
+                <div className="bg-muted/40 p-3.5 rounded-xl border" style={{ borderColor: colors.border }}>
                   <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: colors.textSecondary }}>Programas</p>
-                  <p className="text-xl font-bold" style={{ color: colors.textPrimary }}>{exam.usedIn || 0} prog.</p>
+                  <p className="text-lg font-bold" style={{ color: colors.textPrimary }}>{exam.usedIn || 0} prog.</p>
                 </div>
               </div>
 

@@ -187,7 +187,6 @@ export function SimulationDetail() {
     if (!form.name.trim()) newErrors.name = "El nombre de la simulación es obligatorio";
     if (!form.description.trim()) newErrors.description = "La descripción es obligatoria";
     if (!form.duration || Number(form.duration) <= 0) newErrors.duration = "La duración debe ser mayor a 0 minutos";
-    if (!form.version.trim()) newErrors.version = "La versión es obligatoria";
     if (!form.sceneId.trim()) newErrors.sceneId = "El ID de la escena Unity es obligatorio";
 
     if (Object.keys(newErrors).length > 0) {
@@ -352,19 +351,30 @@ export function SimulationDetail() {
               error={errors.duration}
             />
             <div>
-              <InputField
-                label="Versión"
-                value={form.version}
-                onChange={(v) => setForm((p) => ({ ...p, version: v }))}
-                placeholder="1.0"
-                required
-                error={errors.version}
-              />
-              {!isNew && (
-                <p className="text-[11px] text-slate-500 mt-1">
-                  💡 Al guardar la edición, se creará automáticamente una nueva versión (ej. 2.0). Quienes ya rindieron conservarán su intento con la versión anterior, y quienes aún no rindieron tendrán la nueva versión.
-                </p>
-              )}
+              <label
+                className="block text-sm font-medium mb-1"
+                style={{ color: colors.textPrimary }}
+              >
+                Versión
+              </label>
+              <div
+                className="flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-semibold"
+                style={{
+                  borderColor: colors.border,
+                  backgroundColor: "rgba(99, 102, 241, 0.06)",
+                  color: "#4f46e5",
+                }}
+              >
+                <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold tracking-wide">
+                  v{form.version ? form.version.replace(/^[vV]/, "") : "1.0"}
+                </span>
+                <span className="text-xs text-slate-500 font-normal">
+                  {isNew ? "(Versión inicial)" : "(Versión actual publicada)"}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
+                ℹ️ <strong>Versionado automático:</strong> Cambios mayores (escena o métricas agregadas/removidas) incrementan a +1.0. Cambios menores (textos o pesos) incrementan +0.1. Los empleados que ya rindieron conservan sus resultados intactos.
+              </p>
             </div>
             <InputField
               label="ID de Escena Unity"

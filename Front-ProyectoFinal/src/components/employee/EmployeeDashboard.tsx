@@ -1,6 +1,20 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Award, Clock, CheckCircle, PlayCircle, RefreshCw, AlertCircle, Download, Archive, ArchiveRestore } from "lucide-react";
+import {
+  Award,
+  Clock,
+  CheckCircle,
+  PlayCircle,
+  RefreshCw,
+  AlertCircle,
+  Download,
+  Archive,
+  ArchiveRestore,
+  Search,
+  ArrowUpDown,
+  Filter,
+  X,
+} from "lucide-react";
 import { TextField } from "@mui/material";
 import { StatusBadge, ProgressBar, colors, Card, Avatar, EmptyState, OutlinedBtn } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
@@ -18,6 +32,9 @@ export function EmployeeDashboard() {
   const [downloadingId, setDownloadingId] = useState<number | string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<number | string | null>(null);
   const [currentTab, setCurrentTab] = useState<"activos" | "archivados">("activos");
+  const [statusFilter, setStatusFilter] = useState<string>("todos");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [sortBy, setSortBy] = useState<string>("priority");
 
   const loadData = async () => {
     setLoading(true);
@@ -89,14 +106,118 @@ export function EmployeeDashboard() {
 
   const programs = dashboardData?.programas || [];
 
-  const filteredPrograms = programs.filter(p => {
+  function getPriorityRank(p: any): number {
+    const isCompleted = p.status === "completado" || p.status === "Completado" || p.progress === 100;
+    const isNotStartedByDate = Boolean(p.noIniciadoPorFecha);
+    const isExpiredByDate = Boolean(p.finalizadoPorFecha && !isCompleted);
+    const inProgress = p.status?.toLowerCase().includes("progreso") || (p.progress > 0 && !isCompleted);
+
+    // 1. En progreso urgente (vence pronto: <= 7 días)
+    if (inProgress && p.daysLeft !== null && p.daysLeft !== undefined && p.daysLeft <= 7 && p.daysLeft >= 0) {
+      return 1;
+    }
+    // 2. En progreso regular (sin vencer)
+    if (inProgress && !isExpiredByDate) {
+      return 2;
+    }
+    // 3. Sin comenzar (disponible para iniciar)
+    if (!isCompleted && !isNotStartedByDate && !isExpiredByDate) {
+      return 3;
+    }
+    // 4. Aún no disponible por fecha de inicio futura
+    if (isNotStartedByDate) {
+      return 4;
+    }
+    // 5. Período expirado por fecha (sin completar)
+    if (isExpiredByDate) {
+      return 5;
+    }
+    // 6. Completado
+    if (isCompleted) {
+      return 6;
+    }
+    return 7;
+  }
+
+  const tabPrograms = programs.filter((p) =>
+    currentTab === "activos" ? !p.isArchived : Boolean(p.isArchived)
+  );
+
+  const countAll = tabPrograms.length;
+  const countInProgress = tabPrograms.filter((p) => {
+    const isCompleted = p.status === "completado" || p.status === "Completado" || p.progress === 100;
+    return p.status?.toLowerCase().includes("progreso") || (p.progress > 0 && !isCompleted);
+  }).length;
+  const countNotStarted = tabPrograms.filter((p) => {
+    const isCompleted = p.status === "completado" || p.status === "Completado" || p.progress === 100;
+    const inProgress = p.status?.toLowerCase().includes("progreso") || (p.progress > 0 && !isCompleted);
+    return !inProgress && !isCompleted;
+  }).length;
+  const countCompleted = tabPrograms.filter(
+    (p) => p.status === "completado" || p.status === "Completado" || p.progress === 100
+  ).length;
+
+  const filteredPrograms = tabPrograms.filter((p) => {
     if (startDate && p.date && p.date < startDate) return false;
     if (endDate && p.date && p.date > endDate) return false;
-    if (currentTab === "activos") {
-      return !p.isArchived;
-    } else {
-      return Boolean(p.isArchived);
+
+    if (searchQuery.trim() !== "") {
+      const q = searchQuery.toLowerCase();
+      const matchesName = p.name?.toLowerCase().includes(q);
+      const matchesDesc = p.description?.toLowerCase().includes(q);
+      if (!matchesName && !matchesDesc) return false;
     }
+
+    if (currentTab === "archivados") {
+      return true;
+    }
+
+    const isCompleted = p.status === "completado" || p.status === "Completado" || p.progress === 100;
+    const inProgress = p.status?.toLowerCase().includes("progreso") || (p.progress > 0 && !isCompleted);
+    const notStarted = !inProgress && !isCompleted;
+
+    if (statusFilter === "en_progreso") {
+      return inProgress;
+    }
+    if (statusFilter === "sin_comenzar") {
+      return notStarted;
+    }
+    if (statusFilter === "completado") {
+      return isCompleted;
+    }
+
+    return true;
+  });
+
+  const sortedPrograms = [...filteredPrograms].sort((a, b) => {
+    if (sortBy === "priority") {
+      const rankA = getPriorityRank(a);
+      const rankB = getPriorityRank(b);
+      if (rankA !== rankB) return rankA - rankB;
+      if (a.daysLeft !== null && a.daysLeft !== undefined && b.daysLeft !== null && b.daysLeft !== undefined) {
+        return a.daysLeft - b.daysLeft;
+      }
+      return (a.name || "").localeCompare(b.name || "");
+    }
+    if (sortBy === "deadline") {
+      if (a.daysLeft == null && b.daysLeft == null) return 0;
+      if (a.daysLeft == null) return 1;
+      if (b.daysLeft == null) return -1;
+      return a.daysLeft - b.daysLeft;
+    }
+    if (sortBy === "progress_desc") {
+      return (b.progress || 0) - (a.progress || 0);
+    }
+    if (sortBy === "progress_asc") {
+      return (a.progress || 0) - (b.progress || 0);
+    }
+    if (sortBy === "name_asc") {
+      return (a.name || "").localeCompare(b.name || "");
+    }
+    if (sortBy === "date_desc") {
+      return (b.date || "").localeCompare(a.date || "");
+    }
+    return 0;
   });
 
   return (
@@ -218,56 +339,180 @@ export function EmployeeDashboard() {
           <div className="flex items-center gap-2 mb-6 border-b pb-3" style={{ borderColor: colors.border }}>
             <button
               type="button"
-              onClick={() => setCurrentTab("activos")}
-              className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 ${
+              onClick={() => {
+                setCurrentTab("activos");
+                setStatusFilter("todos");
+              }}
+              className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 border ${
                 currentTab === "activos"
-                  ? "bg-blue-50 text-blue-700 shadow-sm border border-blue-200"
-                  : "text-slate-600 hover:bg-slate-50 border border-transparent"
+                  ? "shadow-xs"
+                  : "text-slate-600 hover:bg-slate-50 border-transparent"
               }`}
+              style={
+                currentTab === "activos"
+                  ? {
+                      backgroundColor: "rgba(24, 54, 95, 0.08)",
+                      borderColor: "rgba(24, 54, 95, 0.25)",
+                      color: colors.primary,
+                    }
+                  : undefined
+              }
             >
               <span>Mis Entrenamientos</span>
               <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-700">
-                {programs.filter(p => !p.isArchived).length}
+                {programs.filter((p) => !p.isArchived).length}
               </span>
             </button>
             <button
               type="button"
-              onClick={() => setCurrentTab("archivados")}
-              className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 ${
+              onClick={() => {
+                setCurrentTab("archivados");
+                setStatusFilter("todos");
+              }}
+              className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 border ${
                 currentTab === "archivados"
-                  ? "bg-blue-50 text-blue-700 shadow-sm border border-blue-200"
-                  : "text-slate-600 hover:bg-slate-50 border border-transparent"
+                  ? "shadow-xs"
+                  : "text-slate-600 hover:bg-slate-50 border-transparent"
               }`}
+              style={
+                currentTab === "archivados"
+                  ? {
+                      backgroundColor: "rgba(24, 54, 95, 0.08)",
+                      borderColor: "rgba(24, 54, 95, 0.25)",
+                      color: colors.primary,
+                    }
+                  : undefined
+              }
             >
               <Archive size={15} />
               <span>Archivados</span>
               <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-white border border-slate-200 text-slate-700">
-                {programs.filter(p => p.isArchived).length}
+                {programs.filter((p) => p.isArchived).length}
               </span>
             </button>
           </div>
 
+          {/* Controls: Buscador y Selector de Orden */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-4">
+            <div className={`relative flex-1 ${currentTab === "archivados" ? "max-w-lg" : "max-w-md"}`}>
+              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Buscar programa por nombre..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-8 py-2 text-xs rounded-xl border border-gray-200 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#18365F]/20 focus:border-[#18365F] transition-all"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-0.5"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            {currentTab === "activos" && (
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-xs text-gray-700 shadow-2xs">
+                  <ArrowUpDown size={13} className="text-gray-400" />
+                  <span className="text-gray-500 font-medium">Ordenar:</span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    className="bg-transparent font-semibold text-gray-800 focus:outline-none cursor-pointer pr-1"
+                  >
+                    <option value="priority">Prioridad / En curso primero</option>
+                    <option value="deadline">Próximos a vencer (Fecha límite)</option>
+                    <option value="progress_desc">Mayor avance (% progreso)</option>
+                    <option value="progress_asc">Menor avance (% progreso)</option>
+                    <option value="name_asc">Nombre (A - Z)</option>
+                    <option value="date_desc">Más recientes</option>
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Filtros por Estado (Pills) - Solo visibles en Mis Entrenamientos */}
+          {currentTab === "activos" && (
+            <div className="flex flex-wrap items-center gap-2 mb-6">
+              <div className="flex items-center gap-1.5 mr-1 text-xs text-gray-400 font-medium">
+                <Filter size={13} />
+                <span>Estado:</span>
+              </div>
+              {[
+                { id: "todos", label: "Todos", count: countAll },
+                { id: "en_progreso", label: "En progreso", count: countInProgress },
+                { id: "sin_comenzar", label: "Sin comenzar", count: countNotStarted },
+                { id: "completado", label: "Completados", count: countCompleted },
+              ].map((pill) => {
+                const active = statusFilter === pill.id;
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setStatusFilter(pill.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                      active
+                        ? "text-white shadow-xs"
+                        : "bg-white text-gray-600 border border-gray-200 hover:bg-gray-50 hover:text-gray-900"
+                    }`}
+                    style={active ? { backgroundColor: colors.primary } : undefined}
+                  >
+                    <span>{pill.label}</span>
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                        active ? "bg-white/20 text-white" : "bg-gray-100 text-gray-600"
+                      }`}
+                    >
+                      {pill.count}
+                    </span>
+                  </button>
+                );
+              })}
+              {(statusFilter !== "todos" || searchQuery || startDate || endDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter("todos");
+                    setSearchQuery("");
+                    setStartDate("");
+                    setEndDate("");
+                  }}
+                  className="ml-auto text-xs font-medium hover:underline flex items-center gap-1"
+                  style={{ color: colors.primary }}
+                >
+                  Limpiar filtros
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Programs List */}
           <h2 className="text-lg font-bold mb-4" style={{ color: colors.textPrimary }}>
-            {currentTab === "archivados" ? "Programas Archivados" : "Tus Programas de Capacitación"} ({filteredPrograms.length})
+            {currentTab === "archivados" ? "Programas Archivados" : "Tus Programas de Capacitación"} ({sortedPrograms.length})
           </h2>
 
-          {filteredPrograms.length === 0 ? (
+          {sortedPrograms.length === 0 ? (
             <EmptyState
               title={currentTab === "archivados" ? "No tienes programas archivados" : "No hay programas encontrados"}
               subtitle={
                 currentTab === "archivados"
-                  ? "Los programas cerrados que decidas archivar se mostrarán en esta pestaña para mantener tu vista principal despejada."
+                  ? "Los programas completados que decidas archivar se mostrarán en esta pestaña para mantener tu vista principal despejada."
+                  : statusFilter !== "todos" || searchQuery
+                  ? "No se encontraron programas que coincidan con los filtros aplicados."
                   : programs.length === 0
-                    ? "Actualmente no tienes programas de entrenamiento asignados por tu empresa o coordinador."
-                    : "No se encontraron programas en el rango de fechas seleccionado."
+                  ? "Actualmente no tienes programas de entrenamiento asignados por tu empresa o coordinador."
+                  : "No se encontraron programas en el rango de fechas seleccionado."
               }
             />
           ) : (
             <div className="grid grid-cols-1 gap-4">
-              {filteredPrograms.map((prog) => {
+              {sortedPrograms.map((prog) => {
                 const isCompleted = prog.status === "completado" || prog.status === "Completado" || prog.progress === 100;
-                const isClosed = Boolean(prog.isClosed || prog.status?.toLowerCase() === "cerrado");
                 const inProgress = prog.status === "en_progreso" || prog.status === "En Progreso";
                 const isDownloading = downloadingId === prog.id;
                 const isNotStartedByDate = Boolean(prog.noIniciadoPorFecha);
@@ -290,18 +535,13 @@ export function EmployeeDashboard() {
                           >
                             {prog.name}
                           </h3>
-                          <StatusBadge status={isClosed && !isCompleted ? "cerrado" : prog.status} />
+                          <StatusBadge status={prog.status} />
                         </div>
                         
                         {isNotStartedByDate ? (
                           <div className="flex items-center gap-1.5 mt-1.5 text-xs text-amber-700 font-medium">
                             <Clock size={13} className="text-amber-600" />
                             <span>Aún no disponible · Inicia el {prog.startDate || prog.date}</span>
-                          </div>
-                        ) : isClosed && !isCompleted ? (
-                          <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-500 font-medium">
-                            <AlertCircle size={13} className="text-slate-400" />
-                            <span>Programa cerrado por la administración</span>
                           </div>
                         ) : (
                           <div className="flex flex-wrap items-center gap-2 mt-1">
@@ -335,38 +575,6 @@ export function EmployeeDashboard() {
                       {isNotStartedByDate ? (
                         <div className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-500 bg-slate-200/70 border border-slate-300 cursor-not-allowed shrink-0">
                           Inicia el {prog.startDate || prog.date}
-                        </div>
-                      ) : isClosed && !isCompleted ? (
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            onClick={() => navigate(`/employee/programs/${prog.id}`)}
-                            className="px-3.5 py-2 rounded-lg text-sm font-semibold border border-slate-300 text-slate-600 hover:bg-slate-50 transition-transform active:scale-95"
-                          >
-                            Ver Detalle
-                          </button>
-                          {!prog.isArchived ? (
-                            <button
-                              type="button"
-                              disabled={actionLoadingId === prog.id}
-                              onClick={() => handleArchive(prog.id)}
-                              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border border-slate-300 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all active:scale-95 disabled:opacity-50"
-                              title="Archivar de mi vista"
-                            >
-                              <Archive size={14} className={actionLoadingId === prog.id ? "animate-spin" : ""} />
-                              <span>Archivar</span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={actionLoadingId === prog.id}
-                              onClick={() => handleUnarchive(prog.id)}
-                              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border border-blue-300 text-blue-600 hover:bg-blue-50 transition-all active:scale-95 disabled:opacity-50"
-                              title="Restaurar a Mis Entrenamientos"
-                            >
-                              <ArchiveRestore size={14} className={actionLoadingId === prog.id ? "animate-spin" : ""} />
-                              <span>Desarchivar</span>
-                            </button>
-                          )}
                         </div>
                       ) : !isCompleted ? (
                         <button
@@ -403,30 +611,29 @@ export function EmployeeDashboard() {
                           >
                             <Award size={15} /> Ver Detalle
                           </button>
-                          {isClosed && (
-                            !prog.isArchived ? (
-                              <button
-                                type="button"
-                                disabled={actionLoadingId === prog.id}
-                                onClick={() => handleArchive(prog.id)}
-                                className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-medium border border-slate-300 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all active:scale-95 disabled:opacity-50"
-                                title="Archivar de mi vista"
-                              >
-                                <Archive size={14} className={actionLoadingId === prog.id ? "animate-spin" : ""} />
-                                <span>Archivar</span>
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={actionLoadingId === prog.id}
-                                onClick={() => handleUnarchive(prog.id)}
-                                className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-medium border border-blue-300 text-blue-600 hover:bg-blue-50 transition-all active:scale-95 disabled:opacity-50"
-                                title="Restaurar a Mis Entrenamientos"
-                              >
-                                <ArchiveRestore size={14} className={actionLoadingId === prog.id ? "animate-spin" : ""} />
-                                <span>Desarchivar</span>
-                              </button>
-                            )
+                          {!prog.isArchived ? (
+                            <button
+                              type="button"
+                              disabled={actionLoadingId === prog.id}
+                              onClick={() => handleArchive(prog.id)}
+                              className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-medium border border-slate-300 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all active:scale-95 disabled:opacity-50"
+                              title="Archivar de mi vista"
+                            >
+                              <Archive size={14} className={actionLoadingId === prog.id ? "animate-spin" : ""} />
+                              <span>Archivar</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={actionLoadingId === prog.id}
+                              onClick={() => handleUnarchive(prog.id)}
+                              className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-medium border hover:bg-slate-50 transition-all active:scale-95 disabled:opacity-50"
+                              style={{ color: colors.primary, borderColor: "rgba(24, 54, 95, 0.3)" }}
+                              title="Restaurar a Mis Entrenamientos"
+                            >
+                              <ArchiveRestore size={14} className={actionLoadingId === prog.id ? "animate-spin" : ""} />
+                              <span>Desarchivar</span>
+                            </button>
                           )}
                         </div>
                       )}

@@ -386,6 +386,21 @@ export function ProgramSummary() {
                               </span>
                               <span>·</span>
                               <span>Máx. intentos: <strong>{it.maxIntentos}</strong></span>
+                              {!isSim && (
+                                <>
+                                  <span>·</span>
+                                  <span className="text-gray-600">
+                                    Revisión:{" "}
+                                    <strong className="font-semibold text-gray-800">
+                                      {it.politicaRevision === "NUNCA"
+                                        ? "Nunca mostrar"
+                                        : it.politicaRevision === "INMEDIATAMENTE"
+                                        ? "Inmediata"
+                                        : "Solo al aprobar"}
+                                    </strong>
+                                  </span>
+                                </>
+                              )}
                             </div>
                           </div>
                         </div>

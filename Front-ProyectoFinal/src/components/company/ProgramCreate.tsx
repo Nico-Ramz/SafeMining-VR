@@ -12,6 +12,9 @@ import {
   RefreshCw,
   Sliders,
   GripVertical,
+  Search,
+  X,
+  Save,
 } from "lucide-react";
 import {
   PageHeader,
@@ -44,6 +47,7 @@ interface ContentItem {
   isMandatory?: boolean;
   weight: number;
   passingScore?: number | null;
+  reviewPolicy?: string;
   objectives?: {
     id: number;
     name: string;
@@ -54,14 +58,27 @@ interface ContentItem {
 
 const STEPS = ["Información Básica", "Contenido", "Ajustes", "Revisión"];
 
-function StepIndicator({ step }: { step: number }) {
+function StepIndicator({
+  step,
+  onStepClick,
+}: {
+  step: number;
+  onStepClick?: (stepIndex: number) => void;
+}) {
   return (
     <div className="flex items-center gap-0 mb-8 overflow-x-auto pb-2">
       {STEPS.map((s, i) => (
         <div key={i} className="flex items-center">
-          <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onStepClick?.(i)}
+            className="flex items-center gap-2 group cursor-pointer text-left focus:outline-none transition-transform active:scale-95"
+            title={`Ir a paso ${i + 1}: ${s}`}
+          >
             <div
-              className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold transition-colors"
+              className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold transition-all group-hover:scale-105 ${
+                i === step ? "ring-2 ring-offset-2 ring-primary shadow-xs" : ""
+              }`}
               style={{
                 backgroundColor:
                   i < step
@@ -82,15 +99,16 @@ function StepIndicator({ step }: { step: number }) {
               {i < step ? <Check size={14} /> : i + 1}
             </div>
             <span
-              className="text-sm font-medium whitespace-nowrap"
+              className="text-sm font-medium whitespace-nowrap transition-colors group-hover:underline"
               style={{
                 color:
                   i === step ? colors.textPrimary : colors.textSecondary,
+                fontWeight: i === step ? 600 : 500,
               }}
             >
               {s}
             </span>
-          </div>
+          </button>
           {i < STEPS.length - 1 && (
             <div
               className="mx-4 flex-1 h-0.5 w-12"
@@ -137,6 +155,8 @@ export function ProgramCreate() {
   const [loadingInitial, setLoadingInitial] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [hasAttempts, setHasAttempts] = useState<boolean>(false);
+  const [existingStatus, setExistingStatus] = useState<string>("");
+  const isAlreadyActive = !isNew && (existingStatus === "activo" || existingStatus === "active");
 
   // Catálogos desde el backend
   const [availableSims, setAvailableSims] = useState<SimCatalogoItem[]>([]);
@@ -154,8 +174,47 @@ export function ProgramCreate() {
 
   // Paso 1: Contenido
   const [content, setContent] = useState<ContentItem[]>([]);
+  const [programReviewPolicy, setProgramReviewPolicy] = useState<string>("AL_FINALIZAR_INTENTOS");
   const [activeContentTab, setActiveContentTab] = useState<"sims" | "exams">("sims");
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [catalogSearch, setCatalogSearch] = useState<string>("");
+  const [catalogCategoryFilter, setCatalogCategoryFilter] = useState<string>("");
+
+  const availableCategories = useMemo(() => {
+    const cats = new Set<string>();
+    if (activeContentTab === "sims") {
+      availableSims.forEach((s) => {
+        if (s.category) cats.add(s.category);
+      });
+    } else {
+      availableExams.forEach((e) => {
+        if (e.category) cats.add(e.category);
+      });
+    }
+    return Array.from(cats).sort();
+  }, [activeContentTab, availableSims, availableExams]);
+
+  const filteredSims = useMemo(() => {
+    return availableSims.filter((s) => {
+      const matchesSearch = !catalogSearch.trim() ||
+        s.name.toLowerCase().includes(catalogSearch.toLowerCase()) ||
+        (s.category && s.category.toLowerCase().includes(catalogSearch.toLowerCase()));
+      const matchesCat = !catalogCategoryFilter ||
+        (s.category && s.category.toLowerCase() === catalogCategoryFilter.toLowerCase());
+      return matchesSearch && matchesCat;
+    });
+  }, [availableSims, catalogSearch, catalogCategoryFilter]);
+
+  const filteredExams = useMemo(() => {
+    return availableExams.filter((e) => {
+      const matchesSearch = !catalogSearch.trim() ||
+        e.name.toLowerCase().includes(catalogSearch.toLowerCase()) ||
+        (e.category && e.category.toLowerCase().includes(catalogSearch.toLowerCase()));
+      const matchesCat = !catalogCategoryFilter ||
+        (e.category && e.category.toLowerCase() === catalogCategoryFilter.toLowerCase());
+      return matchesSearch && matchesCat;
+    });
+  }, [availableExams, catalogSearch, catalogCategoryFilter]);
 
   // Paso 2: Ajustes
   const [selectedCoordIds, setSelectedCoordIds] = useState<number[]>([]);
@@ -201,6 +260,8 @@ export function ProgramCreate() {
             setHasAttempts(true);
           }
 
+          setExistingStatus(prog.codigoEstadoPrograma?.toLowerCase() || prog.estado?.toLowerCase() || "");
+
           setBasicInfo({
             name: prog.nombrePrograma || "",
             description: prog.descripcionPrograma || "",
@@ -212,6 +273,10 @@ export function ProgramCreate() {
             assignNow: prog.asignarTodos ?? false,
             notifyOnAssign: prog.notificarAlAsignar ?? true,
           });
+
+          if (prog.politicaRevision) {
+            setProgramReviewPolicy(prog.politicaRevision);
+          }
 
           if (!isCoordinator && prog.coordinadorIds) {
             setSelectedCoordIds(prog.coordinadorIds);
@@ -253,6 +318,7 @@ export function ProgramCreate() {
                 isMandatory: item.esObligatorio !== false,
                 weight: item.esObligatorio === false ? 0 : (item.ponderacion || 0),
                 passingScore: item.notaMinima != null ? item.notaMinima : 70,
+                reviewPolicy: item.tipo === "exam" ? (item.politicaRevision || "AL_FINALIZAR_INTENTOS") : undefined,
                 objectives: mappedObjectives,
               };
             });
@@ -295,6 +361,7 @@ export function ProgramCreate() {
       isMandatory: true,
       weight: 0,
       passingScore: 70,
+      reviewPolicy: type === "exam" ? "AL_FINALIZAR_INTENTOS" : undefined,
       objectives:
         type === "simulation" && item.objectives
           ? item.objectives.map((o) => ({
@@ -483,6 +550,15 @@ export function ProgramCreate() {
     setStep((s) => s + 1);
   };
 
+  const handleStepClick = (targetStep: number) => {
+    if (targetStep === step) return;
+    // Si intenta saltar hacia adelante desde el paso 0, validar los campos obligatorios del paso 0
+    if (step === 0 && targetStep > 0) {
+      if (!validateStep0()) return;
+    }
+    setStep(targetStep);
+  };
+
   // Guardar (Borrador o Activar)
   const handleSave = async (activate = false) => {
     if (!validateStep0()) {
@@ -496,10 +572,10 @@ export function ProgramCreate() {
       return;
     }
 
-    if (activate) {
+    if (activate || isAlreadyActive) {
       if (totalWeight !== 100) {
         notify.error(
-          `La suma de las ponderaciones debe ser exactamente 100% para activar el programa (actual: ${totalWeight}%).`
+          `La suma de las ponderaciones debe ser exactamente 100% (actual: ${totalWeight}%).`
         );
         setStep(1);
         return;
@@ -519,7 +595,7 @@ export function ProgramCreate() {
         }
       }
 
-      if (!isCoordinator && !settings.assignNow && selectedCoordIds.length === 0) {
+      if (activate && !isCoordinator && !settings.assignNow && selectedCoordIds.length === 0) {
         notify.error("Debe seleccionar al menos un coordinador.");
         setStep(2);
         return;
@@ -537,6 +613,7 @@ export function ProgramCreate() {
         notaMinima: c.passingScore ?? 70,
         ponderacion: c.isMandatory !== false ? c.weight : 0,
         esObligatorio: c.isMandatory !== false,
+        politicaRevision: c.type === "exam" ? programReviewPolicy : undefined,
         objetivos: c.objectives?.map((o) => ({
           idObjetivo: o.id,
           objetivoId: o.id,
@@ -561,6 +638,7 @@ export function ProgramCreate() {
         coordinadorIds: finalCoordIds,
         asignarTodos: settings.assignNow,
         notificarAlAsignar: settings.notifyOnAssign,
+        politicaRevision: programReviewPolicy,
         activar: activate,
       };
 
@@ -617,9 +695,20 @@ export function ProgramCreate() {
             ? "Configura el programa que coordinarás en tu empresa"
             : "Define la estructura formativa y los coordinadores a cargo"
         }
+        actions={
+          (!isNew && step !== 3) ? (
+            <PrimaryBtn
+              disabled={saving}
+              onClick={() => handleSave(false)}
+              className="flex items-center gap-1.5"
+            >
+              <Save size={16} /> {saving ? "Guardando..." : "Guardar"}
+            </PrimaryBtn>
+          ) : undefined
+        }
       />
 
-      <StepIndicator step={step} />
+      <StepIndicator step={step} onStepClick={handleStepClick} />
 
       {/* Step 0: Basic Info */}
       {step === 0 && (
@@ -720,7 +809,7 @@ export function ProgramCreate() {
           {/* Panel Izquierdo: Catálogo Disponible */}
           <Card>
             <SectionLabel>Contenido Disponible</SectionLabel>
-            <div className="flex gap-1 mb-4">
+            <div className="flex gap-1 mb-3">
               {[
                 { key: "sims", label: `Simulaciones VR (${availableSims.length})` },
                 { key: "exams", label: `Exámenes (${availableExams.length})` },
@@ -728,7 +817,10 @@ export function ProgramCreate() {
                 <button
                   key={tab.key}
                   type="button"
-                  onClick={() => setActiveContentTab(tab.key as "sims" | "exams")}
+                  onClick={() => {
+                    setActiveContentTab(tab.key as "sims" | "exams");
+                    setCatalogCategoryFilter("");
+                  }}
                   className="flex-1 py-2 rounded-lg text-sm font-medium transition-colors"
                   style={{
                     backgroundColor:
@@ -741,14 +833,74 @@ export function ProgramCreate() {
               ))}
             </div>
 
-            <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
+            {/* Buscador y filtro por categoría en catálogo */}
+            <div className="space-y-2 mb-3">
+              <div className="flex gap-2 items-center">
+                <div className="relative flex-1">
+                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    value={catalogSearch}
+                    onChange={(e) => setCatalogSearch(e.target.value)}
+                    placeholder={activeContentTab === "sims" ? "Buscar simulación..." : "Buscar examen o categoría..."}
+                    className="w-full pl-8 pr-7 py-1.5 rounded-lg border text-xs outline-none bg-background transition-colors"
+                    style={{ borderColor: colors.border }}
+                  />
+                  {catalogSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setCatalogSearch("")}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+
+                {availableCategories.length > 0 && (
+                  <select
+                    value={catalogCategoryFilter}
+                    onChange={(e) => setCatalogCategoryFilter(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border text-xs font-medium outline-none bg-card cursor-pointer max-w-[140px] truncate"
+                    style={{
+                      borderColor: catalogCategoryFilter ? colors.primary : colors.border,
+                      color: catalogCategoryFilter ? colors.primary : colors.textSecondary,
+                    }}
+                  >
+                    <option value="">Categorías</option>
+                    {availableCategories.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                )}
+
+                {(catalogSearch || catalogCategoryFilter) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCatalogSearch("");
+                      setCatalogCategoryFilter("");
+                    }}
+                    className="text-xs px-2 py-1.5 rounded-lg border font-medium text-gray-500 hover:bg-muted transition-colors"
+                    style={{ borderColor: colors.border }}
+                    title="Limpiar filtros"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
               {activeContentTab === "sims" ? (
-                availableSims.length === 0 ? (
+                filteredSims.length === 0 ? (
                   <p className="text-sm text-center py-6 text-gray-500">
-                    No hay simulaciones VR disponibles.
+                    {catalogSearch || catalogCategoryFilter
+                      ? "No hay simulaciones que coincidan con la búsqueda."
+                      : "No hay simulaciones VR disponibles."}
                   </p>
                 ) : (
-                  availableSims.map((item) => {
+                  filteredSims.map((item) => {
                     const already = content.some((c) => c.id === item.id && c.type === "simulation");
                     return (
                       <div
@@ -756,20 +908,32 @@ export function ProgramCreate() {
                         className="flex items-center justify-between p-3 rounded-lg border transition-all"
                         style={{ borderColor: colors.border }}
                       >
-                        <div>
-                          <p className="text-sm font-medium" style={{ color: colors.textPrimary }}>
+                        <div className="flex-1 min-w-0 pr-2">
+                          <p className="text-sm font-medium truncate" style={{ color: colors.textPrimary }}>
                             {item.name}
                           </p>
-                          <p className="text-xs" style={{ color: colors.textSecondary }}>
-                            {item.category || "VR"} · {item.duration || "~15 min"} ·{" "}
-                            {item.objectives?.length || 0} métricas
-                          </p>
+                          <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                            {item.category && (
+                              <span
+                                className="text-[10px] px-1.5 py-0.5 rounded font-medium"
+                                style={{
+                                  backgroundColor: `color-mix(in srgb, ${colors.primary} 10%, transparent)`,
+                                  color: colors.primary,
+                                }}
+                              >
+                                {item.category}
+                              </span>
+                            )}
+                            <span className="text-xs" style={{ color: colors.textSecondary }}>
+                              {item.duration || "~15 min"} · {item.objectives?.length || 0} métricas
+                            </span>
+                          </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleAddContent(item, "simulation")}
                           disabled={already}
-                          className="p-1.5 rounded-lg transition-colors"
+                          className="p-1.5 rounded-lg transition-colors shrink-0"
                           style={{
                             backgroundColor: already
                               ? colors.bg
@@ -783,12 +947,14 @@ export function ProgramCreate() {
                     );
                   })
                 )
-              ) : availableExams.length === 0 ? (
+              ) : filteredExams.length === 0 ? (
                 <p className="text-sm text-center py-6 text-gray-500">
-                  No hay exámenes teóricos registrados.
+                  {catalogSearch || catalogCategoryFilter
+                    ? "No hay exámenes que coincidan con la búsqueda."
+                    : "No hay exámenes teóricos registrados."}
                 </p>
               ) : (
-                availableExams.map((item) => {
+                filteredExams.map((item) => {
                   const already = content.some((c) => c.id === item.id && c.type === "exam");
                   return (
                     <div
@@ -796,19 +962,32 @@ export function ProgramCreate() {
                       className="flex items-center justify-between p-3 rounded-lg border transition-all"
                       style={{ borderColor: colors.border }}
                     >
-                      <div>
-                        <p className="text-sm font-medium" style={{ color: colors.textPrimary }}>
+                      <div className="flex-1 min-w-0 pr-2">
+                        <p className="text-sm font-medium truncate" style={{ color: colors.textPrimary }}>
                           {item.name}
                         </p>
-                        <p className="text-xs" style={{ color: colors.textSecondary }}>
-                          {item.questions} preguntas configuradas
-                        </p>
+                        <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                          {item.category && (
+                            <span
+                              className="text-[10px] px-1.5 py-0.5 rounded font-medium"
+                              style={{
+                                backgroundColor: `color-mix(in srgb, ${colors.primary} 10%, transparent)`,
+                                color: colors.primary,
+                              }}
+                            >
+                              {item.category}
+                            </span>
+                          )}
+                          <span className="text-xs" style={{ color: colors.textSecondary }}>
+                            {item.questions} preguntas configuradas
+                          </span>
+                        </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleAddContent(item, "exam")}
                         disabled={already}
-                        className="p-1.5 rounded-lg transition-colors"
+                        className="p-1.5 rounded-lg transition-colors shrink-0"
                         style={{
                           backgroundColor: already
                             ? colors.bg
@@ -873,6 +1052,44 @@ export function ProgramCreate() {
                     Ajustar a 100%
                   </button>
                 )}
+              </div>
+            )}
+
+            {/* Política general de revisión de exámenes del programa */}
+            {content.some((c) => c.type === "exam") && (
+              <div className="mb-4 p-3.5 rounded-xl border bg-muted/20" style={{ borderColor: colors.border }}>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold flex items-center gap-1.5" style={{ color: colors.textPrimary }}>
+                    <Sliders size={13} className="text-orange-500" />
+                    Política de Revisión de Exámenes (Aplica a todo el programa):
+                  </label>
+                  <span className="text-[10px] text-gray-400">
+                    (Retroalimentación al alumno)
+                  </span>
+                </div>
+                <select
+                  value={programReviewPolicy}
+                  onChange={(e) => setProgramReviewPolicy(e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-lg border text-xs font-medium bg-white focus:outline-none focus:ring-1 focus:ring-orange-500"
+                  style={{ borderColor: colors.border, color: colors.textPrimary }}
+                >
+                  <option value="AL_FINALIZAR_INTENTOS">
+                    Solo al aprobar (Recomendado)
+                  </option>
+                  <option value="NUNCA">
+                    Nunca mostrar respuestas correctas (Certificación formal)
+                  </option>
+                  <option value="INMEDIATAMENTE">
+                    Inmediatamente tras cada intento (Práctica / Autoevaluación)
+                  </option>
+                </select>
+                <p className="text-[11px] text-gray-500 mt-1.5">
+                  {programReviewPolicy === "NUNCA"
+                    ? "🔒 Para exámenes formales. El alumno verá su nota final pero nunca se revelarán las preguntas ni respuestas correctas para evitar filtraciones."
+                    : programReviewPolicy === "INMEDIATAMENTE"
+                    ? "⚡ Para autoevaluación. El alumno verá qué respuestas eran las correctas inmediatamente al terminar cada intento de evaluación."
+                    : "🛡️ Modo recomendado. El alumno sabrá su nota y aciertos en cada intento, pero solo verá el desglose de preguntas una vez que apruebe la evaluación."}
+                </p>
               </div>
             )}
 
@@ -1273,6 +1490,24 @@ export function ProgramCreate() {
               </div>
             </div>
 
+            {content.some((c) => c.type === "exam") && (
+              <div className="p-4 rounded-lg" style={{ backgroundColor: colors.bg }}>
+                <p
+                  className="text-xs font-semibold uppercase tracking-wide mb-1"
+                  style={{ color: colors.textSecondary }}
+                >
+                  Política de Revisión de Exámenes
+                </p>
+                <p className="text-sm font-semibold" style={{ color: colors.textPrimary }}>
+                  {programReviewPolicy === "NUNCA"
+                    ? "Nunca mostrar respuestas correctas (Certificación formal)"
+                    : programReviewPolicy === "INMEDIATAMENTE"
+                    ? "Inmediatamente tras cada intento (Práctica / Autoevaluación)"
+                    : "Solo al aprobar (Recomendado)"}
+                </p>
+              </div>
+            )}
+
             <div className="p-4 rounded-lg" style={{ backgroundColor: colors.bg }}>
               <p
                 className="text-xs font-semibold uppercase tracking-wide mb-1"
@@ -1294,20 +1529,32 @@ export function ProgramCreate() {
 
             {/* Acciones Finales */}
             <div className="flex flex-col sm:flex-row gap-3 pt-2">
-              <OutlinedBtn
-                disabled={saving}
-                className="flex-1 justify-center"
-                onClick={() => handleSave(false)}
-              >
-                {saving ? "Guardando..." : "Guardar como Borrador"}
-              </OutlinedBtn>
-              <PrimaryBtn
-                disabled={saving || totalWeight !== 100}
-                className="flex-1 justify-center"
-                onClick={() => handleSave(true)}
-              >
-                {saving ? "Activando..." : "Guardar y Activar"}
-              </PrimaryBtn>
+              {isAlreadyActive ? (
+                <PrimaryBtn
+                  disabled={saving || totalWeight !== 100}
+                  className="flex-1 justify-center"
+                  onClick={() => handleSave(false)}
+                >
+                  {saving ? "Guardando..." : "Guardar"}
+                </PrimaryBtn>
+              ) : (
+                <>
+                  <OutlinedBtn
+                    disabled={saving}
+                    className="flex-1 justify-center"
+                    onClick={() => handleSave(false)}
+                  >
+                    {saving ? "Guardando..." : "Guardar como Borrador"}
+                  </OutlinedBtn>
+                  <PrimaryBtn
+                    disabled={saving || totalWeight !== 100}
+                    className="flex-1 justify-center"
+                    onClick={() => handleSave(true)}
+                  >
+                    {saving ? "Activando..." : "Guardar y Activar"}
+                  </PrimaryBtn>
+                </>
+              )}
             </div>
             {totalWeight !== 100 && (
               <p className="text-xs text-center text-amber-600 font-medium">

@@ -99,6 +99,7 @@ describe('ProgramsList Component (F3 Frontend)', () => {
     expect(screen.getByRole('button', { name: /Nuevo Programa/i })).toBeInTheDocument();
     expect(screen.getByText('Editar')).toBeInTheDocument();
     expect(screen.getAllByText('Ver Progreso')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /Activar/i })).toBeInTheDocument();
   });
 
   it('navega con prefijo /coordinator cuando el usuario tiene ROLE_COORDINATOR', async () => {

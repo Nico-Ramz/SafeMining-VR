@@ -1,7 +1,7 @@
 // @ts-nocheck
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
-import { ArrowLeft, Search, Plus, Trash2, GripVertical, ChevronUp, ChevronDown, Loader2 } from "lucide-react";
+import { ArrowLeft, Search, Plus, Trash2, GripVertical, ChevronUp, ChevronDown, Loader2, Check } from "lucide-react";
 import { PrimaryBtn, colors } from "../shared";
 import { Switch, FormControlLabel } from "@mui/material";
 import { notify } from "../../shared/utils/notification";
@@ -10,6 +10,7 @@ import { HTML5Backend } from "react-dnd-html5-backend";
 import { PreguntaService } from "../../services/PreguntaService";
 import { ExamenService } from "../../services/ExamenService";
 import { QuestionDrawer } from "./QuestionDrawer";
+import { CATEGORIAS_PREGUNTAS_PREDEFINIDAS } from "../../types";
 import type { IPreguntaListItem, IExamenCreateRequest } from "../../types";
 
 const ItemType = "QUESTION";
@@ -95,15 +96,29 @@ export function ExamCreate() {
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("");
+  const [isCategoryOpen, setIsCategoryOpen] = useState(false);
+  const categoryRef = useRef<HTMLDivElement>(null);
   const [durationMinutes, setDurationMinutes] = useState<number>(20);
   const [isRandom, setIsRandom] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("");
   
   const [availableQuestions, setAvailableQuestions] = useState<IPreguntaListItem[]>([]);
   const [loadingQuestions, setLoadingQuestions] = useState<boolean>(true);
   const [selectedQuestions, setSelectedQuestions] = useState<IPreguntaListItem[]>([]);
   const [saving, setSaving] = useState(false);
   const [loadingExam, setLoadingExam] = useState<boolean>(isEditing);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (categoryRef.current && !categoryRef.current.contains(event.target as Node)) {
+        setIsCategoryOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   // Drawer para crear pregunta directamente desde esta pantalla
   const [showQuestionDrawer, setShowQuestionDrawer] = useState(false);
@@ -139,6 +154,7 @@ export function ExamCreate() {
           if (exam) {
             setName(exam.nombreExamen || "");
             setDescription(exam.descripcionExamen || "");
+            setCategory(exam.categoriaExamen || exam.categoria || "");
             setDurationMinutes(exam.tiempoLimiteExamen || 20);
             setIsRandom(Boolean(exam.ordenAleatorio));
             const attemptsExist = Boolean(exam.hasAttempts || exam.canEdit === false);
@@ -189,6 +205,8 @@ export function ExamCreate() {
       const payload: IExamenCreateRequest = {
         nombreExamen: name.trim(),
         descripcionExamen: description.trim(),
+        categoria: category.trim() || undefined,
+        categoriaExamen: category.trim() || undefined,
         tiempoLimiteExamen: Number(durationMinutes),
         ordenAleatorio: isRandom,
         preguntasIds: selectedQuestions.map(q => q.idPregunta)
@@ -249,10 +267,14 @@ export function ExamCreate() {
     moveQuestion(index, index + 1);
   };
 
-  const filteredBank = availableQuestions.filter(q => 
-    q.enunciadoPregunta.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    (q.categoria && q.categoria.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  const filteredBank = availableQuestions.filter(q => {
+    const matchesSearch = !searchQuery.trim() || 
+      q.enunciadoPregunta.toLowerCase().includes(searchQuery.toLowerCase()) || 
+      (q.categoria && q.categoria.toLowerCase().includes(searchQuery.toLowerCase()));
+    const matchesCategory = !selectedCategory || 
+      (q.categoria && q.categoria.toLowerCase() === selectedCategory.toLowerCase());
+    return matchesSearch && matchesCategory;
+  });
 
   if (loadingExam) {
     return (
@@ -307,6 +329,79 @@ export function ExamCreate() {
                     className="w-full px-4 py-2.5 rounded-xl border text-sm outline-none resize-none transition-colors"
                     style={{ borderColor: colors.border }}
                   />
+                </div>
+                <div className="relative" ref={categoryRef}>
+                  <label className="block text-sm font-medium mb-1.5" style={{ color: colors.textPrimary }}>
+                    Categoría Temática
+                  </label>
+                  <div className="relative flex items-center">
+                    <input
+                      type="text"
+                      value={category}
+                      onChange={(e) => {
+                        setCategory(e.target.value);
+                        setIsCategoryOpen(true);
+                      }}
+                      onFocus={() => setIsCategoryOpen(true)}
+                      placeholder="Escribe o selecciona una categoría temática..."
+                      className="w-full px-4 py-2.5 pr-10 rounded-xl border text-sm outline-none transition-colors"
+                      style={{ borderColor: colors.border }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setIsCategoryOpen(prev => !prev)}
+                      className="absolute right-2.5 p-1.5 rounded-lg hover:bg-muted text-gray-400 hover:text-gray-600 transition-colors"
+                      tabIndex={-1}
+                      title="Mostrar categorías"
+                    >
+                      <ChevronDown
+                        size={16}
+                        className={`transition-transform duration-200 ${isCategoryOpen ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+                  </div>
+
+                  {isCategoryOpen && (
+                    <div
+                      className="absolute left-0 right-0 top-full mt-1 max-h-56 overflow-y-auto rounded-xl border shadow-xl z-50 py-1 bg-card"
+                      style={{ borderColor: colors.border }}
+                    >
+                      {CATEGORIAS_PREGUNTAS_PREDEFINIDAS.filter(cat =>
+                        !category.trim() || cat.toLowerCase().includes(category.trim().toLowerCase())
+                      ).length > 0 ? (
+                        CATEGORIAS_PREGUNTAS_PREDEFINIDAS.filter(cat =>
+                          !category.trim() || cat.toLowerCase().includes(category.trim().toLowerCase())
+                        ).map(cat => {
+                          const isSelected = category.trim().toLowerCase() === cat.toLowerCase();
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => {
+                                setCategory(cat);
+                                setIsCategoryOpen(false);
+                              }}
+                              className={`w-full text-left px-4 py-2 text-sm flex items-center justify-between hover:bg-muted/70 transition-colors ${
+                                isSelected ? 'font-medium bg-muted/40' : ''
+                              }`}
+                              style={{ color: colors.textPrimary }}
+                            >
+                              <span>{cat}</span>
+                              {isSelected && <Check size={14} style={{ color: colors.primary }} />}
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <div className="px-4 py-2.5 text-xs text-muted-foreground flex items-center justify-between">
+                          <span>Categoría personalizada: <strong className="text-foreground">"{category}"</strong></span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 border border-blue-200 font-medium">Válida</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <span className="text-xs text-gray-500 mt-1 block">
+                    Permite clasificar el examen para facilitar su búsqueda y asignación en programas de capacitación.
+                  </span>
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1.5" style={{ color: colors.textPrimary }}>
@@ -365,16 +460,33 @@ export function ExamCreate() {
                   </button>
                 </div>
                 
-                <div className="relative mb-4">
-                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar pregunta o categoría..."
-                    className="w-full pl-9 pr-4 py-2 rounded-xl border text-sm outline-none"
-                    style={{ borderColor: colors.border }}
-                  />
+                <div className="flex gap-2 mb-4">
+                  <div className="relative flex-1">
+                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Buscar pregunta..."
+                      className="w-full pl-9 pr-3 py-2 rounded-xl border text-sm outline-none bg-background"
+                      style={{ borderColor: colors.border }}
+                    />
+                  </div>
+                  <select
+                    value={selectedCategory}
+                    onChange={(e) => setSelectedCategory(e.target.value)}
+                    className="px-3 py-2 rounded-xl border text-xs font-medium outline-none bg-card max-w-[150px] truncate cursor-pointer"
+                    style={{ 
+                      borderColor: selectedCategory ? colors.primary : colors.border,
+                      color: selectedCategory ? colors.primary : colors.textSecondary 
+                    }}
+                    title="Filtrar por categoría"
+                  >
+                    <option value="">Todas</option>
+                    {Array.from(new Set([...CATEGORIAS_PREGUNTAS_PREDEFINIDAS, ...availableQuestions.map(q => q.categoria).filter(Boolean)])).sort().map(cat => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
                 </div>
 
                 <div className="flex-1 overflow-y-auto space-y-2 pr-1">

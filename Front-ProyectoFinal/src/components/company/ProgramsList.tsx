@@ -36,6 +36,7 @@ export function ProgramsList() {
   // Modals and Toasts
   const [toastMessage, setToastMessage] = useState<{ text: string; type: "success" | "error" } | null>(null);
   const [programToClose, setProgramToClose] = useState<ProgramaCardResponseDTO | null>(null);
+  const [programToActivate, setProgramToActivate] = useState<ProgramaCardResponseDTO | null>(null);
   const [programToDelete, setProgramToDelete] = useState<ProgramaCardResponseDTO | null>(null);
   const [programToArchive, setProgramToArchive] = useState<ProgramaCardResponseDTO | null>(null);
   const [programToUnarchive, setProgramToUnarchive] = useState<ProgramaCardResponseDTO | null>(null);
@@ -96,6 +97,25 @@ export function ProgramsList() {
       console.error("Error al cerrar programa:", err);
       notify.error(err, "Error al cerrar el programa");
       setToastMessage({ text: extractErrorMessage(err, "Error al cerrar el programa"), type: "error" });
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleConfirmActivate = async () => {
+    if (!programToActivate) return;
+    try {
+      setIsProcessing(true);
+      await ProgramaService.activar(programToActivate.id);
+      const msg = `Programa "${programToActivate.name}" activado exitosamente`;
+      notify.success(msg);
+      setToastMessage({ text: msg, type: "success" });
+      setProgramToActivate(null);
+      await fetchPrograms();
+    } catch (err: any) {
+      console.error("Error al activar programa:", err);
+      notify.error(err, "Error al activar el programa");
+      setToastMessage({ text: extractErrorMessage(err, "Error al activar el programa"), type: "error" });
     } finally {
       setIsProcessing(false);
     }
@@ -207,6 +227,17 @@ export function ProgramsList() {
           message={toastMessage.text}
           type={toastMessage.type}
           onClose={() => setToastMessage(null)}
+        />
+      )}
+
+      {programToActivate && (
+        <ConfirmModal
+          title="¿Activar Programa de Capacitación?"
+          description={`¿Estás seguro de que deseas activar el programa "${programToActivate.name}"? Pasará a estar publicado y disponible para ser asignado a los empleados.`}
+          confirmLabel="Sí, Activar Programa"
+          dangerous={false}
+          onConfirm={handleConfirmActivate}
+          onCancel={() => setProgramToActivate(null)}
         />
       )}
 
@@ -527,6 +558,19 @@ export function ProgramsList() {
                 {/* Actions */}
                 <div className="p-5 pt-0">
                   <div className="flex gap-2 mt-4 flex-wrap items-center">
+                    {/* 0. Activar: botón azul destacado para programas en borrador */}
+                    {statusKey === "borrador" && (
+                      <button
+                        title="Activar programa inmediatamente"
+                        disabled={isProcessing}
+                        onClick={() => setProgramToActivate(prog)}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-all shadow-xs flex items-center gap-1.5 hover:brightness-110 active:brightness-95 disabled:opacity-50"
+                        style={{ backgroundColor: colors.primary }}
+                      >
+                        <Play size={12} className="fill-white" /> Activar
+                      </button>
+                    )}
+
                     {/* 1. Asignar: primero */}
                     <button
                       disabled={statusKey === "borrador" || statusKey === "cerrado"}
@@ -548,16 +592,14 @@ export function ProgramsList() {
                       </button>
                     )}
 
-                    {/* 3. Ver Detalle: para programas que NO estén en borrador */}
-                    {statusKey !== "borrador" && (
-                      <button
-                        onClick={() => navigate(`${basePath}/${prog.id}/detail`)}
-                        className="px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:bg-muted/40"
-                        style={{ borderColor: colors.border, color: colors.textSecondary }}
-                      >
-                        Ver Detalle
-                      </button>
-                    )}
+                    {/* 3. Ver Detalle: disponible para todos los estados (incluyendo borradores) */}
+                    <button
+                      onClick={() => navigate(`${basePath}/${prog.id}/detail`)}
+                      className="px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:bg-muted/40"
+                      style={{ borderColor: colors.border, color: colors.textSecondary }}
+                    >
+                      Ver Detalle
+                    </button>
 
                     {/* 4. Editar: permitido para borradores o activos sin intentos */}
                     {prog.canEdit && (

@@ -31,6 +31,19 @@ export const ExamenService = {
     return apiService.delete<IExamenListItem>(`/examenes/${id}`);
   },
 
+  duplicar: async (id: number | string): Promise<IExamenListItem> => {
+    return apiService.post<IExamenListItem>(`/examenes/${id}/duplicar`);
+  },
+
+  desactivar: async (id: number | string): Promise<IExamenListItem> => {
+    return apiService.post<IExamenListItem>(`/examenes/${id}/desactivar`);
+  },
+
+  activar: async (id: number | string): Promise<IExamenListItem> => {
+    return apiService.post<IExamenListItem>(`/examenes/${id}/activar`);
+  },
+
+
   // ==========================================
   // RENDICIÓN DE EXAMEN (ALUMNO / CAPACITADO)
   // ==========================================

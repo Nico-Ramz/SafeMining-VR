@@ -144,9 +144,11 @@ describe('AssignProgram Component (HU-100 & HU-101: Asignación Individual y Mas
     // Badge "Ya asignado" para Ana Torres
     expect(screen.getByText('Ya asignado')).toBeInTheDocument();
 
-    // Resumen lateral
-    expect(screen.getByText('Resumen de Asignación')).toBeInTheDocument();
-    expect(screen.getByText('0')).toBeInTheDocument(); // 0 seleccionados inicialmente
+    // Tarjetas principales (Empleados y Coordinadores)
+    expect(screen.getByText('Seleccionar Empleados')).toBeInTheDocument();
+    expect(screen.getByText('Coordinadores del Programa')).toBeInTheDocument();
+    // Botón superior Asignar
+    expect(screen.getByRole('button', { name: /^Asignar/i })).toBeInTheDocument();
   });
 
   it('HU-100 CA7: Botón Asignar permanece deshabilitado cuando no hay empleados seleccionados', async () => {
@@ -161,7 +163,7 @@ describe('AssignProgram Component (HU-100 & HU-101: Asignación Individual y Mas
     expect(assignBtn).toBeDisabled();
   });
 
-  it('HU-100 CA2: Marcar y desmarcar checkbox actualiza el resumen lateral y contador del botón Asignar (N)', async () => {
+  it('HU-100 CA2: Marcar y desmarcar checkbox actualiza el contador del botón Asignar (N)', async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -172,25 +174,22 @@ describe('AssignProgram Component (HU-100 & HU-101: Asignación Individual y Mas
     await screen.findByText('Juan Pérez');
 
     // Seleccionar Juan Pérez
-    const juanCheckbox = screen.getAllByRole('checkbox')[0];
+    const juanCheckbox = screen.getByLabelText(/Seleccionar empleado Juan Pérez/i);
     await user.click(juanCheckbox);
 
-    // Contador en resumen lateral es 1
-    expect(screen.getByText('1')).toBeInTheDocument();
+    // Contador en botón superior es 1
     const assignBtn = screen.getByRole('button', { name: /Asignar \(1\)/i });
     expect(assignBtn).toBeEnabled();
 
     // Seleccionar Carlos Ruiz
-    const carlosCheckbox = screen.getAllByRole('checkbox')[1];
+    const carlosCheckbox = screen.getByLabelText(/Seleccionar empleado Carlos Ruiz/i);
     await user.click(carlosCheckbox);
 
     // Contador es 2
-    expect(screen.getByText('2')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Asignar \(2\)/i })).toBeEnabled();
 
     // Desmarcar Juan Pérez
     await user.click(juanCheckbox);
-    expect(screen.getByText('1')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Asignar \(1\)/i })).toBeEnabled();
   });
 
@@ -203,18 +202,18 @@ describe('AssignProgram Component (HU-100 & HU-101: Asignación Individual y Mas
     );
 
     await screen.findByText('Juan Pérez');
-    const juanCheckbox = screen.getAllByRole('checkbox')[0];
+    const juanCheckbox = screen.getByLabelText(/Seleccionar empleado Juan Pérez/i);
     await user.click(juanCheckbox);
 
     const assignBtn = screen.getByRole('button', { name: /Asignar \(1\)/i });
     await user.click(assignBtn);
 
     // Modal de confirmación (CA3)
-    expect(screen.getByText('Confirmar Asignación')).toBeInTheDocument();
-    expect(screen.getByText(/Recibirán una notificación por correo electrónico/i)).toBeInTheDocument();
+    expect(screen.getByText('¿Seguro que desea guardar?')).toBeInTheDocument();
+    expect(screen.getByText(/Los usuarios asignados recibirán una notificación por correo electrónico/i)).toBeInTheDocument();
 
     // Confirmar en el modal (CA4)
-    const confirmBtn = screen.getByRole('button', { name: 'Asignar Empleados' });
+    const confirmBtn = screen.getByRole('button', { name: 'Guardar cambios' });
     await user.click(confirmBtn);
 
     // Verifica que se invocó al servicio de backend con los IDs seleccionados
@@ -224,7 +223,7 @@ describe('AssignProgram Component (HU-100 & HU-101: Asignación Individual y Mas
     expect(await screen.findByText('1 empleado asignado exitosamente al programa.')).toBeInTheDocument();
   });
 
-  it('HU-101 CA1 & CA2: Asignación Masiva muestra toggle y cuadro informativo, y activa todos los disponibles', async () => {
+  it('HU-101 CA1 & CA2: Seleccionar todos los empleados disponibles activa todos y actualiza el contador', async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -234,30 +233,25 @@ describe('AssignProgram Component (HU-100 & HU-101: Asignación Individual y Mas
 
     await screen.findByText('Asignar Programa');
 
-    // Cambiar a pestaña Asignación Masiva (HU-101 CA1)
-    const bulkTabBtn = screen.getByRole('button', { name: 'Asignación Masiva' });
-    await user.click(bulkTabBtn);
+    // Checkbox de seleccionar todos los empleados disponibles
+    const selectAllCheckbox = screen.getByLabelText('Seleccionar todos los empleados disponibles');
+    expect(selectAllCheckbox).not.toBeChecked();
 
-    // Cuadro informativo
-    expect(screen.getByText('empleados disponibles para asignar')).toBeInTheDocument();
-    expect(screen.getByText('(1 ya asignados a este programa)')).toBeInTheDocument();
+    // Activar selección de todos (HU-101 CA2)
+    await user.click(selectAllCheckbox);
+    expect(selectAllCheckbox).toBeChecked();
 
-    // Activar toggle de selección masiva (HU-101 CA2)
-    const toggleLabel = screen.getByText('Seleccionar todos los empleados activos aún no asignados');
-    await user.click(toggleLabel);
-
-    // Resumen lateral se actualiza con 2 seleccionados
-    expect(screen.getAllByText('2').length).toBeGreaterThan(0);
+    // Botón superior se actualiza con 2 seleccionados
     const assignBtn = screen.getByRole('button', { name: /Asignar \(2\)/i });
     expect(assignBtn).toBeEnabled();
 
-    // Desactivar toggle
-    await user.click(toggleLabel);
-    expect(screen.getByText('0')).toBeInTheDocument();
+    // Desactivar
+    await user.click(selectAllCheckbox);
+    expect(selectAllCheckbox).not.toBeChecked();
     expect(screen.getByRole('button', { name: /^Asignar/i })).toBeDisabled();
   });
 
-  it('HU-101 CA3 & CA4: Confirmación y ejecución de Asignación Masiva', async () => {
+  it('HU-101 CA3 & CA4: Confirmación y ejecución con Seleccionar todos los empleados', async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -266,29 +260,27 @@ describe('AssignProgram Component (HU-100 & HU-101: Asignación Individual y Mas
     );
 
     await screen.findByText('Asignar Programa');
-    const bulkTabBtn = screen.getByRole('button', { name: 'Asignación Masiva' });
-    await user.click(bulkTabBtn);
 
-    // Activar toggle masivo
-    const toggleLabel = screen.getByText('Seleccionar todos los empleados activos aún no asignados');
-    await user.click(toggleLabel);
+    // Activar checkbox masivo
+    const selectAllCheckbox = screen.getByLabelText('Seleccionar todos los empleados disponibles');
+    await user.click(selectAllCheckbox);
 
     const assignBtn = screen.getByRole('button', { name: /Asignar \(2\)/i });
     await user.click(assignBtn);
 
     // Modal de confirmación masiva (HU-101 CA3)
-    expect(screen.getByText('Confirmar Asignación')).toBeInTheDocument();
-    expect(screen.getByText(/asignar masivamente a todos los 2 empleados disponibles/i)).toBeInTheDocument();
+    expect(screen.getByText('¿Seguro que desea guardar?')).toBeInTheDocument();
+    expect(screen.getByText('2 empleados')).toBeInTheDocument();
 
     // Confirmar en modal
-    const confirmBtn = screen.getByRole('button', { name: 'Asignar Empleados' });
+    const confirmBtn = screen.getByRole('button', { name: 'Guardar cambios' });
     await user.click(confirmBtn);
 
     // Verifica llamada atómica con los empleados elegibles [101, 103]
     expect(ProgramaService.asignarEmpleados).toHaveBeenCalledWith('1', [101, 103]);
   });
 
-  it('HU-101 CA7: Cuando no hay empleados disponibles (todos asignados), el toggle y botón Asignar están bloqueados', async () => {
+  it('HU-101 CA7: Cuando no hay empleados disponibles (todos asignados), el checkbox y botón Asignar están bloqueados', async () => {
     // Todos ya asignados
     const allAssignedEmployees: EmpleadoAsignacionDTO[] = [
       {
@@ -313,7 +305,6 @@ describe('AssignProgram Component (HU-100 & HU-101: Asignación Individual y Mas
 
     vi.mocked(ProgramaService.getEmpleadosParaAsignacion).mockResolvedValue(allAssignedEmployees);
 
-    const user = userEvent.setup();
     render(
       <MemoryRouter>
         <AssignProgram />
@@ -321,19 +312,17 @@ describe('AssignProgram Component (HU-100 & HU-101: Asignación Individual y Mas
     );
 
     await screen.findByText('Asignar Programa');
-    const bulkTabBtn = screen.getByRole('button', { name: 'Asignación Masiva' });
-    await user.click(bulkTabBtn);
 
-    // Cuadro informativo muestra 0 disponibles y mensaje
-    expect(screen.getByText('empleados disponibles para asignar')).toBeInTheDocument();
-    expect(screen.getByText(/Todos los empleados activos de la empresa ya se encuentran inscritos/i)).toBeInTheDocument();
+    // Checkbox de seleccionar todos está deshabilitado
+    const selectAllCheckbox = screen.getByLabelText('Seleccionar todos los empleados disponibles');
+    expect(selectAllCheckbox).toBeDisabled();
 
     // Botón asignar permanece deshabilitado
     const assignBtn = screen.getByRole('button', { name: /^Asignar/i });
     expect(assignBtn).toBeDisabled();
   });
 
-  it('HU-Coord CA1: Muestra la tarjeta de Coordinadores del Programa para ROLE_COMPANY y permite asignar/desasignar múltiples coordinadores', async () => {
+  it('HU-Coord CA1: Muestra la tarjeta de Coordinadores del Programa para ROLE_COMPANY y permite asignar/desasignar coordinadores guardando con el botón Asignar', async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -354,17 +343,23 @@ describe('AssignProgram Component (HU-100 & HU-101: Asignación Individual y Mas
     expect(luciaCheckbox).toBeChecked();
     expect(pabloCheckbox).not.toBeChecked();
 
-    // El botón está deshabilitado si no hay cambios
-    const saveBtn = screen.getByRole('button', { name: /Guardar Coordinadores/i });
-    expect(saveBtn).toBeDisabled();
+    // El botón Asignar está deshabilitado si no hay cambios ni empleados seleccionados
+    const assignBtn = screen.getByRole('button', { name: /^Asignar/i });
+    expect(assignBtn).toBeDisabled();
 
     // Marcamos también a Pablo Romero (asignación múltiple)
     await user.click(pabloCheckbox);
     expect(pabloCheckbox).toBeChecked();
-    expect(saveBtn).not.toBeDisabled();
+    // Ahora el botón Asignar se habilita
+    expect(assignBtn).not.toBeDisabled();
 
-    // Hacemos clic en guardar coordinadores
-    await user.click(saveBtn);
+    // Hacemos clic en Asignar
+    await user.click(assignBtn);
+
+    // Se abre el modal de confirmación
+    expect(screen.getByText('¿Seguro que desea guardar?')).toBeInTheDocument();
+    const confirmBtn = screen.getByRole('button', { name: /Guardar cambios/i });
+    await user.click(confirmBtn);
 
     // Verifica que se haya llamado a cambiarCoordinador con ambos IDs [1, 2]
     expect(ProgramaService.cambiarCoordinador).toHaveBeenCalledWith('1', [1, 2]);
@@ -381,6 +376,5 @@ describe('AssignProgram Component (HU-100 & HU-101: Asignación Individual y Mas
 
     await screen.findByText('Asignar Programa');
     expect(screen.queryByText('Coordinadores del Programa')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Guardar Coordinadores/i })).not.toBeInTheDocument();
   });
 });
