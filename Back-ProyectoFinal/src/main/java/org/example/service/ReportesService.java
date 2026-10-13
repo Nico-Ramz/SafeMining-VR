@@ -369,26 +369,56 @@ public class ReportesService {
         LocalDateTime fechaHasta = effectiveEnd.atTime(23, 59, 59);
         String catNormalized = (categoria != null && !categoria.isBlank()) ? categoria.trim().toLowerCase() : null;
 
-        // 1. Total Empresas Activas
-        String jpqlEmpresas = "SELECT COUNT(e) FROM Empresa e WHERE e.fechaBajaEmpresa IS NULL " +
-                (empresaId != null ? "AND e.idEmpresa = :empresaId" : "");
-        TypedQuery<Long> qEmp = entityManager.createQuery(jpqlEmpresas, Long.class);
+        // 1. Total Empresas Activas (registradas en el período)
+        StringBuilder jpqlEmpresas = new StringBuilder("SELECT COUNT(e) FROM Empresa e WHERE e.fechaBajaEmpresa IS NULL ");
+        if (empresaId != null) {
+            jpqlEmpresas.append("AND e.idEmpresa = :empresaId ");
+        }
+        if (fechaDesde != null) {
+            jpqlEmpresas.append("AND e.fechaAltaEmpresa >= :fechaDesde ");
+        }
+        if (fechaHasta != null) {
+            jpqlEmpresas.append("AND e.fechaAltaEmpresa <= :fechaHasta ");
+        }
+        TypedQuery<Long> qEmp = entityManager.createQuery(jpqlEmpresas.toString(), Long.class);
         if (empresaId != null) qEmp.setParameter("empresaId", empresaId);
+        if (fechaDesde != null) qEmp.setParameter("fechaDesde", fechaDesde);
+        if (fechaHasta != null) qEmp.setParameter("fechaHasta", fechaHasta);
         int totalEmpresasActivas = qEmp.getSingleResult().intValue();
 
-        // 2. Total Empleados Registrados
-        String jpqlEmpleados = "SELECT COUNT(c) FROM Capacitado c WHERE c.fechaBajaCapacitado IS NULL " +
-                (empresaId != null ? "AND c.empresa.idEmpresa = :empresaId" : "");
-        TypedQuery<Long> qEmpl = entityManager.createQuery(jpqlEmpleados, Long.class);
+        // 2. Total Empleados Registrados (dados de alta en el período)
+        StringBuilder jpqlEmpleados = new StringBuilder("SELECT COUNT(c) FROM Capacitado c WHERE c.fechaBajaCapacitado IS NULL ");
+        if (empresaId != null) {
+            jpqlEmpleados.append("AND c.empresa.idEmpresa = :empresaId ");
+        }
+        if (fechaDesde != null) {
+            jpqlEmpleados.append("AND c.fechaAltaCapacitado >= :fechaDesde ");
+        }
+        if (fechaHasta != null) {
+            jpqlEmpleados.append("AND c.fechaAltaCapacitado <= :fechaHasta ");
+        }
+        TypedQuery<Long> qEmpl = entityManager.createQuery(jpqlEmpleados.toString(), Long.class);
         if (empresaId != null) qEmpl.setParameter("empresaId", empresaId);
+        if (fechaDesde != null) qEmpl.setParameter("fechaDesde", fechaDesde);
+        if (fechaHasta != null) qEmpl.setParameter("fechaHasta", fechaHasta);
         int totalEmpleadosRegistrados = qEmpl.getSingleResult().intValue();
 
-        // 3. Total Programas Activos
-        String jpqlProgramas = "SELECT COUNT(p) FROM Programa p WHERE p.fechaBajaPrograma IS NULL " +
-                "AND LOWER(p.estadoPrograma.codigoEstadoPrograma) = 'activo' " +
-                (empresaId != null ? "AND p.empresa.idEmpresa = :empresaId" : "");
-        TypedQuery<Long> qProg = entityManager.createQuery(jpqlProgramas, Long.class);
+        // 3. Total Programas Activos (vigentes en el período)
+        StringBuilder jpqlProgramas = new StringBuilder("SELECT COUNT(p) FROM Programa p WHERE p.fechaBajaPrograma IS NULL ")
+                .append("AND LOWER(p.estadoPrograma.codigoEstadoPrograma) = 'activo' ");
+        if (empresaId != null) {
+            jpqlProgramas.append("AND p.empresa.idEmpresa = :empresaId ");
+        }
+        if (effectiveEnd != null) {
+            jpqlProgramas.append("AND (p.fechaInicioPrograma IS NULL OR p.fechaInicioPrograma <= :effectiveEnd) ");
+        }
+        if (effectiveStart != null) {
+            jpqlProgramas.append("AND (p.fechaFinEstimadaPrograma IS NULL OR p.fechaFinEstimadaPrograma >= :effectiveStart) ");
+        }
+        TypedQuery<Long> qProg = entityManager.createQuery(jpqlProgramas.toString(), Long.class);
         if (empresaId != null) qProg.setParameter("empresaId", empresaId);
+        if (effectiveEnd != null) qProg.setParameter("effectiveEnd", effectiveEnd);
+        if (effectiveStart != null) qProg.setParameter("effectiveStart", effectiveStart);
         int totalProgramasActivos = qProg.getSingleResult().intValue();
 
         // 4. Simulaciones VR Ejecutadas y Aprobadas
@@ -461,16 +491,25 @@ public class ReportesService {
         for (Empresa emp : empresas) {
             Long eId = emp.getIdEmpresa();
 
-            // Total empleados en esta empresa
+            // Total empleados dados de alta en esta empresa en el período
             TypedQuery<Long> qEmpCount = entityManager.createQuery(
-                    "SELECT COUNT(c) FROM Capacitado c WHERE c.fechaBajaCapacitado IS NULL AND c.empresa.idEmpresa = :eId", Long.class);
+                    "SELECT COUNT(c) FROM Capacitado c WHERE c.fechaBajaCapacitado IS NULL AND c.empresa.idEmpresa = :eId " +
+                    (fechaDesde != null ? "AND c.fechaAltaCapacitado >= :fechaDesde " : "") +
+                    (fechaHasta != null ? "AND c.fechaAltaCapacitado <= :fechaHasta " : ""), Long.class);
             qEmpCount.setParameter("eId", eId);
+            if (fechaDesde != null) qEmpCount.setParameter("fechaDesde", fechaDesde);
+            if (fechaHasta != null) qEmpCount.setParameter("fechaHasta", fechaHasta);
             int empCount = qEmpCount.getSingleResult().intValue();
 
-            // Total programas en esta empresa
+            // Total programas activos en esta empresa vigentes en el período
             TypedQuery<Long> qProgCount = entityManager.createQuery(
-                    "SELECT COUNT(p) FROM Programa p WHERE p.fechaBajaPrograma IS NULL AND p.empresa.idEmpresa = :eId", Long.class);
+                    "SELECT COUNT(p) FROM Programa p WHERE p.fechaBajaPrograma IS NULL AND p.empresa.idEmpresa = :eId " +
+                    "AND LOWER(p.estadoPrograma.codigoEstadoPrograma) = 'activo' " +
+                    (effectiveEnd != null ? "AND (p.fechaInicioPrograma IS NULL OR p.fechaInicioPrograma <= :effectiveEnd) " : "") +
+                    (effectiveStart != null ? "AND (p.fechaFinEstimadaPrograma IS NULL OR p.fechaFinEstimadaPrograma >= :effectiveStart) " : ""), Long.class);
             qProgCount.setParameter("eId", eId);
+            if (effectiveEnd != null) qProgCount.setParameter("effectiveEnd", effectiveEnd);
+            if (effectiveStart != null) qProgCount.setParameter("effectiveStart", effectiveStart);
             int progCount = qProgCount.getSingleResult().intValue();
 
             // Ejecuciones VR en esta empresa (filtradas por fecha y categoría si aplica)

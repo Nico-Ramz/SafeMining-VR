@@ -15,4 +15,7 @@ public interface CapacitadoRepository extends JpaRepository<Capacitado, Long> {
     java.util.List<Capacitado> findByFechaBajaCapacitadoIsNull();
     long countByFechaBajaCapacitadoIsNull();
     long countByEmpresaIdEmpresaAndFechaBajaCapacitadoIsNull(Long empresaId);
+    long countByFechaAltaCapacitadoBetweenAndFechaBajaCapacitadoIsNull(
+            java.time.LocalDateTime start, java.time.LocalDateTime end
+    );
 }

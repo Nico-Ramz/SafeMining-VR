@@ -44,6 +44,14 @@ public interface CapacitadoProgramaRepository extends JpaRepository<CapacitadoPr
             List<Long> programaIds, String codigoEstadoCP
     );
 
+    long countByProgramaIdProgramaInAndFechaInicioCapacitadoPBetweenAndFechaBajaCapacitadoPIsNull(
+            List<Long> programaIds, java.time.LocalDateTime start, java.time.LocalDateTime end
+    );
+
+    long countByProgramaIdProgramaInAndEstadoCapacitadoProgramaCodigoEstadoCPAndFechaFinCapacitadoPBetweenAndFechaBajaCapacitadoPIsNull(
+            List<Long> programaIds, String codigoEstadoCP, java.time.LocalDateTime start, java.time.LocalDateTime end
+    );
+
     List<CapacitadoPrograma> findTop10ByProgramaFechaBajaProgramaIsNullAndFechaBajaCapacitadoPIsNullOrderByFechaInicioCapacitadoPDesc();
 }
 

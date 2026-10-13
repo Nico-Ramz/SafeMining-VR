@@ -21,4 +21,8 @@ public interface EmpresaRepository extends JpaRepository<Empresa, Long> {
     List<Empresa> findByFechaBajaEmpresaIsNull();
 
     long countByFechaBajaEmpresaIsNull();
+
+    long countByFechaAltaEmpresaBetweenAndFechaBajaEmpresaIsNull(
+            java.time.LocalDateTime start, java.time.LocalDateTime end
+    );
 }

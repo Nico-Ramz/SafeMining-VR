@@ -74,10 +74,17 @@ public class DashboardServiceImpl implements DashboardService {
         List<IntentoExamenCapacitado> examenesPeriodo = intentoExamenCapacitadoRepository
                 .findByFechaInicioIECBetweenAndFechaBajaIECIsNull(startDateTime, endDateTime);
 
-        // 2. KPI Cards
-        long empresasActivas = empresaRepository.countByFechaBajaEmpresaIsNull();
-        long usuariosActivos = userRepository.countByFechaHoraBajaIsNull();
-        long programasEnProgreso = programaRepository.countByEstadoProgramaCodigoEstadoProgramaIgnoreCaseAndFechaBajaProgramaIsNull("ACTIVO");
+        // 2. KPI Cards (respetando filtros de fecha)
+        long empresasActivas = empresaRepository.countByFechaAltaEmpresaBetweenAndFechaBajaEmpresaIsNull(startDateTime, endDateTime);
+
+        long usuariosActivos = capacitadoRepository.countByFechaAltaCapacitadoBetweenAndFechaBajaCapacitadoIsNull(startDateTime, endDateTime);
+
+        List<Programa> todosProgramas = programaRepository.findByFechaBajaProgramaIsNull();
+        long programasEnProgreso = todosProgramas.stream()
+                .filter(p -> p.getEstadoPrograma() != null && "ACTIVO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma()))
+                .filter(p -> (p.getFechaInicioPrograma() == null || !p.getFechaInicioPrograma().isAfter(effectiveEnd)) &&
+                             (p.getFechaFinEstimadaPrograma() == null || !p.getFechaFinEstimadaPrograma().isBefore(effectiveStart)))
+                .count();
 
         long sesionesVRTotales = intentosPeriodo.size();
         long totalExamenesRendidos = examenesPeriodo.size();
@@ -115,6 +122,8 @@ public class DashboardServiceImpl implements DashboardService {
 
         List<Empresa> empresas = empresaRepository.findByFechaBajaEmpresaIsNull();
         List<CompanySessionDataDTO> sesionesPorEmpresa = empresas.stream()
+                .filter(emp -> sesionesPorEmpresaMap.containsKey(emp.getIdEmpresa()) ||
+                               (emp.getFechaAltaEmpresa() != null && !emp.getFechaAltaEmpresa().isAfter(endDateTime)))
                 .map(emp -> {
                     long count = sesionesPorEmpresaMap.getOrDefault(emp.getIdEmpresa(), 0L);
                     String name = emp.getNombreComercial() != null && !emp.getNombreComercial().isBlank()
@@ -125,6 +134,7 @@ public class DashboardServiceImpl implements DashboardService {
                             .sessions(count)
                             .build();
                 })
+                .filter(cs -> cs.getSessions() > 0 || sesionesPorEmpresaMap.isEmpty())
                 .sorted(Comparator.comparing(CompanySessionDataDTO::getSessions).reversed())
                 .limit(10)
                 .collect(Collectors.toList());
@@ -155,6 +165,7 @@ public class DashboardServiceImpl implements DashboardService {
                     .build());
         }
 
+        // Si hay ejecuciones en el período, priorizar las que tuvieron ejecuciones
         topSimulaciones.sort(Comparator.comparing(TopSimulationDTO::getExecutions).reversed());
         for (int i = 0; i < topSimulaciones.size(); i++) {
             topSimulaciones.get(i).setRank(i + 1);
@@ -282,7 +293,8 @@ public class DashboardServiceImpl implements DashboardService {
         if (!progIds.isEmpty()) {
             totalInscriptos = capacitadoProgramaRepository.countByProgramaIdProgramaInAndFechaBajaCapacitadoPIsNull(progIds);
             certificadosEmitidos = capacitadoProgramaRepository
-                    .countByProgramaIdProgramaInAndEstadoCapacitadoProgramaCodigoEstadoCPAndFechaBajaCapacitadoPIsNull(progIds, "COMPLETADO");
+                    .countByProgramaIdProgramaInAndEstadoCapacitadoProgramaCodigoEstadoCPAndFechaFinCapacitadoPBetweenAndFechaBajaCapacitadoPIsNull(
+                            progIds, "COMPLETADO", startDateTime, endDateTime);
         }
         double tasaFinalizacion = totalInscriptos > 0
                 ? Math.round((certificadosEmitidos * 100.0 / totalInscriptos) * 10.0) / 10.0
@@ -379,13 +391,13 @@ public class DashboardServiceImpl implements DashboardService {
                 .limit(5)
                 .collect(Collectors.toList());
 
-        // 6. Lista: Acciones Pendientes (Próximos Vencimientos)
+        // 6. Lista: Acciones Pendientes (Próximos Vencimientos relativos a la fecha de consulta)
         List<PendingActionDTO> accionesPendientes = new ArrayList<>();
-        LocalDate hoy = LocalDate.now();
+        LocalDate fechaReferencia = effectiveEnd;
         for (Programa prog : programas) {
             if (prog.getFechaFinEstimadaPrograma() != null) {
                 LocalDate fechaFin = prog.getFechaFinEstimadaPrograma();
-                long daysLeft = ChronoUnit.DAYS.between(hoy, fechaFin);
+                long daysLeft = ChronoUnit.DAYS.between(fechaReferencia, fechaFin);
                 if (daysLeft <= 14) {
                     List<CapacitadoPrograma> cpProg = capacitadoProgramaRepository
                             .findByProgramaIdProgramaAndFechaBajaCapacitadoPIsNull(prog.getIdPrograma());
@@ -482,7 +494,8 @@ public class DashboardServiceImpl implements DashboardService {
         if (!progIds.isEmpty()) {
             totalEmpleadosInscriptos = capacitadoProgramaRepository.countByProgramaIdProgramaInAndFechaBajaCapacitadoPIsNull(progIds);
             certificadosEmitidos = capacitadoProgramaRepository
-                    .countByProgramaIdProgramaInAndEstadoCapacitadoProgramaCodigoEstadoCPAndFechaBajaCapacitadoPIsNull(progIds, "COMPLETADO");
+                    .countByProgramaIdProgramaInAndEstadoCapacitadoProgramaCodigoEstadoCPAndFechaFinCapacitadoPBetweenAndFechaBajaCapacitadoPIsNull(
+                            progIds, "COMPLETADO", effectiveStart.atStartOfDay(), effectiveEnd.atTime(LocalTime.MAX));
         }
 
         double finalizacionPromedio = totalEmpleadosInscriptos > 0
@@ -513,9 +526,9 @@ public class DashboardServiceImpl implements DashboardService {
                 })
                 .collect(Collectors.toList());
 
-        // 3. Lista: Atención Requerida
+        // 3. Lista: Atención Requerida (relativo a la fecha de consulta)
         List<AttentionNeededDTO> atencionRequerida = new ArrayList<>();
-        LocalDate hoy = LocalDate.now();
+        LocalDate fechaReferenciaCoord = effectiveEnd;
 
         for (Programa p : misProgs) {
             List<CapacitadoPrograma> cpList = capacitadoProgramaRepository
@@ -537,7 +550,7 @@ public class DashboardServiceImpl implements DashboardService {
                             .urgency("medium")
                             .build());
                 } else if (p.getFechaFinEstimadaPrograma() != null && !"COMPLETADO".equalsIgnoreCase(st)) {
-                    long days = ChronoUnit.DAYS.between(hoy, p.getFechaFinEstimadaPrograma());
+                    long days = ChronoUnit.DAYS.between(fechaReferenciaCoord, p.getFechaFinEstimadaPrograma());
                     if (days <= 5 && days >= 0) {
                         atencionRequerida.add(AttentionNeededDTO.builder()
                                 .id(cp.getIdCapacitadoPrograma())
