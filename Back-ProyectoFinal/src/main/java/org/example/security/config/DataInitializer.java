@@ -217,6 +217,7 @@ public class DataInitializer implements CommandLineRunner {
             allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/employee") || 
                                              e.getPath().startsWith("/api/v1/programas") || 
                                              e.getPath().startsWith("/api/v1/simulaciones") || 
+                                             e.getPath().startsWith("/api/v1/result") || 
                                              e.getPath().startsWith("/api/v1/examenes") || 
                                              e.getPath().startsWith("/api/v1/auth") || 
                                              e.getPath().startsWith("/api/v1/profile")).collect(Collectors.toList())

@@ -11,5 +11,6 @@ import java.util.Optional;
 public interface CapacitacionRepository extends JpaRepository<Capacitacion, Long> {
     List<Capacitacion> findByFechaBajaCapacitacionIsNull();
     Optional<Capacitacion> findByIdCapacitacionAndFechaBajaCapacitacionIsNull(Long id);
+    Optional<Capacitacion> findByCodCapacitacionIgnoreCaseAndFechaBajaCapacitacionIsNull(String codCapacitacion);
     boolean existsByNombreCapacitacionIgnoreCaseAndFechaBajaCapacitacionIsNull(String nombre);
 }

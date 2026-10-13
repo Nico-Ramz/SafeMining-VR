@@ -27,6 +27,7 @@ public class SimulacionEjecucionService {
     private final EstadoIntentoCapacitacionCapacitadoRepository estadoIntentoRepository;
     private final ResultadoIntentoCapacitacionRepository resultadoRepository;
     private final CapacitacionRepository capacitacionRepository;
+    private final EntornoVRRepository entornoVRRepository;
     private final ProgramaCapacitacionRepository programaCapacitacionRepository;
     private final CapacitadoProgramaRepository capacitadoProgramaRepository;
     private final CapacitadoRepository capacitadoRepository;
@@ -392,6 +393,182 @@ public class SimulacionEjecucionService {
             }
         }
         return resultados;
+    }
+
+    // =========================================================================
+    // 3.B. PROCESAMIENTO ASÍNCRONO DE RESULTADOS VR POR NIVELES (Id_VR)
+    // =========================================================================
+
+    @Transactional
+    public SimulacionResultadoResponseDTO procesarResultadoVr(String idVr, SimulacionVrNivelesSubmitDTO nivelesDTO, Authentication authentication) {
+        Capacitado capacitado = obtenerCapacitadoActual(authentication);
+
+        // 1. Resolver la capacitación a la que corresponde este Id_VR
+        Capacitacion capacitacion = null;
+        try {
+            Long numericId = Long.parseLong(idVr.trim());
+            capacitacion = capacitacionRepository.findByIdCapacitacionAndFechaBajaCapacitacionIsNull(numericId).orElse(null);
+        } catch (NumberFormatException ignored) {
+        }
+
+        if (capacitacion == null) {
+            capacitacion = capacitacionRepository.findByCodCapacitacionIgnoreCaseAndFechaBajaCapacitacionIsNull(idVr.trim()).orElse(null);
+        }
+
+        if (capacitacion == null) {
+            // Buscar por ID de Escena Unity (entornoVR.escenaUnity)
+            EntornoVR entorno = entornoVRRepository.findByEscenaUnityIgnoreCaseAndFechaBajaIsNull(idVr.trim()).orElse(null);
+            if (entorno != null && entorno.getCapacitacion() != null) {
+                capacitacion = entorno.getCapacitacion();
+            }
+        }
+
+        if (capacitacion == null) {
+            // Si el Id_VR no coincidió con id, código o escena unity, buscar si coincide con la simulación que tiene módulos EPP/LOTO o primera activa
+            List<Capacitacion> activas = capacitacionRepository.findByFechaBajaCapacitacionIsNull();
+            capacitacion = activas.stream()
+                    .filter(c -> "loto_simulacion".equalsIgnoreCase(c.getCodCapacitacion()) ||
+                            "SIM-003".equalsIgnoreCase(c.getCodCapacitacion()) ||
+                            (c.getNombreCapacitacion() != null && c.getNombreCapacitacion().toLowerCase().contains("loto")))
+                    .findFirst()
+                    .orElse(!activas.isEmpty() ? activas.get(0) : null);
+        }
+
+        if (capacitacion == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No se encontró la simulación VR asociada a Id_VR: " + idVr);
+        }
+
+        Long idCapacitacion = capacitacion.getIdCapacitacion();
+
+        // 2. Resolver la asignación activa del capacitado en ProgramaCapacitacion
+        ProgramaCapacitacion pc = null;
+        Programa programa = null;
+        List<CapacitadoPrograma> asignaciones = capacitadoProgramaRepository
+                .findByCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(capacitado.getIdCapacitado());
+        for (CapacitadoPrograma cp : asignaciones) {
+            if (cp.getPrograma() != null && cp.getPrograma().getProgramaCapacitaciones() != null) {
+                for (ProgramaCapacitacion candidate : cp.getPrograma().getProgramaCapacitaciones()) {
+                    if (candidate.getFechaBajaPC() == null && candidate.getCapacitacion() != null &&
+                            (candidate.getCapacitacion().getIdCapacitacion().equals(idCapacitacion)
+                                    || (candidate.getCapacitacion().getCodCapacitacion() != null && candidate.getCapacitacion().getCodCapacitacion().equalsIgnoreCase(capacitacion.getCodCapacitacion()))
+                                    || candidate.getCapacitacion().getNombreCapacitacion().equalsIgnoreCase(capacitacion.getNombreCapacitacion()))) {
+                        pc = candidate;
+                        break;
+                    }
+                }
+            }
+            if (pc != null) break;
+        }
+
+        int maxIntentos = 3;
+        float umbralAprobacion = capacitacion.getUmbralAprobacionCapacitacion() != null
+                ? capacitacion.getUmbralAprobacionCapacitacion() : 75.0f;
+
+        if (pc != null) {
+            programa = pc.getPrograma();
+            if (pc.getMaxIntentosPC() != null) maxIntentos = pc.getMaxIntentosPC();
+            if (pc.getUmbralCapacitacion() != null) umbralAprobacion = pc.getUmbralCapacitacion();
+        }
+
+        // 3. Verificar si ya fue aprobado
+        boolean yaAprobado = pc != null
+                ? intentoRepository.existsByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndEstadoIntentoCapacitacionCapacitadoCodigoEstadoIntentoCCAndFechaBajaIntentoCCIsNull(pc.getIdProgramaCapacitacion(), capacitado.getIdCapacitado(), "APROBADO")
+                : intentoRepository.existsByCapacitacionIdCapacitacionAndCapacitadoIdCapacitadoAndEstadoIntentoCapacitacionCapacitadoCodigoEstadoIntentoCCAndFechaBajaIntentoCCIsNull(idCapacitacion, capacitado.getIdCapacitado(), "APROBADO");
+
+        if (yaAprobado) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ya has aprobado esta simulación para el programa correspondiente.");
+        }
+
+        // 4. Contar intentos previos o recuperar intento EN_CURSO
+        List<IntentoCapacitacionCapacitado> enCursoList = pc != null
+                ? intentoRepository.findByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndEstadoIntentoCapacitacionCapacitadoCodigoEstadoIntentoCCAndFechaBajaIntentoCCIsNullOrderByNroDeIntentoDesc(pc.getIdProgramaCapacitacion(), capacitado.getIdCapacitado(), "EN_CURSO")
+                : intentoRepository.findByCapacitacionIdCapacitacionAndCapacitadoIdCapacitadoAndEstadoIntentoCapacitacionCapacitadoCodigoEstadoIntentoCCAndFechaBajaIntentoCCIsNullOrderByNroDeIntentoDesc(idCapacitacion, capacitado.getIdCapacitado(), "EN_CURSO");
+
+        long intentosPrevios = pc != null
+                ? intentoRepository.countByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNull(pc.getIdProgramaCapacitacion(), capacitado.getIdCapacitado())
+                : intentoRepository.countByCapacitacionIdCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNull(idCapacitacion, capacitado.getIdCapacitado());
+
+        IntentoCapacitacionCapacitado intento;
+        if (!enCursoList.isEmpty()) {
+            intento = enCursoList.get(0);
+        } else {
+            if (intentosPrevios >= maxIntentos) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Has agotado la cantidad máxima de intentos permitidos (" + maxIntentos + ").");
+            }
+            int duracionTotal = (nivelesDTO.getDuracionTotal() != null && nivelesDTO.getDuracionTotal() > 0)
+                    ? nivelesDTO.getDuracionTotal()
+                    : ((nivelesDTO.getDuracionEpp() != null ? nivelesDTO.getDuracionEpp() : 0) +
+                       (nivelesDTO.getDuracionLimpieza() != null ? nivelesDTO.getDuracionLimpieza() : 0) +
+                       (nivelesDTO.getDuracionLoto() != null ? nivelesDTO.getDuracionLoto() : 0));
+            if (duracionTotal <= 0) duracionTotal = 300;
+
+            LocalDateTime ahora = LocalDateTime.now();
+            LocalDateTime inicioEstimado = ahora.minusSeconds(duracionTotal);
+
+            intento = IntentoCapacitacionCapacitado.builder()
+                    .capacitacion(capacitacion)
+                    .programaCapacitacion(pc)
+                    .capacitado(capacitado)
+                    .empresa(capacitado.getEmpresa())
+                    .nroDeIntento((int) intentosPrevios + 1)
+                    .contadorIntento((int) intentosPrevios + 1)
+                    .fechaInicioIntentoCC(inicioEstimado)
+                    .estadoIntentoCapacitacionCapacitado(getOrCreateEstado("EN_CURSO", "En Curso"))
+                    .build();
+            intento = intentoRepository.save(intento);
+        }
+
+        // 5. Mapear niveles recibidos (epp, limpieza, loto) a Objetivos/Métricas
+        List<ObjetivoRendirDTO> objetivosDef = obtenerObjetivosRendir(capacitacion, pc);
+        List<MetricaResultadoDTO> metricasCalculadas = new ArrayList<>();
+
+        for (ObjetivoRendirDTO obj : objetivosDef) {
+            String cod = (obj.getCodObjCapacitacion() != null ? obj.getCodObjCapacitacion().toUpperCase() : "");
+            String enunciado = (obj.getEnunciadoOC() != null ? obj.getEnunciadoOC().toLowerCase() : "");
+
+            float scoreNivel;
+            String nivelNombre;
+            if (cod.contains("EPP") || enunciado.contains("epp")) {
+                scoreNivel = nivelesDTO.getEpp() != null ? nivelesDTO.getEpp() : 0.0f;
+                nivelNombre = "EPP";
+            } else if (cod.contains("LIMPIEZA") || enunciado.contains("limpieza") || enunciado.contains("gas") || enunciado.contains("respira")) {
+                scoreNivel = nivelesDTO.getLimpieza() != null ? nivelesDTO.getLimpieza() : 0.0f;
+                nivelNombre = "Limpieza";
+            } else if (cod.contains("LOTO") || enunciado.contains("loto") || enunciado.contains("bloqueo") || enunciado.contains("energía")) {
+                scoreNivel = nivelesDTO.getLoto() != null ? nivelesDTO.getLoto() : 0.0f;
+                nivelNombre = "LOTO";
+            } else {
+                // Si hay otro objetivo adicional, ponderar el promedio de los tres
+                scoreNivel = (nivelesDTO.getEpp() + nivelesDTO.getLimpieza() + nivelesDTO.getLoto()) / 3.0f;
+                nivelNombre = "Nivel General";
+            }
+
+            metricasCalculadas.add(MetricaResultadoDTO.builder()
+                    .idObjetivoCapacitacion(obj.getIdObjetivoCapacitacion())
+                    .puntajeObtenido(scoreNivel)
+                    .completado(scoreNivel >= (obj.getUmbralObjetivo() != null ? obj.getUmbralObjetivo() : 75.0f))
+                    .observaciones("Nivel VR evaluado por casco (" + nivelNombre + "): " + scoreNivel + " pts")
+                    .build());
+        }
+
+        int durTotal = (nivelesDTO.getDuracionTotal() != null && nivelesDTO.getDuracionTotal() > 0)
+                ? nivelesDTO.getDuracionTotal()
+                : ((nivelesDTO.getDuracionEpp() != null ? nivelesDTO.getDuracionEpp() : 0) +
+                   (nivelesDTO.getDuracionLimpieza() != null ? nivelesDTO.getDuracionLimpieza() : 0) +
+                   (nivelesDTO.getDuracionLoto() != null ? nivelesDTO.getDuracionLoto() : 0));
+
+        SimulacionResultadoSubmitDTO submitDTO = SimulacionResultadoSubmitDTO.builder()
+                .idIntentoCapacitacion(intento.getIdIntentoCapacitacion())
+                .idCapacitacion(capacitacion.getIdCapacitacion())
+                .idProgramaCapacitacion(pc != null ? pc.getIdProgramaCapacitacion() : null)
+                .duracionSegundos(durTotal)
+                .erroresCriticos(0)
+                .fechaFin(LocalDateTime.now())
+                .estadoFinalizacion("COMPLETADA")
+                .metricas(metricasCalculadas)
+                .build();
+
+        return finalizarIntento(submitDTO, authentication);
     }
 
     // =========================================================================

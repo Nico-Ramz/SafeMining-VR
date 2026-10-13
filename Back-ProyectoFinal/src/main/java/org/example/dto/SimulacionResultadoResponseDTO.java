@@ -29,6 +29,11 @@ public class SimulacionResultadoResponseDTO {
     private String estado; // "APROBADO", "REPROBADO", "ABANDONADA"
     private Boolean aprobado;
 
+    @com.fasterxml.jackson.annotation.JsonProperty("puntajeFinal")
+    public Float getPuntajeFinal() {
+        return puntajeObtenido;
+    }
+
     private Integer duracionSegundos;
     private Integer erroresCriticos;
 

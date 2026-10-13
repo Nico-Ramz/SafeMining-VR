@@ -499,7 +499,7 @@ public class CustomDataInitializer implements CommandLineRunner {
                 .build());
 
         EntornoVR envLOTO = entornoVRRepository.save(EntornoVR.builder()
-                .escenaUnity("VR_LOTO_Taller_v3.unity")
+                .escenaUnity("loto_simulacion")
                 .nombre("Área de subestación eléctrica y tableros de bloqueo y etiquetado")
                 .build());
 
@@ -545,16 +545,16 @@ public class CustomDataInitializer implements CommandLineRunner {
         crearMetrica(sim2, "Protocolo de Ventilación", "Inspección y ajuste de ductos de ventilación secundaria", 75.0f, 35.0f);
         crearMetrica(sim2, "Comunicación con Superficie", "Reporte radial claro según código de emergencias", 80.0f, 25.0f);
 
-        // Simulación 3: EPP & LOTO
+        // Simulación 3: EPP, Limpieza y LOTO (Niveles VR)
         Capacitacion sim3 = capacitacionRepository.save(Capacitacion.builder()
-                .codCapacitacion("SIM-003")
-                .nombreCapacitacion("Inspección Pre-Uso de EPP y Bloqueo y Etiquetado (LOTO)")
-                .descripcionCapacitacion("Práctica de aislamiento de energías peligrosas en maquinaria pesada de faena y verificación de equipo de protección personal.")
-                .dificultadCapacitacion("Básico")
-                .tiempoLimiteCapacitacion(10)
+                .codCapacitacion("loto_simulacion")
+                .nombreCapacitacion("Inspección de EPP, Limpieza y Bloqueo y Etiquetado (LOTO)")
+                .descripcionCapacitacion("Simulación inmersiva multinivel: Inspección pre-uso de EPP, limpieza y despeje del área de trabajo, y procedimiento de bloqueo y etiquetado LOTO.")
+                .dificultadCapacitacion("Intermedio")
+                .tiempoLimiteCapacitacion(15)
                 .versionActualCapacitacion(1)
                 .versionTexto("1.0")
-                .umbralAprobacionCapacitacion(85.0f)
+                .umbralAprobacionCapacitacion(75.0f)
                 .fechaAltaCapacitacion(LocalDateTime.now())
                 .entornovr(List.of(envLOTO))
                 .build());
@@ -562,9 +562,10 @@ public class CustomDataInitializer implements CommandLineRunner {
         envLOTO.setCapacitacion(sim3);
         entornoVRRepository.save(envLOTO);
 
-        crearMetrica(sim3, "Aislamiento de Energía Cero", "Verificación de energía residual y colocación de candado", 90.0f, 50.0f);
-        crearMetrica(sim3, "Inspección de EPP", "Revisión de arnés, casco, botas dieléctricas y guantes", 80.0f, 30.0f);
-        crearMetrica(sim3, "Señalización y Delimitación", "Colocación de tarjetas de advertencia y conos", 85.0f, 20.0f);
+        // Los 3 niveles evaluados por el casco VR
+        crearMetrica(sim3, "OBJ-EPP", "Inspección de EPP", "Verificación y uso correcto de casco con barbiquejo, lentes de seguridad y botas dieléctricas", 75.0f, 30.0f);
+        crearMetrica(sim3, "OBJ-LIMPIEZA", "Limpieza y Despeje de Área", "Retiro de obstáculos, limpieza de residuos y delimitación de la zona de mantenimiento", 75.0f, 30.0f);
+        crearMetrica(sim3, "OBJ-LOTO", "Procedimiento de Bloqueo LOTO", "Desenergización, verificación de energía cero, colocación de candado de seguridad y tarjeta de advertencia", 80.0f, 40.0f);
 
         // Asignar visibilidad a todas las empresas
         for (Empresa emp : empresas.values()) {
@@ -575,7 +576,12 @@ public class CustomDataInitializer implements CommandLineRunner {
     }
 
     private void crearMetrica(Capacitacion sim, String nombre, String desc, float umbral, float peso) {
+        crearMetrica(sim, null, nombre, desc, umbral, peso);
+    }
+
+    private void crearMetrica(Capacitacion sim, String codigo, String nombre, String desc, float umbral, float peso) {
         ObjetivosCapacitacion obj = objetivosCapacitacionRepository.save(ObjetivosCapacitacion.builder()
+                .codObjCapacitacion(codigo)
                 .enunciadoOC(nombre)
                 .descripcionOC(desc)
                 .umbralObjetivo(umbral)
@@ -821,7 +827,7 @@ public class CustomDataInitializer implements CommandLineRunner {
         List<Capacitacion> sims = capacitacionRepository.findAll();
         Capacitacion simEvacuacion = sims.stream().filter(s -> "SIM-001".equals(s.getCodCapacitacion())).findFirst().orElse(null);
         Capacitacion simGases = sims.stream().filter(s -> "SIM-002".equals(s.getCodCapacitacion())).findFirst().orElse(null);
-        Capacitacion simLoto = sims.stream().filter(s -> "SIM-003".equals(s.getCodCapacitacion())).findFirst().orElse(null);
+        Capacitacion simLoto = sims.stream().filter(s -> "loto_simulacion".equalsIgnoreCase(s.getCodCapacitacion()) || "SIM-003".equalsIgnoreCase(s.getCodCapacitacion())).findFirst().orElse(null);
 
         Examen exAndina = examenRepository.findAll().stream()
                 .filter(e -> e.getEmpresa() != null && e.getEmpresa().getIdEmpresa().equals(andina.getIdEmpresa()))
@@ -877,7 +883,7 @@ public class CustomDataInitializer implements CommandLineRunner {
             coordinadorProgramaRepository.save(CoordinadorPrograma.builder().programa(p2).coordinador(coordPablo).fechaInicioCP(now).build());
         }
         if (simLoto != null) {
-            programaCapacitacionRepository.save(ProgramaCapacitacion.builder().programa(p2).capacitacion(simLoto).ordenPC(1).ponderacionCapacitacion(50.0f).umbralCapacitacion(85.0f).maxIntentosPC(3).obligatoriaPC(true).fechaAltaPC(now).build());
+            programaCapacitacionRepository.save(ProgramaCapacitacion.builder().programa(p2).capacitacion(simLoto).ordenPC(1).ponderacionCapacitacion(50.0f).umbralCapacitacion(85.0f).maxIntentosPC(100).obligatoriaPC(true).fechaAltaPC(now).build());
         }
         if (exAndina != null) {
             programaExamenRepository.save(ProgramaExamen.builder().programa(p2).examen(exAndina).ordenProgramaExamen(2).ponderacionExamen(50.0f).notaMinimaProgramaExamen(70.0f).maxIntentosProgramaExamen(2).obligatorioProgramaExamen(true).politicaRevision("AL_FINALIZAR_INTENTOS").fechaAltaPE(now).build());

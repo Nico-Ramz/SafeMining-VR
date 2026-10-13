@@ -9,4 +9,5 @@ import java.util.List;
 @Repository
 public interface EntornoVRRepository extends JpaRepository<EntornoVR, Long> {
     List<EntornoVR> findByCapacitacionIdCapacitacionAndFechaBajaIsNull(Long idCapacitacion);
+    java.util.Optional<EntornoVR> findByEscenaUnityIgnoreCaseAndFechaBajaIsNull(String escenaUnity);
 }
