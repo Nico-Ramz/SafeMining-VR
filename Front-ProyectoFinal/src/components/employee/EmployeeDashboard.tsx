@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Award,
@@ -20,21 +20,39 @@ import { StatusBadge, ProgressBar, colors, Card, Avatar, EmptyState, OutlinedBtn
 import { useAuth } from "../../contexts/AuthContext";
 import { ProgramaService, EmpleadoDashboardDTO } from "../../services/ProgramaService";
 import { notify, extractErrorMessage } from "../../shared/utils/notification";
+import { getDefaultDateRange } from "../../shared/utils/dateFilters";
 
 export function EmployeeDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { startDate: defaultStart, endDate: defaultEnd } = getDefaultDateRange();
   const [dashboardData, setDashboardData] = useState<EmpleadoDashboardDTO | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [startDate, setStartDate] = useState<string>("");
-  const [endDate, setEndDate] = useState<string>("");
+  const [startDate, setStartDate] = useState<string>(defaultStart);
+  const [endDate, setEndDate] = useState<string>(defaultEnd);
   const [downloadingId, setDownloadingId] = useState<number | string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<number | string | null>(null);
   const [currentTab, setCurrentTab] = useState<"activos" | "archivados">("activos");
   const [statusFilter, setStatusFilter] = useState<string>("todos");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortBy, setSortBy] = useState<string>("priority");
+
+  const isDateRangeInvalid = Boolean(startDate && endDate && startDate > endDate);
+
+  const handleStartDateChange = (val: string) => {
+    setStartDate(val);
+    if (endDate && val && val > endDate) {
+      notify.warning("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+    }
+  };
+
+  const handleEndDateChange = (val: string) => {
+    setEndDate(val);
+    if (startDate && val && val < startDate) {
+      notify.warning("La fecha 'Hasta' no puede ser anterior a la fecha 'Desde'.");
+    }
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -139,7 +157,16 @@ export function EmployeeDashboard() {
     return 7;
   }
 
-  const tabPrograms = programs.filter((p) =>
+  const periodPrograms = useMemo(() => {
+    return programs.filter((p) => {
+      if (isDateRangeInvalid) return true;
+      if (startDate && p.date && p.date < startDate) return false;
+      if (endDate && p.date && p.date > endDate) return false;
+      return true;
+    });
+  }, [programs, startDate, endDate, isDateRangeInvalid]);
+
+  const tabPrograms = periodPrograms.filter((p) =>
     currentTab === "activos" ? !p.isArchived : Boolean(p.isArchived)
   );
 
@@ -158,9 +185,6 @@ export function EmployeeDashboard() {
   ).length;
 
   const filteredPrograms = tabPrograms.filter((p) => {
-    if (startDate && p.date && p.date < startDate) return false;
-    if (endDate && p.date && p.date > endDate) return false;
-
     if (searchQuery.trim() !== "") {
       const q = searchQuery.toLowerCase();
       const matchesName = p.name?.toLowerCase().includes(q);
@@ -242,12 +266,15 @@ export function EmployeeDashboard() {
             type="date"
             size="small"
             value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
+            onChange={(e) => handleStartDateChange(e.target.value)}
+            inputProps={{ max: endDate || undefined }}
+            error={isDateRangeInvalid}
+            helperText={isDateRangeInvalid ? "No puede ser posterior a Hasta" : undefined}
             InputLabelProps={{ shrink: true }}
             sx={{
-              '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: colors.white, color: colors.textPrimary },
-              '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.border },
-              '& .MuiInputLabel-root': { color: colors.textSecondary }
+              '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: isDateRangeInvalid ? 'auto' : '34px', backgroundColor: colors.white, color: colors.textPrimary },
+              '& .MuiOutlinedInput-notchedOutline': { borderColor: isDateRangeInvalid ? colors.error : colors.border },
+              '& .MuiInputLabel-root': { color: isDateRangeInvalid ? colors.error : colors.textSecondary }
             }}
           />
           <TextField
@@ -255,19 +282,34 @@ export function EmployeeDashboard() {
             type="date"
             size="small"
             value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
+            onChange={(e) => handleEndDateChange(e.target.value)}
+            inputProps={{ min: startDate || undefined }}
+            error={isDateRangeInvalid}
+            helperText={isDateRangeInvalid ? "No puede ser anterior a Desde" : undefined}
             InputLabelProps={{ shrink: true }}
             sx={{
-              '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: '34px', backgroundColor: colors.white, color: colors.textPrimary },
-              '& .MuiOutlinedInput-notchedOutline': { borderColor: colors.border },
-              '& .MuiInputLabel-root': { color: colors.textSecondary }
+              '& .MuiOutlinedInput-root': { borderRadius: '0.5rem', height: isDateRangeInvalid ? 'auto' : '34px', backgroundColor: colors.white, color: colors.textPrimary },
+              '& .MuiOutlinedInput-notchedOutline': { borderColor: isDateRangeInvalid ? colors.error : colors.border },
+              '& .MuiInputLabel-root': { color: isDateRangeInvalid ? colors.error : colors.textSecondary }
             }}
           />
         </div>
 
-        <OutlinedBtn onClick={loadData}>
-          <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Actualizar
-        </OutlinedBtn>
+        <div className="flex items-center gap-2">
+          {(startDate !== defaultStart || endDate !== defaultEnd) && (
+            <OutlinedBtn
+              onClick={() => {
+                setStartDate(defaultStart);
+                setEndDate(defaultEnd);
+              }}
+            >
+              Restablecer período
+            </OutlinedBtn>
+          )}
+          <OutlinedBtn onClick={loadData}>
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Actualizar
+          </OutlinedBtn>
+        </div>
       </div>
 
       {/* Loading State */}
@@ -297,24 +339,24 @@ export function EmployeeDashboard() {
       {/* Content */}
       {!loading && !error && (
         <div>
-          {/* Quick Stats */}
+          {/* Quick Stats (calculados para el período seleccionado) */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
             {[
               {
                 label: "Programas Completados",
-                value: dashboardData?.programasCompletados ?? 0,
+                value: periodPrograms.filter(p => p.status === "completado" || p.status === "Completado" || p.progress === 100).length,
                 icon: <CheckCircle size={20} />,
                 color: colors.success
               },
               {
                 label: "Simulaciones Pendientes",
-                value: dashboardData?.simulacionesPendientes ?? 0,
+                value: periodPrograms.filter(p => !(p.status === "completado" || p.status === "Completado" || p.progress === 100)).length,
                 icon: <PlayCircle size={20} />,
                 color: colors.secondary
               },
               {
                 label: "Certificados Obtenidos",
-                value: dashboardData?.certificadosObtenidos ?? 0,
+                value: periodPrograms.filter(p => p.status === "completado" || p.status === "Completado" || p.progress === 100).length,
                 icon: <Award size={20} />,
                 color: "#8B5CF6"
               },

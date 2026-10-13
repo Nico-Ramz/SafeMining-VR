@@ -6,8 +6,15 @@ import {
   CoordinatorDashboardDTO,
 } from "../types/dashboard.types";
 
+function validateDateRange(startDate?: string, endDate?: string): void {
+  if (startDate && endDate && startDate > endDate) {
+    throw new Error("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+  }
+}
+
 function buildQueryString(params?: DashboardFilterParams): string {
   if (!params) return "";
+  validateDateRange(params.startDate, params.endDate);
   const searchParams = new URLSearchParams();
   if (params.startDate) searchParams.append("startDate", params.startDate);
   if (params.endDate) searchParams.append("endDate", params.endDate);

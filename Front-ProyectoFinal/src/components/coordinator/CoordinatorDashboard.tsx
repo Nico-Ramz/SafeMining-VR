@@ -19,19 +19,42 @@ import { PageHeader, StatCard, StatusBadge, ProgressBar, colors, Card, Avatar } 
 import { useAuth } from "../../contexts/AuthContext";
 import { DashboardService } from "../../services/DashboardService";
 import { CoordinatorDashboardDTO } from "../../types/dashboard.types";
+import { notify } from "../../shared/utils/notification";
+import { getDefaultDateRange } from "../../shared/utils/dateFilters";
 
 const PIE_COLORS = ["#10B981", "#3B82F6", "#F59E0B", "#EF4444", "#8B5CF6"];
 
 export function CoordinatorDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [startDate, setStartDate] = useState<string>("");
-  const [endDate, setEndDate] = useState<string>("");
+  const { startDate: defaultStart, endDate: defaultEnd } = getDefaultDateRange();
+  const [startDate, setStartDate] = useState<string>(defaultStart);
+  const [endDate, setEndDate] = useState<string>(defaultEnd);
   const [data, setData] = useState<CoordinatorDashboardDTO | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
+  const isDateRangeInvalid = Boolean(startDate && endDate && startDate > endDate);
+
+  const handleStartDateChange = (val: string) => {
+    setStartDate(val);
+    if (endDate && val && val > endDate) {
+      notify.warning("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+    }
+  };
+
+  const handleEndDateChange = (val: string) => {
+    setEndDate(val);
+    if (startDate && val && val < startDate) {
+      notify.warning("La fecha 'Hasta' no puede ser anterior a la fecha 'Desde'.");
+    }
+  };
+
   const fetchDashboardData = useCallback(async () => {
+    if (startDate && endDate && startDate > endDate) {
+      setError("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+      return;
+    }
     try {
       setLoading(true);
       setError(null);
@@ -111,13 +134,16 @@ export function CoordinatorDashboard() {
           type="date"
           size="small"
           value={startDate}
-          onChange={(e) => setStartDate(e.target.value)}
+          onChange={(e) => handleStartDateChange(e.target.value)}
+          inputProps={{ max: endDate || undefined }}
+          error={isDateRangeInvalid}
+          helperText={isDateRangeInvalid ? "No puede ser posterior a Hasta" : undefined}
           InputLabelProps={{ shrink: true }}
           sx={{
             minWidth: 180,
             "& .MuiOutlinedInput-root": { borderRadius: "0.5rem", backgroundColor: colors.white, color: colors.textPrimary },
-            "& .MuiOutlinedInput-notchedOutline": { borderColor: colors.border },
-            "& .MuiInputLabel-root": { color: colors.textSecondary },
+            "& .MuiOutlinedInput-notchedOutline": { borderColor: isDateRangeInvalid ? colors.error : colors.border },
+            "& .MuiInputLabel-root": { color: isDateRangeInvalid ? colors.error : colors.textSecondary },
           }}
         />
         <TextField
@@ -125,26 +151,29 @@ export function CoordinatorDashboard() {
           type="date"
           size="small"
           value={endDate}
-          onChange={(e) => setEndDate(e.target.value)}
+          onChange={(e) => handleEndDateChange(e.target.value)}
+          inputProps={{ min: startDate || undefined }}
+          error={isDateRangeInvalid}
+          helperText={isDateRangeInvalid ? "No puede ser anterior a Desde" : undefined}
           InputLabelProps={{ shrink: true }}
           sx={{
             minWidth: 180,
             "& .MuiOutlinedInput-root": { borderRadius: "0.5rem", backgroundColor: colors.white, color: colors.textPrimary },
-            "& .MuiOutlinedInput-notchedOutline": { borderColor: colors.border },
-            "& .MuiInputLabel-root": { color: colors.textSecondary },
+            "& .MuiOutlinedInput-notchedOutline": { borderColor: isDateRangeInvalid ? colors.error : colors.border },
+            "& .MuiInputLabel-root": { color: isDateRangeInvalid ? colors.error : colors.textSecondary },
           }}
         />
-        {(startDate || endDate) && (
+        {(startDate !== defaultStart || endDate !== defaultEnd) && (
           <Button
             size="small"
             variant="text"
             onClick={() => {
-              setStartDate("");
-              setEndDate("");
+              setStartDate(defaultStart);
+              setEndDate(defaultEnd);
             }}
             sx={{ textTransform: "none", color: colors.textSecondary }}
           >
-            Limpiar filtros
+            Restablecer período por defecto
           </Button>
         )}
       </div>

@@ -33,6 +33,8 @@ import {
 } from "../../types/reportes.types";
 import { IEmpresa } from "../../types/empresa.types";
 
+import { getDefaultDateRange } from "../../shared/utils/dateFilters";
+
 const CATEGORIAS_PREDEFINIDAS = [
   "Seguridad Minera",
   "Evacuación de Incendios",
@@ -44,14 +46,15 @@ const CATEGORIAS_PREDEFINIDAS = [
 ];
 
 export function GlobalReports() {
+  const { startDate: defaultStart, endDate: defaultEnd } = getDefaultDateRange();
   const [reporte, setReporte] = useState<ReporteGlobalDTO | null>(null);
   const [empresas, setEmpresas] = useState<IEmpresa[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Filters state
-  const [fechaInicio, setFechaInicio] = useState("");
-  const [fechaFin, setFechaFin] = useState("");
+  const [fechaInicio, setFechaInicio] = useState(defaultStart);
+  const [fechaFin, setFechaFin] = useState(defaultEnd);
   const [empresaId, setEmpresaId] = useState<string>("");
   const [categoria, setCategoria] = useState<string>("");
 
@@ -66,6 +69,22 @@ export function GlobalReports() {
       .catch((err) => console.error("Error al cargar empresas:", err));
   }, []);
 
+  const isDateRangeInvalid = Boolean(fechaInicio && fechaFin && fechaInicio > fechaFin);
+
+  const handleFechaInicioChange = (val: string) => {
+    setFechaInicio(val);
+    if (fechaFin && val && val > fechaFin) {
+      notify.warning("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+    }
+  };
+
+  const handleFechaFinChange = (val: string) => {
+    setFechaFin(val);
+    if (fechaInicio && val && val < fechaInicio) {
+      notify.warning("La fecha 'Hasta' no puede ser anterior a la fecha 'Desde'.");
+    }
+  };
+
   const activeFilters = useMemo<ReportesFilterParams>(() => {
     const filters: ReportesFilterParams = {};
     if (fechaInicio) filters.fechaInicio = fechaInicio;
@@ -76,6 +95,10 @@ export function GlobalReports() {
   }, [fechaInicio, fechaFin, empresaId, categoria]);
 
   const fetchGlobalData = useCallback(async (filtersToApply?: ReportesFilterParams) => {
+    if (filtersToApply?.fechaInicio && filtersToApply?.fechaFin && filtersToApply.fechaInicio > filtersToApply.fechaFin) {
+      setError("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -95,19 +118,30 @@ export function GlobalReports() {
   }, [fetchGlobalData]);
 
   const handleApplyFilters = () => {
+    if (isDateRangeInvalid) {
+      notify.warning("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+      return;
+    }
     fetchGlobalData(activeFilters);
   };
 
   const handleResetFilters = () => {
-    setFechaInicio("");
-    setFechaFin("");
+    setFechaInicio(defaultStart);
+    setFechaFin(defaultEnd);
     setEmpresaId("");
     setCategoria("");
-    fetchGlobalData({});
+    fetchGlobalData({
+      fechaInicio: defaultStart,
+      fechaFin: defaultEnd,
+    });
   };
 
   // Export handler
   const handleExport = async (format: "csv" | "pdf") => {
+    if (isDateRangeInvalid) {
+      notify.warning("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+      return;
+    }
     const isCsv = format === "csv";
     if (isCsv) setExportingCsv(true);
     else setExportingPdf(true);
@@ -185,29 +219,31 @@ export function GlobalReports() {
       >
         {/* Date From */}
         <div className="flex flex-col gap-1 min-w-[140px]">
-          <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: colors.textSecondary }}>
+          <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: isDateRangeInvalid ? colors.error : colors.textSecondary }}>
             Desde
           </label>
           <input
             type="date"
             value={fechaInicio}
-            onChange={(e) => setFechaInicio(e.target.value)}
-            className="px-3 py-1.5 rounded-lg border text-sm outline-none bg-card"
-            style={{ borderColor: colors.border, color: colors.textPrimary }}
+            max={fechaFin || undefined}
+            onChange={(e) => handleFechaInicioChange(e.target.value)}
+            className={`px-3 py-1.5 rounded-lg border text-sm outline-none bg-card ${isDateRangeInvalid ? "border-red-500 ring-1 ring-red-500" : ""}`}
+            style={{ borderColor: isDateRangeInvalid ? colors.error : colors.border, color: colors.textPrimary }}
           />
         </div>
 
         {/* Date To */}
         <div className="flex flex-col gap-1 min-w-[140px]">
-          <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: colors.textSecondary }}>
+          <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: isDateRangeInvalid ? colors.error : colors.textSecondary }}>
             Hasta
           </label>
           <input
             type="date"
             value={fechaFin}
-            onChange={(e) => setFechaFin(e.target.value)}
-            className="px-3 py-1.5 rounded-lg border text-sm outline-none bg-card"
-            style={{ borderColor: colors.border, color: colors.textPrimary }}
+            min={fechaInicio || undefined}
+            onChange={(e) => handleFechaFinChange(e.target.value)}
+            className={`px-3 py-1.5 rounded-lg border text-sm outline-none bg-card ${isDateRangeInvalid ? "border-red-500 ring-1 ring-red-500" : ""}`}
+            style={{ borderColor: isDateRangeInvalid ? colors.error : colors.border, color: colors.textPrimary }}
           />
         </div>
 

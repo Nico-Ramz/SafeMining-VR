@@ -20,7 +20,7 @@ import { SimulationRunner } from "../components/employee/SimulationRunner";
 import { SimulationResults } from "../components/employee/SimulationResults";
 
 function AppRoutes() {
-  const { isAuthenticated, currentRole } = useAuth();
+  const { isAuthenticated, currentRole, loading } = useAuth();
   const queryClient = useQueryClient();
   const location = useLocation();
 
@@ -39,6 +39,14 @@ function AppRoutes() {
   useEffect(() => {
     setRefreshKey(0);
   }, [location.pathname]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-background">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return (

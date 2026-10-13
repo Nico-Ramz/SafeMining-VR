@@ -17,8 +17,10 @@ import { notify } from "../../shared/utils/notification";
 import { PageHeader, StatusBadge, ProgressBar, colors, Card, Avatar, EmptyState, OutlinedBtn } from "../shared";
 import { ReportesService } from "../../services/ReportesService";
 import { ReporteEmpleadoDTO, ReporteProgramaDTO } from "../../types/reportes.types";
+import { getDefaultDateRange } from "../../shared/utils/dateFilters";
 
 export function CompanyReports() {
+  const { startDate: defaultStart, endDate: defaultEnd } = getDefaultDateRange();
   const [activeTab, setActiveTab] = useState<"employee" | "program">("employee");
   const [empleados, setEmpleados] = useState<ReporteEmpleadoDTO[]>([]);
   const [programas, setProgramas] = useState<ReporteProgramaDTO[]>([]);
@@ -28,6 +30,26 @@ export function CompanyReports() {
   // Filters & Search
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [startDate, setStartDate] = useState(defaultStart);
+  const [endDate, setEndDate] = useState(defaultEnd);
+
+  const isDateRangeInvalid = Boolean(startDate && endDate && startDate > endDate);
+
+  const handleStartDateChange = (val: string) => {
+    setStartDate(val);
+    setCurrentPage(1);
+    if (endDate && val && val > endDate) {
+      notify.warning("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+    }
+  };
+
+  const handleEndDateChange = (val: string) => {
+    setEndDate(val);
+    setCurrentPage(1);
+    if (startDate && val && val < startDate) {
+      notify.warning("La fecha 'Hasta' no puede ser anterior a la fecha 'Desde'.");
+    }
+  };
 
   // Export states
   const [exportingCsv, setExportingCsv] = useState(false);
@@ -76,6 +98,10 @@ export function CompanyReports() {
 
   // Export handler
   const handleExport = async (format: "csv" | "pdf") => {
+    if (isDateRangeInvalid) {
+      notify.warning("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+      return;
+    }
     const isCsv = format === "csv";
     if (isCsv) setExportingCsv(true);
     else setExportingPdf(true);
@@ -121,9 +147,16 @@ export function CompanyReports() {
         statusFilter === "ALL" ||
         e.estadoPrograma?.toUpperCase() === statusFilter.toUpperCase();
 
-      return matchSearch && matchStatus;
+      let matchDate = true;
+      if (!isDateRangeInvalid) {
+        const actDate = e.ultimaActividad ? e.ultimaActividad.slice(0, 10) : "";
+        if (startDate && (!actDate || actDate < startDate)) matchDate = false;
+        if (endDate && (!actDate || actDate > endDate)) matchDate = false;
+      }
+
+      return matchSearch && matchStatus && matchDate;
     });
-  }, [empleados, searchTerm, statusFilter]);
+  }, [empleados, searchTerm, statusFilter, startDate, endDate, isDateRangeInvalid]);
 
   const filteredProgramas = useMemo(() => {
     return programas.filter((p) => {
@@ -137,9 +170,15 @@ export function CompanyReports() {
         statusFilter === "ALL" ||
         p.estado?.toUpperCase() === statusFilter.toUpperCase();
 
-      return matchSearch && matchStatus;
+      let matchDate = true;
+      if (!isDateRangeInvalid) {
+        if (startDate && p.fechaFinEstimada && p.fechaFinEstimada < startDate) matchDate = false;
+        if (endDate && p.fechaInicio && p.fechaInicio > endDate) matchDate = false;
+      }
+
+      return matchSearch && matchStatus && matchDate;
     });
-  }, [programas, searchTerm, statusFilter]);
+  }, [programas, searchTerm, statusFilter, startDate, endDate, isDateRangeInvalid]);
 
   // Pagination calculation
   const totalItems = activeTab === "employee" ? filteredEmpleados.length : filteredProgramas.length;
@@ -155,31 +194,31 @@ export function CompanyReports() {
     return filteredProgramas.slice(start, start + pageSize);
   }, [filteredProgramas, currentPage, pageSize]);
 
-  // Dynamic KPI calculations from loaded data
+  // Dynamic KPI calculations from loaded data (calculadas sobre el período y filtros activos)
   const employeeStats = useMemo(() => {
-    const total = empleados.length;
+    const total = filteredEmpleados.length;
     const avgProg = total > 0
-      ? Math.round(empleados.reduce((acc, e) => acc + (e.progresoPorcentaje || 0), 0) / total)
+      ? Math.round(filteredEmpleados.reduce((acc, e) => acc + (e.progresoPorcentaje || 0), 0) / total)
       : 0;
-    const totalSim = empleados.reduce((acc, e) => acc + (e.simulacionesAprobadas || 0), 0);
-    const rated = empleados.filter((e) => e.notaFinal != null);
+    const totalSim = filteredEmpleados.reduce((acc, e) => acc + (e.simulacionesAprobadas || 0), 0);
+    const rated = filteredEmpleados.filter((e) => e.notaFinal != null);
     const avgScore = rated.length > 0
       ? (rated.reduce((acc, e) => acc + (e.notaFinal || 0), 0) / rated.length).toFixed(1)
       : "-";
 
     return { total, avgProg, totalSim, avgScore };
-  }, [empleados]);
+  }, [filteredEmpleados]);
 
   const programStats = useMemo(() => {
-    const total = programas.length;
-    const inscriptos = programas.reduce((acc, p) => acc + (p.totalInscriptos || 0), 0);
-    const completados = programas.reduce((acc, p) => acc + (p.totalCompletados || 0), 0);
+    const total = filteredProgramas.length;
+    const inscriptos = filteredProgramas.reduce((acc, p) => acc + (p.totalInscriptos || 0), 0);
+    const completados = filteredProgramas.reduce((acc, p) => acc + (p.totalCompletados || 0), 0);
     const avgCompRate = total > 0
-      ? (programas.reduce((acc, p) => acc + (p.tasaCompletitud || 0), 0) / total).toFixed(1)
+      ? (filteredProgramas.reduce((acc, p) => acc + (p.tasaCompletitud || 0), 0) / total).toFixed(1)
       : "0";
 
     return { total, inscriptos, completados, avgCompRate };
-  }, [programas]);
+  }, [filteredProgramas]);
 
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return "-";
@@ -370,6 +409,45 @@ export function CompanyReports() {
               )}
             </select>
           </div>
+
+          {/* Date Range Filters */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: isDateRangeInvalid ? colors.error : colors.textSecondary }}>Desde</span>
+            <input
+              type="date"
+              value={startDate}
+              max={endDate || undefined}
+              onChange={(e) => handleStartDateChange(e.target.value)}
+              className={`px-3 py-1.5 rounded-lg border text-sm outline-none bg-card ${isDateRangeInvalid ? "border-red-500 ring-1 ring-red-500" : ""}`}
+              style={{ borderColor: isDateRangeInvalid ? colors.error : colors.border, color: colors.textPrimary }}
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: isDateRangeInvalid ? colors.error : colors.textSecondary }}>Hasta</span>
+            <input
+              type="date"
+              value={endDate}
+              min={startDate || undefined}
+              onChange={(e) => handleEndDateChange(e.target.value)}
+              className={`px-3 py-1.5 rounded-lg border text-sm outline-none bg-card ${isDateRangeInvalid ? "border-red-500 ring-1 ring-red-500" : ""}`}
+              style={{ borderColor: isDateRangeInvalid ? colors.error : colors.border, color: colors.textPrimary }}
+            />
+          </div>
+
+          {(startDate !== defaultStart || endDate !== defaultEnd) && (
+            <button
+              onClick={() => {
+                setStartDate(defaultStart);
+                setEndDate(defaultEnd);
+                setCurrentPage(1);
+              }}
+              className="text-xs underline transition-colors hover:text-primary cursor-pointer"
+              style={{ color: colors.textSecondary }}
+            >
+              Restablecer período por defecto
+            </button>
+          )}
         </div>
       </div>
 

@@ -14,8 +14,15 @@ export interface AuditRecordDto {
   newValue?: string;
 }
 
+function validateDateRange(from?: string, to?: string): void {
+  if (from && to && from > to) {
+    throw new Error("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+  }
+}
+
 export const AuditoriaService = {
   getHistorial: async (from?: string, to?: string, eventType?: string, entityType?: string, responsible?: string): Promise<AuditRecordDto[]> => {
+    validateDateRange(from, to);
     const params = new URLSearchParams();
     if (from) params.append('from', from);
     if (to) params.append('to', to);

@@ -6,8 +6,18 @@ import {
   ReportesFilterParams,
 } from '../types/reportes.types';
 
+function validateDateRange(fechaInicio?: string, fechaFin?: string): void {
+  if (fechaInicio && fechaFin && fechaInicio > fechaFin) {
+    throw new Error("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+  }
+}
+
 function buildQueryString(params?: Record<string, string | number | undefined | null>): string {
   if (!params) return '';
+  validateDateRange(
+    typeof params.fechaInicio === 'string' ? params.fechaInicio : undefined,
+    typeof params.fechaFin === 'string' ? params.fechaFin : undefined
+  );
   const searchParams = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== '') {

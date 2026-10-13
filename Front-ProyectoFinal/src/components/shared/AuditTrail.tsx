@@ -4,6 +4,8 @@ import { Download, Eye, Search, SlidersHorizontal, RotateCcw } from "lucide-reac
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, PageHeader, colors, OutlinedBtn } from "./index";
 import { AuditDetailModal } from "./AuditDetailModal";
+import { notify } from "../../shared/utils/notification";
+import { getDefaultDateRange } from "../../shared/utils/dateFilters";
 
 type AuditEventType = "ALTA" | "MODIFICACION" | "BAJA_LOGICA" | "ASIGNACION" | "REVOCACION" | "CLONACION" | "VERSIONADO" | "BLOQUEO" | "DESBLOQUEO" | "CIERRE";
 type EntityType = "Usuario" | "Rol" | "Permiso" | "Empresa" | "Simulación VR" | "Programa" | "Examen" | "Pregunta" | "Configuración" | "Sesión" | "Cuenta";
@@ -31,18 +33,35 @@ const formatDate = (value: string) => new Intl.DateTimeFormat("es-CL", { dateSty
 
 export function AuditTrail() {
   const { user } = useAuth();
+  const { startDate: defaultFrom, endDate: defaultTo } = getDefaultDateRange();
   const isCompanyAdmin = user?.role === "company";
   const companyScope = user?.company ?? "Minera Andina S.A.";
   const [eventType, setEventType] = useState(all);
   const [entityType, setEntityType] = useState(all);
   const [company, setCompany] = useState(isCompanyAdmin ? companyScope : all);
   const [responsible, setResponsible] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [from, setFrom] = useState(defaultFrom);
+  const [to, setTo] = useState(defaultTo);
   const [query, setQuery] = useState("");
   
   const [records, setRecords] = useState<AuditRecord[]>([]);
   const [loading, setLoading] = useState(true);
+
+  const isDateRangeInvalid = Boolean(from && to && from > to);
+
+  const handleFromChange = (val: string) => {
+    setFrom(val);
+    if (to && val && val > to) {
+      notify.warning("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+    }
+  };
+
+  const handleToChange = (val: string) => {
+    setTo(val);
+    if (from && val && val < from) {
+      notify.warning("La fecha 'Hasta' no puede ser anterior a la fecha 'Desde'.");
+    }
+  };
 
   const [details, setDetails] = useState<Record<string, { attribute: string; previousValue: string; newValue: string } | null>>({});
   const [loadingDetails, setLoadingDetails] = useState<Record<string, boolean>>({});
@@ -68,6 +87,10 @@ export function AuditTrail() {
   };
 
   useEffect(() => {
+    if (from && to && from > to) {
+      notify.warning("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+      return;
+    }
     setLoading(true);
     AuditoriaService.getHistorial(from, to, eventType, entityType, responsible)
       .then((data) => {
@@ -76,6 +99,7 @@ export function AuditTrail() {
       })
       .catch((error) => {
         console.error("Error cargando datos:", error);
+        notify.error(error, "Error al cargar registros de auditoría");
         setLoading(false);
       });
   }, [from, to, eventType, entityType, responsible]);
@@ -91,6 +115,10 @@ export function AuditTrail() {
   }), [records, company, companyScope, entityType, eventType, isCompanyAdmin, query, responsible]);
 
   const exportCsv = () => {
+    if (isDateRangeInvalid) {
+      notify.warning("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+      return;
+    }
     const header = ["ID", "Fecha", "Tipo", "Entidad", "Nombre", "Empresa", "Responsable", "Detalle"];
     const rows = visibleRecords.map((r) => [r.id, formatDate(r.date), r.eventType, r.entityType, r.entityName, r.company, r.responsible, r.detail]);
     const csv = [header, ...rows].map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -110,8 +138,8 @@ export function AuditTrail() {
     setEntityType(all);
     setCompany(isCompanyAdmin ? companyScope : all);
     setResponsible("");
-    setFrom("");
-    setTo("");
+    setFrom(defaultFrom);
+    setTo(defaultTo);
     setQuery("");
   };
 
@@ -138,8 +166,8 @@ export function AuditTrail() {
           <FilterSelect label="Entidad afectada" value={entityType} onChange={setEntityType} options={entityTypes} />
           <FilterSelect label="Empresa" value={company} onChange={setCompany} options={isCompanyAdmin ? [companyScope] : companies} disabled={isCompanyAdmin} />
           <FilterInput label="Usuario responsable" value={responsible} onChange={setResponsible} placeholder="Ej. Carlos" />
-          <FilterInput label="Desde" type="date" value={from} onChange={setFrom} />
-          <FilterInput label="Hasta" type="date" value={to} onChange={setTo} />
+          <FilterInput label="Desde" type="date" value={from} onChange={handleFromChange} max={to || undefined} error={isDateRangeInvalid} />
+          <FilterInput label="Hasta" type="date" value={to} onChange={handleToChange} min={from || undefined} error={isDateRangeInvalid} />
         </div>
         <div className="mt-4 flex items-center gap-3 rounded-xl border p-2.5 bg-muted/20" style={{ borderColor: colors.border }}>
           <Search size={18} style={{ color: colors.textSecondary }} />
@@ -230,17 +258,39 @@ function FilterSelect({ label, value, onChange, options, disabled }: { label: st
   );
 }
 
-function FilterInput({ label, value, onChange, placeholder, type = "text" }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string }) {
+function FilterInput({
+  label,
+  value,
+  onChange,
+  placeholder,
+  type = "text",
+  min,
+  max,
+  error,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  type?: string;
+  min?: string;
+  max?: string;
+  error?: boolean;
+}) {
   return (
     <label className="space-y-1 text-sm block">
-      <span className="font-medium text-xs uppercase tracking-wider" style={{ color: colors.textSecondary }}>{label}</span>
+      <span className="font-medium text-xs uppercase tracking-wider" style={{ color: error ? colors.error : colors.textSecondary }}>
+        {label}
+      </span>
       <input
         type={type}
         value={value}
+        min={min}
+        max={max}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-lg border bg-card px-3 py-2 text-sm outline-none transition"
-        style={{ borderColor: colors.border, color: colors.textPrimary }}
+        className={`w-full rounded-lg border bg-card px-3 py-2 text-sm outline-none transition ${error ? "border-red-500 ring-1 ring-red-500" : ""}`}
+        style={{ borderColor: error ? colors.error : colors.border, color: colors.textPrimary }}
       />
     </label>
   );

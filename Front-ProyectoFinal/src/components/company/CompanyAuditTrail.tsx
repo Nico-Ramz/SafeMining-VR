@@ -4,13 +4,17 @@ import { useAuth } from "../../contexts/AuthContext";
 import { Card, PageHeader, OutlinedBtn, colors } from "../shared";
 import { AuditoriaService, AuditRecordDto } from "../../services/AuditoriaService";
 import { AuditDetailModal } from "../shared/AuditDetailModal";
+import { notify } from "../../shared/utils/notification";
+import { getDefaultDateRange } from "../../shared/utils/dateFilters";
 
 const all = "Todos";
 const eventTypes = [all, "ALTA", "MODIFICACION", "BAJA_LOGICA", "ASIGNACION", "REVOCACION", "CLONACION", "VERSIONADO", "BLOQUEO", "DESBLOQUEO", "CIERRE"];
+const entityTypesList = [all, "Usuario", "Rol", "Permiso", "Examen", "Pregunta", "Programa", "Programa Examen", "Programa Capacitación", "Coordinador", "Capacitado"];
 
 const formatDate = (value: string) => new Intl.DateTimeFormat("es-CL", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 
 export function CompanyAuditTrail() {
+  const { startDate: defaultFrom, endDate: defaultTo } = getDefaultDateRange();
   const [records, setRecords] = useState<AuditRecordDto[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -44,11 +48,31 @@ export function CompanyAuditTrail() {
   const [entityType, setEntityType] = useState(all);
   const [company, setCompany] = useState(isCompanyAdmin ? companyScope : all);
   const [responsible, setResponsible] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [from, setFrom] = useState(defaultFrom);
+  const [to, setTo] = useState(defaultTo);
   const [query, setQuery] = useState("");
 
+  const isDateRangeInvalid = Boolean(from && to && from > to);
+
+  const handleFromChange = (val: string) => {
+    setFrom(val);
+    if (to && val && val > to) {
+      notify.warning("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+    }
+  };
+
+  const handleToChange = (val: string) => {
+    setTo(val);
+    if (from && val && val < from) {
+      notify.warning("La fecha 'Hasta' no puede ser anterior a la fecha 'Desde'.");
+    }
+  };
+
   useEffect(() => {
+    if (from && to && from > to) {
+      notify.warning("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+      return;
+    }
     setLoading(true);
     AuditoriaService.getHistorial(from, to, eventType, entityType, responsible)
       .then((data) => {
@@ -57,6 +81,7 @@ export function CompanyAuditTrail() {
       })
       .catch((err) => {
         console.error("Error loading audit records:", err);
+        notify.error(err, "Error al cargar registros de auditoría");
         setLoading(false);
       });
   }, [from, to, eventType, entityType, responsible]);
@@ -76,6 +101,10 @@ export function CompanyAuditTrail() {
   }), [records, company, entityType, eventType, isCompanyAdmin, query, responsible]);
 
   const exportCsv = () => {
+    if (isDateRangeInvalid) {
+      notify.warning("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+      return;
+    }
     const header = ["ID", "Fecha", "Tipo", "Entidad", "Nombre", "Responsable", "Detalle"];
     const rows = visibleRecords.map((r) => [r.id, formatDate(r.date), r.eventType, r.entityType, r.entityName, r.responsible, r.detail]);
     const csv = [header, ...rows].map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -93,8 +122,8 @@ export function CompanyAuditTrail() {
     setEntityType(all);
     setCompany(isCompanyAdmin ? companyScope : all);
     setResponsible("");
-    setFrom("");
-    setTo("");
+    setFrom(defaultFrom);
+    setTo(defaultTo);
     setQuery("");
   };
 
@@ -120,10 +149,10 @@ export function CompanyAuditTrail() {
         </div>
         
         <FilterSelect label="Evento" value={eventType} onChange={setEventType} options={eventTypes} />
-        <FilterSelect label="Entidad" value={entityType} onChange={setEntityType} options={uniqueEntityTypes} />
+        <FilterSelect label="Entidad" value={entityType} onChange={setEntityType} options={entityTypesList} />
         <FilterInput label="Resp." value={responsible} onChange={setResponsible} placeholder="Ej. Carlos" />
-        <FilterInput label="Desde" type="date" value={from} onChange={setFrom} />
-        <FilterInput label="Hasta" type="date" value={to} onChange={setTo} />
+        <FilterInput label="Desde" type="date" value={from} onChange={handleFromChange} max={to || undefined} error={isDateRangeInvalid} />
+        <FilterInput label="Hasta" type="date" value={to} onChange={handleToChange} min={from || undefined} error={isDateRangeInvalid} />
 
         <OutlinedBtn onClick={clearFilters} className="py-2 px-3 h-[38px]">
           <RotateCcw size={14} /> Limpiar
@@ -203,17 +232,19 @@ function FilterSelect({ label, value, onChange, options, disabled }: { label: st
   );
 }
 
-function FilterInput({ label, value, onChange, placeholder, type = "text" }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string }) {
+function FilterInput({ label, value, onChange, placeholder, type = "text", min, max, error }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string; min?: string; max?: string; error?: boolean }) {
   return (
     <div className="flex flex-col gap-1.5 w-full sm:w-auto min-w-[130px]">
-      <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: colors.textSecondary }}>{label}</label>
+      <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: error ? colors.error : colors.textSecondary }}>{label}</label>
       <input
         type={type}
         value={value}
+        min={min}
+        max={max}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="px-3 py-2 rounded-lg border text-sm outline-none transition-colors bg-card"
-        style={{ borderColor: colors.border, color: colors.textPrimary }}
+        className={`px-3 py-2 rounded-lg border text-sm outline-none transition-colors bg-card ${error ? "border-red-500 ring-1 ring-red-500" : ""}`}
+        style={{ borderColor: error ? colors.error : colors.border, color: colors.textPrimary }}
       />
     </div>
   );
