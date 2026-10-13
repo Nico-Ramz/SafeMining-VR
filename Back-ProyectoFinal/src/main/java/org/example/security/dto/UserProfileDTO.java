@@ -21,4 +21,6 @@ public class UserProfileDTO {
     private String empresa;
     private Long empresaId;
     private List<String> roles;
+    private String firmaDigital;
+    private String cargoFirmante;
 }

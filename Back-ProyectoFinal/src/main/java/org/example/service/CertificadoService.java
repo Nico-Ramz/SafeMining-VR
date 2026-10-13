@@ -17,11 +17,21 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import org.example.dto.PlantillaCertificadoDTO;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import com.lowagie.text.Document;
+import com.lowagie.text.Rectangle;
+import com.lowagie.text.Image;
+import com.lowagie.text.pdf.BaseFont;
+import com.lowagie.text.pdf.PdfContentByte;
+import com.lowagie.text.pdf.PdfWriter;
+import java.awt.Color;
 
 @Slf4j
 @Service
@@ -32,6 +42,8 @@ public class CertificadoService {
     private final CapacitadoProgramaRepository capacitadoProgramaRepository;
     private final CapacitadoRepository capacitadoRepository;
     private final UserRepository userRepository;
+    private final PlantillaCertificadoService plantillaCertificadoService;
+    private final org.example.repository.CertificadoRepository certificadoRepository;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("d MMM, yyyy", Locale.forLanguageTag("es-ES"));
 
@@ -58,26 +70,7 @@ public class CertificadoService {
                             ? p.getEmpresa().getRazonSocialEmpresa()
                             : (currentUser.getEmpresa() != null ? currentUser.getEmpresa().getRazonSocialEmpresa() : "SafeMining VR");
 
-                    String coordinadorNombre = p.getCoordinadorProgramas() != null ? p.getCoordinadorProgramas().stream()
-                            .filter(cprog -> cprog.getFechaBajaCP() == null && cprog.getCoordinador() != null)
-                            .map(cprog -> {
-                                Coordinador coord = cprog.getCoordinador();
-                                String nom = coord.getNombreCoordinador() != null ? coord.getNombreCoordinador().trim() : "";
-                                if (nom.toLowerCase().endsWith(" coordinador")) {
-                                    nom = nom.substring(0, nom.length() - 12).trim();
-                                }
-                                if ("Coordinador".equalsIgnoreCase(nom)) nom = "";
-                                String ape = (coord.getApellidoCoordinador() != null && !coord.getApellidoCoordinador().isBlank() && !"Coordinador".equalsIgnoreCase(coord.getApellidoCoordinador()))
-                                        ? coord.getApellidoCoordinador().trim() : "";
-                                String full = (nom + (ape.isEmpty() ? "" : " " + ape)).trim();
-                                if (full.isEmpty() && coord.getUsuario() != null) {
-                                    full = coord.getUsuario().getUsername();
-                                }
-                                return full;
-                            })
-                            .filter(s -> !s.isEmpty())
-                            .findFirst()
-                            .orElse("Sin asignar") : "Sin asignar";
+                    String coordinadorNombre = obtenerNombresCoordinadores(p);
 
                     String fechaFinStr = cp.getFechaFinCapacitadoP() != null
                             ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER)
@@ -108,7 +101,7 @@ public class CertificadoService {
         return certificados;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public byte[] generarCertificadoPDF(Long programaId, Long capacitadoId, Authentication authentication) {
         Programa programa = programaRepository.findById(programaId)
                 .orElseThrow(() -> new IllegalArgumentException("Programa no encontrado con ID: " + programaId));
@@ -127,12 +120,8 @@ public class CertificadoService {
         AppUser currentUser = getCurrentUser(authentication);
         Capacitado c = cp.getCapacitado();
         String nom = c.getNombreCapacitado() != null ? c.getNombreCapacitado().trim() : "";
-        if (nom.toLowerCase().endsWith(" empleado")) {
-            nom = nom.substring(0, nom.length() - 9).trim();
-        }
-        if (nom.toLowerCase().endsWith(" coordinador")) {
-            nom = nom.substring(0, nom.length() - 12).trim();
-        }
+        if (nom.toLowerCase().endsWith(" empleado")) nom = nom.substring(0, nom.length() - 9).trim();
+        if (nom.toLowerCase().endsWith(" coordinador")) nom = nom.substring(0, nom.length() - 12).trim();
         if ("Empleado".equalsIgnoreCase(nom)) nom = "";
 
         String ape = (c.getApellidoCapacitado() != null && !c.getApellidoCapacitado().isBlank()
@@ -152,206 +141,613 @@ public class CertificadoService {
                 ? programa.getEmpresa().getRazonSocialEmpresa() : "SafeMining VR";
         String fecha = cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : LocalDate.now().format(DATE_FORMATTER);
         Float nota = cp.getNotaFinalCapacitadoP() != null ? cp.getNotaFinalCapacitadoP() : 100.0f;
-        String coordinador = programa.getCoordinadorProgramas() != null ? programa.getCoordinadorProgramas().stream()
-                .filter(cprog -> cprog.getFechaBajaCP() == null && cprog.getCoordinador() != null)
-                .map(cprog -> {
-                    Coordinador coord = cprog.getCoordinador();
-                    String nomCoord = coord.getNombreCoordinador() != null ? coord.getNombreCoordinador().trim() : "";
-                    if (nomCoord.toLowerCase().endsWith(" coordinador")) {
-                        nomCoord = nomCoord.substring(0, nomCoord.length() - 12).trim();
-                    }
-                    if ("Coordinador".equalsIgnoreCase(nomCoord)) nomCoord = "";
-                    String apeCoord = (coord.getApellidoCoordinador() != null && !coord.getApellidoCoordinador().isBlank()
-                            && !"Coordinador".equalsIgnoreCase(coord.getApellidoCoordinador().trim()))
-                            ? coord.getApellidoCoordinador().trim() : "";
-                    String completoCoord = (nomCoord + (apeCoord.isEmpty() ? "" : " " + apeCoord)).trim();
-                    if (completoCoord.isEmpty() && coord.getUsuario() != null) {
-                        completoCoord = coord.getUsuario().getUsername();
-                    }
-                    return completoCoord.isEmpty() ? "Sin asignar" : completoCoord;
-                })
-                .findFirst()
-                .orElse("Sin asignar") : "Sin asignar";
+        Coordinador coordFirmante = extraerCoordinadorFirmante(programa);
+        String textoCoordinadores = obtenerNombresCoordinadores(programa);
 
         log.info("HU-103 Auditoría: Evento DESCARGA_CERTIFICADO ejecutado por usuario [{}] para empleado [{}] en programa [{}]",
                 currentUser.getUsername(), nombreEmpleado, nombrePrograma);
 
-        return buildPdfCertificate(nombreEmpleado, nombrePrograma, nombreEmpresa, fecha, nota, coordinador, cp.getIdCapacitadoPrograma());
+        // PATRÓN 1: Si ya existe el certificado inmutable emitido previamente en disco, devolverlo siempre
+        Optional<org.example.entity.Certificado> optCert = certificadoRepository
+                .findByCapacitadoProgramaIdCapacitadoPrograma(cp.getIdCapacitadoPrograma());
+
+        if (optCert.isPresent()) {
+            org.example.entity.Certificado cert = optCert.get();
+            if (cert.getRutaArchivoPdf() != null) {
+                java.io.File file = new java.io.File(cert.getRutaArchivoPdf());
+                if (file.exists()) {
+                    try {
+                        return java.nio.file.Files.readAllBytes(file.toPath());
+                    } catch (java.io.IOException e) {
+                        log.warn("Error al leer archivo físico de certificado [{}], se regenerará", cert.getRutaArchivoPdf());
+                    }
+                }
+            }
+        }
+
+        // Si no existía registro o archivo físico, emitir formalmente y persistir
+        try {
+            org.example.entity.Certificado nuevoCert = emitirCertificadoParaCapacitadoPrograma(cp);
+            if (nuevoCert != null && nuevoCert.getRutaArchivoPdf() != null) {
+                java.io.File file = new java.io.File(nuevoCert.getRutaArchivoPdf());
+                if (file.exists()) {
+                    return java.nio.file.Files.readAllBytes(file.toPath());
+                }
+            }
+        } catch (Exception e) {
+            log.warn("No se pudo persistir el certificado inmutable en BD/disco ({}), generando en memoria", e.getMessage());
+        }
+
+        Long empresaId = (programa.getEmpresa() != null) ? programa.getEmpresa().getIdEmpresa() : null;
+        return buildPdfCertificate(nombreEmpleado, nombrePrograma, nombreEmpresa, fecha, nota, coordFirmante, textoCoordinadores, cp.getIdCapacitadoPrograma(), empresaId);
     }
 
-    @Transactional(readOnly = true)
+    /**
+     * Emite formalmente el certificado generando el PDF inmutable y guardándolo en disco y en BD (Patrón 1)
+     */
+    @Transactional
+    public org.example.entity.Certificado emitirCertificadoParaCapacitadoPrograma(CapacitadoPrograma cp) {
+        if (cp == null || cp.getIdCapacitadoPrograma() == null) return null;
+
+        Programa programa = cp.getPrograma();
+        Capacitado c = cp.getCapacitado();
+        String nom = c.getNombreCapacitado() != null ? c.getNombreCapacitado().trim() : "";
+        if (nom.toLowerCase().endsWith(" empleado")) nom = nom.substring(0, nom.length() - 9).trim();
+        if ("Empleado".equalsIgnoreCase(nom)) nom = "";
+        String ape = (c.getApellidoCapacitado() != null && !c.getApellidoCapacitado().isBlank()
+                && !"Empleado".equalsIgnoreCase(c.getApellidoCapacitado().trim())
+                && !"Coordinador".equalsIgnoreCase(c.getApellidoCapacitado().trim()))
+                ? " " + c.getApellidoCapacitado().trim() : "";
+        String nombreEmpleado = (nom + ape).trim();
+        if (nombreEmpleado.isEmpty() && c.getUsuario() != null) {
+            nombreEmpleado = c.getUsuario().getUsername();
+        }
+        if (nombreEmpleado.isEmpty()) nombreEmpleado = "Participante";
+
+        String nombrePrograma = programa.getNombrePrograma();
+        String nombreEmpresa = programa.getEmpresa() != null && programa.getEmpresa().getRazonSocialEmpresa() != null
+                ? programa.getEmpresa().getRazonSocialEmpresa() : "SafeMining VR";
+        String fecha = cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : LocalDate.now().format(DATE_FORMATTER);
+        Float nota = cp.getNotaFinalCapacitadoP() != null ? cp.getNotaFinalCapacitadoP() : 100.0f;
+        Coordinador coordFirmante = extraerCoordinadorFirmante(programa);
+        String textoCoordinadores = obtenerNombresCoordinadores(programa);
+        Long empresaId = (programa.getEmpresa() != null) ? programa.getEmpresa().getIdEmpresa() : null;
+
+        Optional<org.example.entity.Certificado> existing = certificadoRepository
+                .findByCapacitadoProgramaIdCapacitadoPrograma(cp.getIdCapacitadoPrograma());
+        if (existing.isPresent()) {
+            org.example.entity.Certificado cert = existing.get();
+            if (cert.getRutaArchivoPdf() != null && new java.io.File(cert.getRutaArchivoPdf()).exists()) {
+                return cert;
+            }
+        }
+
+        String validationCode = String.format(Locale.US, "SMVR-CERT-%06d-%04d",
+                cp.getIdCapacitadoPrograma() * 3137 % 1000000,
+                Math.abs(nombreEmpleado.hashCode() % 10000));
+
+        // 1. Generar bytes del PDF con la plantilla y firmas vigentes al momento de emisión
+        byte[] pdfBytes = buildPdfCertificate(nombreEmpleado, nombrePrograma, nombreEmpresa, fecha, nota, coordFirmante, textoCoordinadores, cp.getIdCapacitadoPrograma(), empresaId);
+
+        // 2. Calcular Hash SHA-256 de integridad
+        String sha256 = calcularSha256(pdfBytes);
+
+        // 3. Persistir archivo físico inmutable en disco
+        String relPath = "uploads/certificados/cert_CP_" + cp.getIdCapacitadoPrograma() + "_" + System.currentTimeMillis() + ".pdf";
+        try {
+            java.io.File targetFile = new java.io.File(relPath);
+            java.io.File parent = targetFile.getParentFile();
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs();
+            }
+            java.nio.file.Files.write(targetFile.toPath(), pdfBytes);
+            log.info("Patrón 1: Certificado físico inmutable guardado en disco: {}", relPath);
+        } catch (java.io.IOException e) {
+            log.error("Error al guardar archivo físico del certificado en disco: {}", e.getMessage());
+        }
+
+        // 4. Persistir registro en entidad Certificado
+        org.example.entity.Certificado cert;
+        if (existing.isPresent()) {
+            cert = existing.get();
+            cert.setRutaArchivoPdf(relPath);
+            cert.setHashSha256(sha256);
+            cert.setNotaFinal(nota);
+            cert.setNombreEmpleado(nombreEmpleado);
+            cert.setNombrePrograma(nombrePrograma);
+            cert.setFechaEmision(LocalDateTime.now());
+        } else {
+            cert = org.example.entity.Certificado.builder()
+                    .empresa(programa.getEmpresa())
+                    .capacitadoPrograma(cp)
+                    .codigoValidacion(validationCode)
+                    .rutaArchivoPdf(relPath)
+                    .hashSha256(sha256)
+                    .notaFinal(nota)
+                    .fechaEmision(LocalDateTime.now())
+                    .nombreEmpleado(nombreEmpleado)
+                    .nombrePrograma(nombrePrograma)
+                    .build();
+        }
+
+        return certificadoRepository.save(cert);
+    }
+
+    private Coordinador extraerCoordinadorFirmante(Programa programa) {
+        if (programa == null || programa.getCoordinadorProgramas() == null) return null;
+        return programa.getCoordinadorProgramas().stream()
+                .filter(cprog -> cprog.getFechaBajaCP() == null && cprog.getCoordinador() != null)
+                .sorted((a, b) -> {
+                    // 1. Priorizar coordinador con firma digital registrada
+                    boolean aFirma = a.getCoordinador().getFirmaDigital() != null && !a.getCoordinador().getFirmaDigital().isBlank();
+                    boolean bFirma = b.getCoordinador().getFirmaDigital() != null && !b.getCoordinador().getFirmaDigital().isBlank();
+                    if (aFirma != bFirma) {
+                        return aFirma ? -1 : 1;
+                    }
+                    // 2. Orden de asignación (coordinador principal asignado primero)
+                    Long idA = a.getIdCoordinadorPrograma() != null ? a.getIdCoordinadorPrograma() : 0L;
+                    Long idB = b.getIdCoordinadorPrograma() != null ? b.getIdCoordinadorPrograma() : 0L;
+                    return idA.compareTo(idB);
+                })
+                .map(CoordinadorPrograma::getCoordinador)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private String obtenerNombresCoordinadores(Programa programa) {
+        if (programa == null || programa.getCoordinadorProgramas() == null) return "Sin asignar";
+        List<String> nombres = programa.getCoordinadorProgramas().stream()
+                .filter(cprog -> cprog.getFechaBajaCP() == null && cprog.getCoordinador() != null)
+                .map(cprog -> obtenerNombreCompletoCoordinador(cprog.getCoordinador()))
+                .filter(n -> !n.equals("Sin asignar"))
+                .distinct()
+                .collect(Collectors.toList());
+        return nombres.isEmpty() ? "Sin asignar" : String.join(", ", nombres);
+    }
+
+    private String obtenerNombreCompletoCoordinador(Coordinador coord) {
+        if (coord == null) return "Sin asignar";
+        String nomCoord = coord.getNombreCoordinador() != null ? coord.getNombreCoordinador().trim() : "";
+        if (nomCoord.toLowerCase().endsWith(" coordinador")) {
+            nomCoord = nomCoord.substring(0, nomCoord.length() - 12).trim();
+        }
+        if ("Coordinador".equalsIgnoreCase(nomCoord)) nomCoord = "";
+        String apeCoord = (coord.getApellidoCoordinador() != null && !coord.getApellidoCoordinador().isBlank()
+                && !"Coordinador".equalsIgnoreCase(coord.getApellidoCoordinador().trim()))
+                ? coord.getApellidoCoordinador().trim() : "";
+        String completoCoord = (nomCoord + (apeCoord.isEmpty() ? "" : " " + apeCoord)).trim();
+        if (completoCoord.isEmpty() && coord.getUsuario() != null) {
+            completoCoord = coord.getUsuario().getUsername();
+        }
+        return completoCoord.isEmpty() ? "Sin asignar" : completoCoord;
+    }
+
+    private String calcularSha256(byte[] data) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] hash = md.digest(data);
+            StringBuilder sb = new StringBuilder();
+            for (byte b : hash) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @Transactional
     public byte[] generarMiCertificadoPDF(Long programaId, Authentication authentication) {
         AppUser currentUser = getCurrentUser(authentication);
         Capacitado capacitado = getCapacitadoParaUsuario(currentUser);
         return generarCertificadoPDF(programaId, capacitado.getIdCapacitado(), authentication);
     }
 
-    private byte[] buildPdfCertificate(String alumno, String curso, String empresa, String fecha, Float nota, String coordinador, Long idCP) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
+    private byte[] extraerBytesImagen(String imageStr) {
+        if (imageStr == null || imageStr.isBlank()) return null;
+        try {
+            String trimmed = imageStr.trim();
+            if (trimmed.startsWith("data:")) {
+                int commaIdx = trimmed.indexOf(",");
+                if (commaIdx != -1) {
+                    String base64Data = trimmed.substring(commaIdx + 1).trim();
+                    return java.util.Base64.getDecoder().decode(base64Data);
+                }
+            } else if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+                try (java.io.InputStream in = new java.net.URL(trimmed).openStream()) {
+                    return in.readAllBytes();
+                }
+            } else {
+                java.io.File file = new java.io.File(trimmed);
+                if (file.exists()) {
+                    return java.nio.file.Files.readAllBytes(file.toPath());
+                }
+                try {
+                    return java.util.Base64.getDecoder().decode(trimmed);
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception e) {
+            log.warn("Error al extraer bytes de imagen para certificado: {}", e.getMessage());
+        }
+        return null;
+    }
+
+    private void renderizarFirma(PdfContentByte cb, String firmaData, float centerX, float lineY, String fallbackText, BaseFont fontFallback) {
+        boolean dibujada = false;
+        if (firmaData != null && !firmaData.isBlank()) {
+            byte[] bytes = extraerBytesImagen(firmaData);
+            if (bytes != null && bytes.length > 0) {
+                try {
+                    Image img = Image.getInstance(bytes);
+                    img.scaleToFit(140f, 48f);
+                    float imgW = img.getScaledWidth();
+                    float imgH = img.getScaledHeight();
+                    float imgX = centerX - (imgW / 2f);
+                    float imgY = lineY + 3f;
+                    img.setAbsolutePosition(imgX, imgY);
+                    cb.addImage(img);
+                    dibujada = true;
+                } catch (Exception e) {
+                    log.warn("Error insertando imagen de firma en certificado: {}", e.getMessage());
+                }
+            }
+        }
+
+        if (!dibujada) {
+            cb.beginText();
+            cb.setFontAndSize(fontFallback, 11f);
+            cb.setColorFill(new Color(30, 60, 130, 160));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, fallbackText, centerX, lineY + 12f, 0);
+            cb.endText();
+        }
+    }
+
+    private byte[] buildPdfCertificate(String alumno, String curso, String empresa, String fecha, Float nota, Coordinador coord, String textoCoordinadores, Long idCP, Long empresaId) {
+        PlantillaCertificadoDTO plantilla = plantillaCertificadoService.obtenerPlantillaParaEmpresa(empresaId);
+        String coordinador = obtenerNombreCompletoCoordinador(coord);
 
         String notaStr = String.format(Locale.US, "%.1f/100", (nota != null ? nota : 100.0f));
         String validationCode = String.format(Locale.US, "%06d-%04d", (idCP != null ? idCP : 1L) * 3137 % 1000000, Math.abs(alumno.hashCode() % 10000));
 
-        // Landscape 792 x 612
-        StringBuilder cs = new StringBuilder();
-
-        // 1. Fondos y Bordes
-        cs.append("1 1 1 rg 0 0 792 612 re f\n");
-        cs.append("0.10 0.21 0.36 RG 3.0 w 20 20 752 572 re S\n");
-        cs.append("0.85 0.65 0.13 RG 1.5 w 28 28 736 556 re S\n");
-        cs.append("0.88 0.90 0.94 RG 0.5 w 33 33 726 546 re S\n");
-
-        // 2. Franja superior
-        cs.append("0.10 0.21 0.36 rg 34 520 724 58 re f\n");
-        cs.append("0.85 0.65 0.13 rg 34 516 724 4 re f\n");
-
-        cs.append("BT\n");
-        cs.append("/F1 17 Tf 1 1 1 rg 55 550 Td (SAFEMINING VR  -  PLATAFORMA DE ENTRENAMIENTO MINERO) Tj\n");
-        cs.append("/F2 9.5 Tf 0.80 0.88 0.95 rg 0 -17 Td (Acreditación Oficial de Competencias y Seguridad Operativa en Realidad Virtual) Tj\n");
-        cs.append("ET\n");
-
-        // 3. Título y encabezados centrados
-        String titulo = "CERTIFICADO DE FINALIZACIÓN";
-        float tituloX = 396.0f - (getTextWidth(titulo, 22f, true) / 2f);
-        cs.append(String.format(Locale.US, "BT\n/F1 22 Tf 0.10 0.21 0.36 rg %.1f 472 Td (%s) Tj\nET\n", tituloX, titulo));
-
-        cs.append("0.05 0.58 0.53 rg 260 462 272 2.5 re f\n");
-
-        String sub1 = "Se hace constar por medio del presente documento que:";
-        float sub1X = 396.0f - (getTextWidth(sub1, 11f, false) / 2f);
-        cs.append(String.format(Locale.US, "BT\n/F2 11 Tf 0.35 0.40 0.45 rg %.1f 440 Td (%s) Tj\nET\n", sub1X, sub1));
-
-        // Nombre de usuario centrado
-        String alumnoUpper = alumno.toUpperCase();
-        float alumnoWidth = getTextWidth(alumnoUpper, 20f, true);
-        float alumnoX = 396.0f - (alumnoWidth / 2f);
-        cs.append(String.format(Locale.US, "BT\n/F1 20 Tf 0.07 0.13 0.25 rg %.1f 408 Td (%s) Tj\nET\n", alumnoX, escapePdfText(alumnoUpper)));
-
-        // Línea divisoria centrada bajo el nombre del alumno
-        cs.append("0.80 0.85 0.90 RG 0.75 w 160 398 472 0.5 re S\n");
-
-        String sub2 = "Ha cumplido y aprobado satisfactoriamente todos los módulos y evaluaciones del programa de capacitación:";
-        float sub2X = 396.0f - (getTextWidth(sub2, 11f, false) / 2f);
-        cs.append(String.format(Locale.US, "BT\n/F2 11 Tf 0.35 0.40 0.45 rg %.1f 374 Td (%s) Tj\nET\n", sub2X, sub2));
-
-        // Nombre del programa centrado dinámicamente con auto-escalado si es muy largo
-        float cursoFontSize = 15f;
-        float cursoWidth = getTextWidth(curso, cursoFontSize, true);
-        if (cursoWidth > 580f) {
-            cursoFontSize = 15f * (580f / cursoWidth);
-            cursoWidth = getTextWidth(curso, cursoFontSize, true);
-        }
-        float cursoX = 396.0f - (cursoWidth / 2f);
-        cs.append(String.format(Locale.US, "BT\n/F1 %.1f Tf 0.05 0.58 0.53 rg %.1f 350 Td (%s) Tj\nET\n", cursoFontSize, cursoX, escapePdfText(curso)));
-
-        // 4. Caja de Acreditación
-        cs.append("0.96 0.97 0.99 rg 55 242 682 84 re f\n");
-        cs.append("0.85 0.88 0.92 RG 0.75 w 55 242 682 84 re S\n");
-
-        cs.append("BT\n");
-        cs.append("/F2 9 Tf 0.45 0.50 0.55 rg 75 306 Td (EMPRESA PATROCINANTE:) Tj\n");
-        cs.append("/F1 10.5 Tf 0.10 0.21 0.36 rg 0 -16 Td (" + escapePdfText(empresa) + ") Tj\n");
-        cs.append("/F2 9 Tf 0.45 0.50 0.55 rg 0 -20 Td (FECHA DE EMISIÓN:) Tj\n");
-        cs.append("/F1 10.5 Tf 0.10 0.21 0.36 rg 0 -16 Td (" + escapePdfText(fecha) + ") Tj\n");
-        cs.append("ET\n");
-
-        cs.append("BT\n");
-        cs.append("/F2 9 Tf 0.45 0.50 0.55 rg 420 306 Td (CALIFICACIÓN FINAL:) Tj\n");
-        cs.append("/F1 11 Tf 0.08 0.60 0.30 rg 0 -16 Td (" + escapePdfText(notaStr) + "  -  APROBADO) Tj\n");
-        cs.append("/F2 9 Tf 0.45 0.50 0.55 rg 0 -20 Td (COORDINADOR RESPONSABLE:) Tj\n");
-        cs.append("/F1 10.5 Tf 0.10 0.21 0.36 rg 0 -16 Td (" + escapePdfText(coordinador) + ") Tj\n");
-        cs.append("ET\n");
-
-        // 5. Firmas y Sello (centrados en sus respectivas columnas)
-        // Firma izquierda: Coordinador (centro en X = 195)
-        cs.append("0.40 0.45 0.50 RG 0.75 w 90 148 210 0.5 re S\n");
-        float coordX = 195.0f - (getTextWidth(coordinador, 9.5f, true) / 2f);
-        String cargoCoord = "Coordinador de Seguridad y Capacitación";
-        float cargoCoordX = 195.0f - (getTextWidth(cargoCoord, 8f, false) / 2f);
-        cs.append(String.format(Locale.US, "BT\n/F1 9.5 Tf 0.10 0.21 0.36 rg %.1f 133 Td (%s) Tj\nET\n", coordX, escapePdfText(coordinador)));
-        cs.append(String.format(Locale.US, "BT\n/F2 8 Tf 0.45 0.50 0.55 rg %.1f 120 Td (%s) Tj\nET\n", cargoCoordX, cargoCoord));
-
-        // Sello central (centro en X = 396)
-        cs.append("0.98 0.96 0.90 rg 336 108 120 58 re f\n");
-        cs.append("0.85 0.65 0.13 RG 1.5 w 336 108 120 58 re S\n");
-        String s1 = "SELLO OFICIAL";
-        float s1X = 396.0f - (getTextWidth(s1, 8.5f, true) / 2f);
-        String s2 = "SAFEMINING VR";
-        float s2X = 396.0f - (getTextWidth(s2, 10f, true) / 2f);
-        String s3 = "VALIDADO Y REGISTRADO";
-        float s3X = 396.0f - (getTextWidth(s3, 7.5f, false) / 2f);
-        cs.append(String.format(Locale.US, "BT\n/F1 8.5 Tf 0.70 0.50 0.05 rg %.1f 148 Td (%s) Tj\nET\n", s1X, s1));
-        cs.append(String.format(Locale.US, "BT\n/F1 10 Tf 0.10 0.21 0.36 rg %.1f 133 Td (%s) Tj\nET\n", s2X, s2));
-        cs.append(String.format(Locale.US, "BT\n/F2 7.5 Tf 0.40 0.45 0.50 rg %.1f 120 Td (%s) Tj\nET\n", s3X, s3));
-
-        // Firma derecha: Operaciones (centro en X = 595)
-        cs.append("0.40 0.45 0.50 RG 0.75 w 490 148 210 0.5 re S\n");
-        String dirOp = "Dirección de Operaciones";
-        float dirOpX = 595.0f - (getTextWidth(dirOp, 9.5f, true) / 2f);
-        float empX = 595.0f - (getTextWidth(empresa, 8f, false) / 2f);
-        cs.append(String.format(Locale.US, "BT\n/F1 9.5 Tf 0.10 0.21 0.36 rg %.1f 133 Td (%s) Tj\nET\n", dirOpX, dirOp));
-        cs.append(String.format(Locale.US, "BT\n/F2 8 Tf 0.45 0.50 0.55 rg %.1f 120 Td (%s) Tj\nET\n", empX, escapePdfText(empresa)));
-
-        // 6. Pie de Página (centrado)
-        String footerText = "Código de Validación Digital: SMVR-CERT-" + validationCode + "   |   Verificación en línea: app.safemining.vr/verify";
-        float footerX = 396.0f - (getTextWidth(footerText, 8f, false) / 2f);
-        cs.append(String.format(Locale.US, "BT\n/F2 8 Tf 0.50 0.55 0.60 rg %.1f 50 Td (%s) Tj\nET\n", footerX, escapePdfText(footerText)));
-
-        String contentStream = cs.toString();
-        byte[] contentBytes = contentStream.getBytes(StandardCharsets.ISO_8859_1);
-
-        String header = "%PDF-1.4\n";
-        String obj1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
-        String obj2 = "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
-        String obj3 = "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>\nendobj\n";
-        String obj4 = "4 0 obj\n<< /Length " + contentBytes.length + " >>\nstream\n" + contentStream + "endstream\nendobj\n";
-        String obj5 = "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n";
-        String obj6 = "6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n";
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Document document = new Document(new Rectangle(792, 612), 0, 0, 0, 0);
 
         try {
-            out.write(header.getBytes(StandardCharsets.ISO_8859_1));
-            int offset1 = out.size();
-            out.write(obj1.getBytes(StandardCharsets.ISO_8859_1));
-            int offset2 = out.size();
-            out.write(obj2.getBytes(StandardCharsets.ISO_8859_1));
-            int offset3 = out.size();
-            out.write(obj3.getBytes(StandardCharsets.ISO_8859_1));
-            int offset4 = out.size();
-            out.write(obj4.getBytes(StandardCharsets.ISO_8859_1));
-            int offset5 = out.size();
-            out.write(obj5.getBytes(StandardCharsets.ISO_8859_1));
-            int offset6 = out.size();
-            out.write(obj6.getBytes(StandardCharsets.ISO_8859_1));
-            int xrefOffset = out.size();
+            PdfWriter writer = PdfWriter.getInstance(document, out);
+            document.open();
+            PdfContentByte cb = writer.getDirectContent();
 
-            String xref = "xref\n0 7\n0000000000 65535 f \n" +
-                    String.format("%010d 00000 n \n", offset1) +
-                    String.format("%010d 00000 n \n", offset2) +
-                    String.format("%010d 00000 n \n", offset3) +
-                    String.format("%010d 00000 n \n", offset4) +
-                    String.format("%010d 00000 n \n", offset5) +
-                    String.format("%010d 00000 n \n", offset6) +
-                    "trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n" + xrefOffset + "\n%%EOF\n";
+            BaseFont bfBold = BaseFont.createFont(BaseFont.HELVETICA_BOLD, BaseFont.WINANSI, BaseFont.NOT_EMBEDDED);
+            BaseFont bfRegular = BaseFont.createFont(BaseFont.HELVETICA, BaseFont.WINANSI, BaseFont.NOT_EMBEDDED);
+            BaseFont bfTimesBold = BaseFont.createFont(BaseFont.TIMES_BOLD, BaseFont.WINANSI, BaseFont.NOT_EMBEDDED);
+            BaseFont bfTimesItalic = BaseFont.createFont(BaseFont.TIMES_ITALIC, BaseFont.WINANSI, BaseFont.NOT_EMBEDDED);
 
-            out.write(xref.getBytes(StandardCharsets.ISO_8859_1));
+            // 1. Fondo suave marfil
+            cb.setColorFill(new Color(252, 252, 249));
+            cb.rectangle(0, 0, 792, 612);
+            cb.fill();
+
+            // Bordes ornamentales
+            // Borde exterior azul (#0F2942)
+            cb.setColorStroke(new Color(15, 41, 66));
+            cb.setLineWidth(3.5f);
+            cb.rectangle(18, 18, 756, 576);
+            cb.stroke();
+
+            // Borde interior dorado (#D4AF37)
+            cb.setColorStroke(new Color(212, 175, 55));
+            cb.setLineWidth(1.8f);
+            cb.rectangle(26, 26, 740, 560);
+            cb.stroke();
+
+            // Borde sutil interior
+            cb.setColorStroke(new Color(200, 205, 215));
+            cb.setLineWidth(0.5f);
+            cb.rectangle(31, 31, 730, 550);
+            cb.stroke();
+
+            // 2. Franja superior azul profunda (#0F2942)
+            cb.setColorFill(new Color(15, 41, 66));
+            cb.rectangle(32, 522, 728, 54);
+            cb.fill();
+
+            // Franja dorada inferior
+            cb.setColorFill(new Color(212, 175, 55));
+            cb.rectangle(32, 519, 728, 3);
+            cb.fill();
+
+            // Logo o Insignia VR izquierda
+            boolean tieneLogo = false;
+            float logoBoxWidth = 0f;
+            if (plantilla.getLogoUrl() != null && !plantilla.getLogoUrl().isBlank()) {
+                byte[] logoBytes = extraerBytesImagen(plantilla.getLogoUrl());
+                if (logoBytes != null && logoBytes.length > 0) {
+                    try {
+                        Image logoImg = Image.getInstance(logoBytes);
+                        logoImg.scaleToFit(100f, 34f);
+                        float scaledW = logoImg.getScaledWidth();
+                        float scaledH = logoImg.getScaledHeight();
+                        logoBoxWidth = Math.max(scaledW + 12f, 40f);
+                        float boxH = 38f;
+                        float boxX = 48f;
+                        float boxY = 549f - (boxH / 2f);
+
+                        // Contenedor blanco nítido con marco dorado
+                        cb.setColorFill(Color.WHITE);
+                        cb.rectangle(boxX, boxY, logoBoxWidth, boxH);
+                        cb.fill();
+                        cb.setColorStroke(new Color(212, 175, 55));
+                        cb.setLineWidth(1.0f);
+                        cb.rectangle(boxX, boxY, logoBoxWidth, boxH);
+                        cb.stroke();
+
+                        float imgX = boxX + ((logoBoxWidth - scaledW) / 2f);
+                        float imgY = boxY + ((boxH - scaledH) / 2f);
+                        logoImg.setAbsolutePosition(imgX, imgY);
+                        cb.addImage(logoImg);
+                        tieneLogo = true;
+                    } catch (Exception e) {
+                        log.warn("Error agregando logo al certificado PDF: {}", e.getMessage());
+                    }
+                }
+            }
+
+            if (!tieneLogo) {
+                cb.setColorFill(new Color(30, 55, 80));
+                cb.rectangle(48, 534, 30, 30);
+                cb.fill();
+                cb.setColorStroke(new Color(212, 175, 55));
+                cb.setLineWidth(1.2f);
+                cb.rectangle(48, 534, 30, 30);
+                cb.stroke();
+
+                cb.beginText();
+                cb.setFontAndSize(bfBold, 12f);
+                cb.setColorFill(new Color(250, 215, 90));
+                cb.showTextAligned(PdfContentByte.ALIGN_CENTER, "VR", 63f, 544f, 0);
+                cb.endText();
+            }
+
+            // Textos de cabecera: Nombre de la Empresa y Alianza
+            String razonSocial = (empresa != null && !empresa.isBlank() && !empresa.equals("SafeMining VR"))
+                    ? empresa.trim()
+                    : ((plantilla.getNombreEmpresa() != null && !plantilla.getNombreEmpresa().isBlank())
+                        ? plantilla.getNombreEmpresa().trim() : "SAFEMINING VR");
+
+            float headerTextX = tieneLogo ? (48f + logoBoxWidth + 12f) : 88f;
+            cb.beginText();
+            cb.setFontAndSize(bfBold, 13.5f);
+            cb.setColorFill(new Color(250, 225, 140));
+            cb.showTextAligned(PdfContentByte.ALIGN_LEFT, razonSocial.toUpperCase(), headerTextX, 553f, 0);
+
+            cb.setFontAndSize(bfRegular, 8.5f);
+            cb.setColorFill(new Color(210, 225, 240));
+            String subHeaderText = razonSocial.equalsIgnoreCase("SAFEMINING VR")
+                    ? "Plataforma de Entrenamiento Minero y Acreditación de Competencias"
+                    : "En alianza con SafeMining VR | Certificación y Acreditación de Competencias";
+            cb.showTextAligned(PdfContentByte.ALIGN_LEFT, subHeaderText, headerTextX, 540f, 0);
+            cb.endText();
+
+            // Insignia OFICIAL derecha
+            cb.setColorFill(new Color(25, 50, 75));
+            cb.rectangle(696, 539, 52, 20);
+            cb.fill();
+            cb.setColorStroke(new Color(212, 175, 55));
+            cb.setLineWidth(1.0f);
+            cb.rectangle(696, 539, 52, 20);
+            cb.stroke();
+
+            cb.beginText();
+            cb.setFontAndSize(bfBold, 8.5f);
+            cb.setColorFill(new Color(250, 215, 90));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, "OFICIAL", 722f, 545f, 0);
+            cb.endText();
+
+            // 3. Título y encabezados
+            String titulo = (plantilla.getTitulo() != null && !plantilla.getTitulo().isBlank())
+                    ? plantilla.getTitulo().trim() : "CERTIFICADO DE FINALIZACIÓN";
+            cb.beginText();
+            cb.setFontAndSize(bfTimesBold, 22f);
+            cb.setColorFill(new Color(15, 41, 66));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, titulo, 396f, 474f, 0);
+            cb.endText();
+
+            // Línea teal divisoria
+            cb.setColorFill(new Color(0, 128, 128));
+            cb.rectangle(336, 464, 120, 2.5f);
+            cb.fill();
+
+            // Subtítulo
+            String sub1 = (plantilla.getSubtitulo() != null && !plantilla.getSubtitulo().isBlank())
+                    ? plantilla.getSubtitulo().trim() : "Se hace constar por medio del presente documento que:";
+            cb.beginText();
+            cb.setFontAndSize(bfTimesItalic, 11f);
+            cb.setColorFill(new Color(95, 105, 120));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, sub1, 396f, 442f, 0);
+            cb.endText();
+
+            // Nombre de alumno centrado
+            String alumnoUpper = alumno.toUpperCase();
+            cb.beginText();
+            cb.setFontAndSize(bfTimesBold, 21f);
+            cb.setColorFill(new Color(15, 41, 66));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, alumnoUpper, 396f, 408f, 0);
+            cb.endText();
+
+            // Subrayado del nombre
+            float alumnoWidth = bfTimesBold.getWidthPoint(alumnoUpper, 21f);
+            float lineW = Math.max(alumnoWidth + 60f, 220f);
+            cb.setColorStroke(new Color(205, 215, 225));
+            cb.setLineWidth(0.8f);
+            cb.rectangle(396f - (lineW / 2f), 398f, lineW, 0.5f);
+            cb.stroke();
+
+            // Texto de acreditación
+            String sub2 = (plantilla.getTextoAcreditacion() != null && !plantilla.getTextoAcreditacion().isBlank())
+                    ? plantilla.getTextoAcreditacion().trim() : "Ha cumplido y aprobado satisfactoriamente todos los módulos y evaluaciones del programa de capacitación:";
+            cb.beginText();
+            cb.setFontAndSize(bfTimesItalic, 10f);
+            cb.setColorFill(new Color(95, 105, 120));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, sub2, 396f, 372f, 0);
+            cb.endText();
+
+            // 4. Tarjeta elegante del Programa y Metadatos
+            cb.setColorFill(new Color(243, 245, 248));
+            cb.rectangle(156, 296, 480, 56);
+            cb.fill();
+            cb.setColorStroke(new Color(215, 222, 232));
+            cb.setLineWidth(0.8f);
+            cb.rectangle(156, 296, 480, 56);
+            cb.stroke();
+
+            float cursoFontSize = 13.5f;
+            float cursoWidth = bfBold.getWidthPoint(curso, cursoFontSize);
+            if (cursoWidth > 450f) {
+                cursoFontSize = 13.5f * (450f / cursoWidth);
+            }
+            cb.beginText();
+            cb.setFontAndSize(bfBold, cursoFontSize);
+            cb.setColorFill(new Color(15, 41, 66));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, curso, 396f, 332f, 0);
+
+            // Metadatos dentro de la tarjeta
+            String metaCardText = "";
+            boolean mostrarFecha = plantilla.getMostrarFecha() == null || plantilla.getMostrarFecha();
+            boolean mostrarNota = plantilla.getMostrarNota() == null || plantilla.getMostrarNota();
+            if (mostrarFecha && mostrarNota) {
+                metaCardText = "Empresa: " + razonSocial + "   |   Emisión: " + fecha + "   |   Calificación: " + notaStr;
+            } else if (mostrarFecha) {
+                metaCardText = "Empresa: " + razonSocial + "   |   Emisión: " + fecha + "   |   Completado y Aprobado";
+            } else if (mostrarNota) {
+                metaCardText = "Empresa: " + razonSocial + "   |   Calificación: " + notaStr + " - Aprobado";
+            } else {
+                metaCardText = "Empresa: " + razonSocial + "   |   Completado y Aprobado Satisfactoriamente";
+            }
+            cb.setFontAndSize(bfRegular, 9.5f);
+            cb.setColorFill(new Color(100, 115, 130));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, metaCardText, 396f, 310f, 0);
+            cb.endText();
+
+            // Línea divisoria antes de firmas
+            cb.setColorStroke(new Color(225, 230, 238));
+            cb.setLineWidth(0.6f);
+            cb.rectangle(70, 262, 652, 0.5f);
+            cb.stroke();
+
+            // 5. Firmas y Sello
+            // Firmante 1 (Coordinador)
+            String firmante1 = (coordinador != null && !coordinador.equals("Sin asignar")) ? coordinador : "[Coordinador Asignado]";
+            String cargo1 = (coord != null && coord.getCargoFirmante() != null && !coord.getCargoFirmante().isBlank())
+                    ? coord.getCargoFirmante().trim()
+                    : ((plantilla.getFirma1Cargo() != null && !plantilla.getFirma1Cargo().isBlank())
+                        ? plantilla.getFirma1Cargo().trim() : "Coordinador de Seguridad y Capacitación");
+
+            String firma1Data = null;
+            if (coord != null && coord.getFirmaDigital() != null && !coord.getFirmaDigital().isBlank()) {
+                firma1Data = coord.getFirmaDigital();
+            } else if (plantilla.getFirma1Imagen() != null && !plantilla.getFirma1Imagen().isBlank()) {
+                firma1Data = plantilla.getFirma1Imagen();
+            }
+
+            renderizarFirma(cb, firma1Data, 195f, 180f, "[Firma Coordinador]", bfTimesItalic);
+
+            cb.setColorStroke(new Color(140, 150, 165));
+            cb.setLineWidth(0.8f);
+            cb.rectangle(95, 180, 200, 0.5f);
+            cb.stroke();
+
+            cb.beginText();
+            cb.setFontAndSize(bfBold, 10.5f);
+            cb.setColorFill(new Color(15, 41, 66));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, firmante1, 195f, 165f, 0);
+            cb.setFontAndSize(bfRegular, 8.5f);
+            cb.setColorFill(new Color(110, 125, 140));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, cargo1, 195f, 152f, 0);
+            cb.endText();
+
+            // Sello Medallón Circular Dorado Central
+            cb.setColorFill(new Color(254, 252, 240));
+            cb.setColorStroke(new Color(212, 175, 55));
+            cb.setLineWidth(1.5f);
+            cb.setLineDash(new float[]{2.5f, 2.5f}, 0);
+            cb.circle(396f, 172f, 28f);
+            cb.fillStroke();
+            cb.setLineDash(0);
+
+            String selloTexto = (plantilla.getSelloTexto() != null && !plantilla.getSelloTexto().isBlank())
+                    ? plantilla.getSelloTexto().trim() : "SAFEMINING VR";
+            if (selloTexto.toUpperCase().startsWith("SELLO OFICIAL")) {
+                selloTexto = selloTexto.substring(13).trim();
+                if (selloTexto.startsWith("-")) selloTexto = selloTexto.substring(1).trim();
+            }
+            if (selloTexto.toUpperCase().endsWith("VALIDADO Y REGISTRADO")) {
+                selloTexto = selloTexto.substring(0, Math.max(0, selloTexto.length() - 21)).trim();
+                if (selloTexto.endsWith("-")) selloTexto = selloTexto.substring(0, Math.max(0, selloTexto.length() - 1)).trim();
+            }
+            if (selloTexto.isBlank()) selloTexto = "SAFEMINING VR";
+            if (selloTexto.length() > 16) selloTexto = selloTexto.substring(0, 16);
+
+            cb.beginText();
+            cb.setFontAndSize(bfBold, 7f);
+            cb.setColorFill(new Color(200, 165, 40));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, "OFICIAL", 396f, 184f, 0);
+            cb.setFontAndSize(bfBold, 7.5f);
+            cb.setColorFill(new Color(15, 41, 66));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, selloTexto, 396f, 172f, 0);
+            cb.setFontAndSize(bfRegular, 6f);
+            cb.setColorFill(new Color(150, 125, 50));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, "VALIDADO", 396f, 162f, 0);
+            cb.endText();
+
+            // Firmante 2 (Dirección Empresa)
+            String firmante2 = (plantilla.getFirma2Nombre() != null && !plantilla.getFirma2Nombre().isBlank())
+                    ? plantilla.getFirma2Nombre().trim() : "Dirección de Operaciones";
+            String cargo2 = (plantilla.getFirma2Cargo() != null && !plantilla.getFirma2Cargo().isBlank())
+                    ? plantilla.getFirma2Cargo().trim() : "Gerencia de Operaciones";
+
+            renderizarFirma(cb, plantilla.getFirma2Imagen(), 595f, 180f, "[Firma Dirección]", bfTimesItalic);
+
+            cb.setColorStroke(new Color(140, 150, 165));
+            cb.setLineWidth(0.8f);
+            cb.rectangle(495, 180, 200, 0.5f);
+            cb.stroke();
+
+            cb.beginText();
+            cb.setFontAndSize(bfBold, 10.5f);
+            cb.setColorFill(new Color(15, 41, 66));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, firmante2, 595f, 165f, 0);
+            cb.setFontAndSize(bfRegular, 8.5f);
+            cb.setColorFill(new Color(110, 125, 140));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, cargo2 + " - " + razonSocial, 595f, 152f, 0);
+            cb.endText();
+
+            // 6. Pie de Página Institucional
+            cb.setColorStroke(new Color(225, 230, 238));
+            cb.setLineWidth(0.5f);
+            cb.rectangle(100, 115, 592, 0.5f);
+            cb.stroke();
+
+            String footerText1 = (plantilla.getPiePagina() != null && !plantilla.getPiePagina().isBlank())
+                    ? plantilla.getPiePagina() : "SafeMining VR | Plataforma de Entrenamiento de Seguridad Minera | www.safemining.vr";
+            cb.beginText();
+            cb.setFontAndSize(bfRegular, 8.5f);
+            cb.setColorFill(new Color(110, 125, 140));
+            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, footerText1, 396f, 98f, 0);
+
+            if (plantilla.getMostrarCodigoValidacion() == null || plantilla.getMostrarCodigoValidacion()) {
+                String footerText2 = "Código de Verificación Digital: SMVR-CERT-" + validationCode + "   |   app.safemining.vr/verify";
+                cb.setFontAndSize(bfRegular, 7.5f);
+                cb.setColorFill(new Color(140, 155, 170));
+                cb.showTextAligned(PdfContentByte.ALIGN_CENTER, footerText2, 396f, 84f, 0);
+            }
+            cb.endText();
+
+            document.close();
             return out.toByteArray();
-        } catch (IOException e) {
+        } catch (Exception e) {
+            log.error("Error al construir PDF de certificado con OpenPDF: {}", e.getMessage(), e);
             throw new RuntimeException("Error al generar PDF de certificado", e);
         }
-    }
-
-    private String escapePdfText(String text) {
-        if (text == null) return "";
-        return text
-                .replace("\\", "\\\\")
-                .replace("(", "\\(")
-                .replace(")", "\\)")
-                .replace("–", "-")
-                .replace("—", "-")
-                .replace("“", "\"")
-                .replace("”", "\"")
-                .replace("‘", "'")
-                .replace("’", "'");
     }
 
     private AppUser getCurrentUser(Authentication authentication) {
@@ -391,93 +787,5 @@ public class CertificadoService {
                     return capacitadoRepository.save(c);
                 });
     }
-
-    private static float getTextWidth(String text, float fontSize, boolean isBold) {
-        if (text == null || text.isEmpty()) return 0f;
-        float totalUnits = 0f;
-        for (int i = 0; i < text.length(); i++) {
-            char c = normalizeCharForWidth(text.charAt(i));
-            totalUnits += getCharWidth(c, isBold);
-        }
-        return (totalUnits / 1000f) * fontSize;
-    }
-
-    private static char normalizeCharForWidth(char c) {
-        switch (c) {
-            case 'á': case 'à': case 'ä': case 'â': case 'ã': return 'a';
-            case 'é': case 'è': case 'ë': case 'ê': return 'e';
-            case 'í': case 'ì': case 'ï': case 'î': return 'i';
-            case 'ó': case 'ò': case 'ö': case 'ô': case 'õ': return 'o';
-            case 'ú': case 'ù': case 'ü': case 'û': return 'u';
-            case 'ñ': return 'n';
-            case 'Á': case 'À': case 'Ä': case 'Â': case 'Ã': return 'A';
-            case 'É': case 'È': case 'Ë': case 'Ê': return 'E';
-            case 'Í': case 'Ì': case 'Ï': case 'Î': return 'I';
-            case 'Ó': case 'Ò': case 'Ö': case 'Ô': case 'Õ': return 'O';
-            case 'Ú': case 'Ù': case 'Ü': case 'Û': return 'U';
-            case 'Ñ': return 'N';
-            default: return c;
-        }
-    }
-
-    private static float getCharWidth(char c, boolean isBold) {
-        if (!isBold) {
-            switch (c) {
-                case ' ': case '!': case '\'': case ',': case '.': case '/': case ':': case ';':
-                case 'I': case '[': case '\\': case ']': return 278f;
-                case '(': case ')': case '*': case '-': return 333f;
-                case '"': return 355f;
-                case 'i': case 'j': case 'l': return 222f;
-                case 'f': case 't': return 278f;
-                case 'r': return 333f;
-                case 'c': case 'k': case 's': case 'v': case 'x': case 'y': case 'z': return 500f;
-                case 'a': case 'b': case 'd': case 'e': case 'g': case 'h': case 'n': case 'o':
-                case 'p': case 'q': case 'u': return 556f;
-                case 'm': return 833f;
-                case 'w': return 722f;
-                case '0': case '1': case '2': case '3': case '4': case '5': case '6': case '7':
-                case '8': case '9': case '?': case '$': case '#': return 556f;
-                case '+': case '<': case '=': case '>': case '~': return 584f;
-                case '&': case 'A': case 'B': case 'E': case 'K': case 'P': case 'R': case 'S':
-                case 'U': case 'V': case 'X': case 'Y': return 667f;
-                case 'F': case 'T': case 'Z': return 611f;
-                case 'C': case 'D': case 'H': case 'N': return 722f;
-                case 'G': case 'O': case 'Q': return 778f;
-                case 'J': case 'L': return 556f;
-                case 'M': return 833f;
-                case 'W': return 944f;
-                case '%': return 889f;
-                case '@': return 1015f;
-                default: return 556f;
-            }
-        } else { // Helvetica-Bold
-            switch (c) {
-                case ' ': case ',': case '.': case '/': case 'I': case '\\': return 278f;
-                case '!': case '(': case ')': case '*': case '-': case ':': case ';':
-                case '[': case ']': case 'f': case 't': case 'r': return 333f;
-                case '"': return 474f;
-                case '\'': case '`': case 'i': case 'j': case 'l': return 278f;
-                case 'c': case 'k': case 's': case 'v': case 'x': case 'y': case 'z': return 556f;
-                case 'a': case 'e': return 556f;
-                case 'b': case 'd': case 'g': case 'h': case 'n': case 'o': case 'p': case 'q':
-                case 'u': return 611f;
-                case 'm': return 889f;
-                case 'w': return 778f;
-                case '0': case '1': case '2': case '3': case '4': case '5': case '6': case '7':
-                case '8': case '9': case '$': case '#': return 556f;
-                case '?': case 'F': case 'L': case 'T': case 'Z': return 611f;
-                case '+': case '<': case '=': case '>': case '~': return 584f;
-                case 'E': case 'P': case 'S': case 'X': case 'Y': return 667f;
-                case '&': case 'A': case 'B': case 'C': case 'D': case 'H': case 'K': case 'N':
-                case 'R': case 'U': case 'V': return 722f;
-                case 'G': case 'O': case 'Q': return 778f;
-                case 'J': return 556f;
-                case 'M': return 833f;
-                case 'W': return 944f;
-                case '%': return 889f;
-                case '@': return 975f;
-                default: return 600f;
-            }
-        }
-    }
 }
+

@@ -104,6 +104,9 @@ public class AuditoriaService {
         if (isAllEntities || entityTypeFilter.equalsIgnoreCase("Asignación Empleado Programa")) aggregateEntityAudits(reader, org.example.entity.CapacitadoPrograma.class, "Asignación Empleado Programa", records, fromTimestamp, toTimestamp, dbLimitTo10);
         if (isAllEntities || entityTypeFilter.equalsIgnoreCase("Intento Examen")) aggregateEntityAudits(reader, org.example.entity.IntentoExamenCapacitado.class, "Intento Examen", records, fromTimestamp, toTimestamp, dbLimitTo10);
         if (isAllEntities || entityTypeFilter.equalsIgnoreCase("Configuración Global")) aggregateEntityAudits(reader, org.example.security.entity.GlobalConfig.class, "Configuración Global", records, fromTimestamp, toTimestamp, dbLimitTo10);
+        if (isAllEntities || entityTypeFilter.equalsIgnoreCase("Plantilla Certificado Base")) aggregateEntityAudits(reader, org.example.entity.PlantillaCertificadoBase.class, "Plantilla Certificado Base", records, fromTimestamp, toTimestamp, dbLimitTo10);
+        if (isAllEntities || entityTypeFilter.equalsIgnoreCase("Plantilla Certificado Empresa")) aggregateEntityAudits(reader, org.example.entity.PlantillaCertificadoEmpresa.class, "Plantilla Certificado Empresa", records, fromTimestamp, toTimestamp, dbLimitTo10);
+        if (isAllEntities || entityTypeFilter.equalsIgnoreCase("Certificado")) aggregateEntityAudits(reader, org.example.entity.Certificado.class, "Certificado", records, fromTimestamp, toTimestamp, dbLimitTo10);
 
         // Filter in memory
         List<AuditRecordResponse> filtered = new ArrayList<>();
@@ -464,7 +467,10 @@ public class AuditoriaService {
             org.example.entity.ProgramaCapacitacion.class, org.example.entity.Coordinador.class,
             org.example.entity.CoordinadorPrograma.class, org.example.entity.Capacitado.class,
             org.example.entity.CapacitadoPrograma.class, org.example.entity.IntentoExamenCapacitado.class,
-            org.example.security.entity.GlobalConfig.class
+            org.example.security.entity.GlobalConfig.class,
+            org.example.entity.PlantillaCertificadoBase.class,
+            org.example.entity.PlantillaCertificadoEmpresa.class,
+            org.example.entity.Certificado.class
         };
         for (Class<?> c : classes) {
             if (c.getSimpleName().equals(simpleName)) return c;

@@ -221,17 +221,16 @@ public class CapacitadoProgramaService {
                 notificacionesRepository.save(notif);
 
                 if (c.getUsuario().getEmail() != null && !c.getUsuario().getEmail().isBlank()) {
-                    String subject = "Nuevo Programa Asignado: " + programa.getNombrePrograma();
-                    String title = "Has sido asignado a un nuevo programa de capacitación";
-                    String body = "<p>Hola <strong>" + nombreEmp.trim() + "</strong>,</p>" +
-                            "<p>Se te ha asignado el programa de capacitación <strong>" + programa.getNombrePrograma() + "</strong>.</p>" +
-                            "<ul>" +
-                            "<li><strong>Simulaciones VR:</strong> " + simCount + "</li>" +
-                            "<li><strong>Exámenes Teóricos:</strong> " + examCount + "</li>" +
-                            "<li><strong>Fecha Límite Estimada:</strong> " + endStr + "</li>" +
-                            "</ul>" +
-                            "<p>Ingresa a la plataforma SafeMining VR para iniciar tus actividades.</p>";
-                    emailService.sendNotificationEmail(c.getUsuario().getEmail(), subject, title, body);
+                    String empNombre = programa.getEmpresa() != null ? programa.getEmpresa().getRazonSocialEmpresa() : "SafeMining VR";
+                    Map<String, String> vars = Map.of(
+                            "nombreEmpleado", nombreEmp.trim(),
+                            "nombrePrograma", programa.getNombrePrograma(),
+                            "empresa", empNombre,
+                            "simulacionesCount", String.valueOf(simCount),
+                            "examenesCount", String.valueOf(examCount),
+                            "fechaLimite", endStr
+                    );
+                    emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.ASIGNACION_EMPLEADO, programa.getEmpresa(), c.getUsuario().getEmail(), vars);
                 }
             }
         }
@@ -332,7 +331,15 @@ public class CapacitadoProgramaService {
             notificacionesRepository.save(notif);
 
             if (cp.getCapacitado().getUsuario().getEmail() != null && !cp.getCapacitado().getUsuario().getEmail().isBlank()) {
-                emailService.sendNotificationEmail(cp.getCapacitado().getUsuario().getEmail(), "Asignación Revocada: " + progName, "Asignación de Capacitación Revocada", "<p>Tu asignación al programa <strong>" + progName + "</strong> ha sido revocada por la administración.</p>");
+                Empresa emp = cp.getPrograma() != null ? cp.getPrograma().getEmpresa() : null;
+                String nomEmp = emp != null ? emp.getRazonSocialEmpresa() : "SafeMining VR";
+                String nomCap = resolverNombreCapacitado(cp.getCapacitado());
+                Map<String, String> vars = Map.of(
+                        "nombreEmpleado", nomCap,
+                        "nombrePrograma", progName,
+                        "empresa", nomEmp
+                );
+                emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.ASIGNACION_REVOCADA, emp, cp.getCapacitado().getUsuario().getEmail(), vars);
             }
         }
 
@@ -394,7 +401,15 @@ public class CapacitadoProgramaService {
                         .build();
                 notificacionesRepository.save(notif);
                 if (cp.getCapacitado().getUsuario().getEmail() != null && !cp.getCapacitado().getUsuario().getEmail().isBlank()) {
-                    emailService.sendNotificationEmail(cp.getCapacitado().getUsuario().getEmail(), "Intentos Adicionales Habilitados: " + p.getNombrePrograma(), "Nuevos Intentos Habilitados", "<p>El coordinador ha habilitado intentos adicionales en el programa <strong>" + p.getNombrePrograma() + "</strong> para que puedas volver a rendir y aprobar las actividades.</p>");
+                    Empresa emp = p.getEmpresa();
+                    String nomEmp = emp != null ? emp.getRazonSocialEmpresa() : "SafeMining VR";
+                    String nomCap = resolverNombreCapacitado(cp.getCapacitado());
+                    Map<String, String> vars = Map.of(
+                            "nombreEmpleado", nomCap,
+                            "nombrePrograma", p.getNombrePrograma(),
+                            "empresa", nomEmp
+                    );
+                    emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.INTENTOS_HABILITADOS, emp, cp.getCapacitado().getUsuario().getEmail(), vars);
                 }
             }
         }
@@ -513,6 +528,20 @@ public class CapacitadoProgramaService {
                         .codigoEstadoPrograma(codigo)
                         .nombreEstadoPrograma(codigo)
                         .build()));
+    }
+
+    private String resolverNombreCapacitado(Capacitado c) {
+        if (c == null) return "Participante";
+        String nom = c.getNombreCapacitado() != null ? c.getNombreCapacitado().trim() : "";
+        if (nom.toLowerCase().endsWith(" empleado")) nom = nom.substring(0, nom.length() - 9).trim();
+        if ("Empleado".equalsIgnoreCase(nom)) nom = "";
+        String ape = (c.getApellidoCapacitado() != null && !c.getApellidoCapacitado().isBlank() && !"Empleado".equalsIgnoreCase(c.getApellidoCapacitado().trim()))
+                ? c.getApellidoCapacitado().trim() : "";
+        String nombreEmp = (nom + (ape.isEmpty() ? "" : " " + ape)).trim();
+        if (nombreEmp.isEmpty() && c.getUsuario() != null) {
+            nombreEmp = c.getUsuario().getUsername();
+        }
+        return nombreEmp.isEmpty() ? "Participante" : nombreEmp;
     }
 }
 

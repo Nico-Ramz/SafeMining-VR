@@ -35,6 +35,7 @@ public class ProgresoProgramaService {
     private final IntentoCapacitacionCapacitadoRepository intentoCapacitacionCapacitadoRepository;
     private final EmailService emailService;
     private final UsuarioProgramaArchivadoRepository usuarioProgramaArchivadoRepository;
+    private final CertificadoService certificadoService;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("d MMM, yyyy", Locale.forLanguageTag("es-ES"));
 
@@ -234,8 +235,23 @@ public class ProgresoProgramaService {
                         .programa(p)
                         .build();
                 notificacionesRepository.save(notif);
+
+                // Patrón 1: Emitir y congelar el certificado PDF oficial inmutable con la plantilla vigente hoy
+                try {
+                    certificadoService.emitirCertificadoParaCapacitadoPrograma(cp);
+                } catch (Exception e) {
+                    log.error("Error al emitir archivo físico inmutable de certificado para CP #{}", cp.getIdCapacitadoPrograma(), e);
+                }
+
                 if (empEmail != null && !empEmail.isBlank()) {
-                    emailService.sendNotificationEmail(empEmail, "¡Felicitaciones! Has aprobado el programa: " + p.getNombrePrograma(), "¡Programa de Capacitación Aprobado con Éxito!", "<p>Hola <strong>" + empNombre + "</strong>,</p><p>¡Felicitaciones! Has completado y aprobado satisfactoriamente todos los módulos del programa <strong>" + p.getNombrePrograma() + "</strong>.</p><p>Tu calificación final es de <strong>" + notaFinal + "/100</strong>.</p><p>Tu <strong>Certificado Oficial</strong> se encuentra disponible para su descarga en la sección <em>Mis Certificados</em>.</p>");
+                    String nomEmpresa = p.getEmpresa() != null ? p.getEmpresa().getRazonSocialEmpresa() : "SafeMining VR";
+                    Map<String, String> vars = Map.of(
+                            "nombreEmpleado", empNombre,
+                            "nombrePrograma", p.getNombrePrograma(),
+                            "empresa", nomEmpresa,
+                            "notaFinal", String.valueOf(notaFinal)
+                    );
+                    emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.PROGRAMA_APROBADO, p.getEmpresa(), empEmail, vars);
                 }
             }
             if (p.getCoordinadorProgramas() != null) {
@@ -250,7 +266,16 @@ public class ProgresoProgramaService {
                 }
                 for (CoordinadorPrograma coordP : p.getCoordinadorProgramas()) {
                     if (coordP.getFechaBajaCP() == null && coordP.getCoordinador() != null && coordP.getCoordinador().getUsuario() != null && coordP.getCoordinador().getUsuario().getEmail() != null) {
-                        emailService.sendNotificationEmail(coordP.getCoordinador().getUsuario().getEmail(), "Empleado Completó Programa: " + p.getNombrePrograma(), "Finalización de Programa de Capacitación", "<p>El empleado <strong>" + empNombre + "</strong> ha completado exitosamente el programa <strong>" + p.getNombrePrograma() + "</strong> con calificación final de " + notaFinal + "/100.</p>");
+                        String nomCoord = coordP.getCoordinador().getNombreCoordinador() != null ? coordP.getCoordinador().getNombreCoordinador() : "Coordinador";
+                        String nomEmpresa = p.getEmpresa() != null ? p.getEmpresa().getRazonSocialEmpresa() : "SafeMining VR";
+                        Map<String, String> vars = Map.of(
+                                "nombreEmpleado", empNombre,
+                                "nombreCoordinador", nomCoord,
+                                "nombrePrograma", p.getNombrePrograma(),
+                                "empresa", nomEmpresa,
+                                "notaFinal", String.valueOf(notaFinal)
+                        );
+                        emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.PROGRAMA_FINALIZADO_COORDINADOR, p.getEmpresa(), coordP.getCoordinador().getUsuario().getEmail(), vars);
                     }
                 }
             }
@@ -279,7 +304,13 @@ public class ProgresoProgramaService {
                         .build();
                 notificacionesRepository.save(notif);
                 if (empEmail != null && !empEmail.isBlank()) {
-                    emailService.sendNotificationEmail(empEmail, "Programa No Aprobado: " + p.getNombrePrograma(), "Programa Reprobado por Intentos Agotados", "<p>Hola <strong>" + empNombre + "</strong>,</p><p>Has agotado los intentos máximos disponibles en el programa <strong>" + p.getNombrePrograma() + "</strong>.</p><p>Puedes comunicarte con tu coordinador para solicitar habilitación de intentos adicionales.</p>");
+                    String nomEmpresa = p.getEmpresa() != null ? p.getEmpresa().getRazonSocialEmpresa() : "SafeMining VR";
+                    Map<String, String> vars = Map.of(
+                            "nombreEmpleado", empNombre,
+                            "nombrePrograma", p.getNombrePrograma(),
+                            "empresa", nomEmpresa
+                    );
+                    emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.PROGRAMA_REPROBADO, p.getEmpresa(), empEmail, vars);
                 }
             }
             if (p.getCoordinadorProgramas() != null) {
@@ -294,7 +325,15 @@ public class ProgresoProgramaService {
                 }
                 for (CoordinadorPrograma coordP : p.getCoordinadorProgramas()) {
                     if (coordP.getFechaBajaCP() == null && coordP.getCoordinador() != null && coordP.getCoordinador().getUsuario() != null && coordP.getCoordinador().getUsuario().getEmail() != null) {
-                        emailService.sendNotificationEmail(coordP.getCoordinador().getUsuario().getEmail(), "Empleado Reprobó Programa: " + p.getNombrePrograma(), "Programa Reprobado por Intentos Agotados", "<p>El empleado <strong>" + empNombre + "</strong> ha agotado los intentos en el programa <strong>" + p.getNombrePrograma() + "</strong> sin alcanzar la aprobación de los módulos obligatorios.</p>");
+                        String nomCoord = coordP.getCoordinador().getNombreCoordinador() != null ? coordP.getCoordinador().getNombreCoordinador() : "Coordinador";
+                        String nomEmpresa = p.getEmpresa() != null ? p.getEmpresa().getRazonSocialEmpresa() : "SafeMining VR";
+                        Map<String, String> vars = Map.of(
+                                "nombreEmpleado", empNombre,
+                                "nombreCoordinador", nomCoord,
+                                "nombrePrograma", p.getNombrePrograma(),
+                                "empresa", nomEmpresa
+                        );
+                        emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.PROGRAMA_REPROBADO_COORDINADOR, p.getEmpresa(), coordP.getCoordinador().getUsuario().getEmail(), vars);
                     }
                 }
             }

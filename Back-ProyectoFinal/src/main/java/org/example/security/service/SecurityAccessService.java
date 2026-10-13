@@ -30,6 +30,19 @@ public class SecurityAccessService {
         if (user == null) return false;
 
         // El acceso es completamente dinámico mediante los permisos de DB
+        boolean isAdmin = user.getRoles().stream().anyMatch(r -> "ROLE_ADMIN".equalsIgnoreCase(r.getName()));
+        if (isAdmin) {
+            return true;
+        }
+
+        // Endpoints de configuración de empresa permitidos para ROLE_COMPANY
+        boolean isCompany = user.getRoles().stream().anyMatch(r -> "ROLE_COMPANY".equalsIgnoreCase(r.getName()));
+        if (isCompany) {
+            if (pathMatcher.match("/api/v1/empresa/plantillas-correo/**", requestPath) ||
+                pathMatcher.match("/api/v1/empresa/plantilla-certificado/**", requestPath)) {
+                return true;
+            }
+        }
 
         // Obtener IDs de roles del usuario
         List<Long> roleIds = user.getRoles().stream().map(Role::getId).toList();

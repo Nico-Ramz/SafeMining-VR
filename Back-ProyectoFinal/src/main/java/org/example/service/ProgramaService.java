@@ -1438,16 +1438,15 @@ public class ProgramaService {
                 String inicio = programa.getFechaInicioPrograma() != null ? programa.getFechaInicioPrograma().format(DATE_FORMATTER) : "Inmediata";
                 String fin = programa.getFechaFinEstimadaPrograma() != null ? programa.getFechaFinEstimadaPrograma().format(DATE_FORMATTER) : "Sin fecha límite";
 
-                emailService.sendNotificationEmail(
-                        coordEmail,
-                        "Asignación a Programa: " + progName,
-                        "Asignación como Coordinador Responsable",
-                        "<p>Hola <strong>" + nomCoord + "</strong>,</p>" +
-                        "<p>Has sido asignado como coordinador responsable del programa de capacitación <strong>" + progName + "</strong>.</p>" +
-                        "<p><strong>Fecha de Inicio:</strong> " + inicio + "<br/>" +
-                        "<strong>Fecha Fin Estimada:</strong> " + fin + "</p>" +
-                        "<p>Puedes acceder a la plataforma para gestionar asignaciones, revisar contenidos y monitorear el progreso de los participantes.</p>"
+                String empNombre = programa.getEmpresa() != null ? programa.getEmpresa().getRazonSocialEmpresa() : "SafeMining VR";
+                Map<String, String> vars = Map.of(
+                        "nombreCoordinador", nomCoord,
+                        "nombrePrograma", progName,
+                        "empresa", empNombre,
+                        "fechaInicio", inicio,
+                        "fechaFin", fin
                 );
+                emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.ASIGNACION_COORDINADOR, programa.getEmpresa(), coordEmail, vars);
                 log.info("Correo de asignación enviado exitosamente a {} ({}) para programa {}", nomCoord, coordEmail, progName);
             } else {
                 log.warn("El coordinador ID={} ({}) no posee dirección de email configurada.", coord.getIdCoordinador(), coord.getNombreCoordinador());

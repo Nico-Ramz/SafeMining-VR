@@ -41,6 +41,9 @@ public class ProfileController {
         String apellido = "";
         String empresaNombre = user.getEmpresa() != null ? user.getEmpresa().getRazonSocialEmpresa() : "SafeMining VR";
 
+        // Intentar obtener de Capacitado o Coordinador
+        Coordinador coord = coordinadorRepository.findByUsuarioId(user.getId()).orElse(null);
+
         // Intentar obtener de Capacitado
         Capacitado cap = capacitadoRepository.findByUsuario(user)
                 .or(() -> capacitadoRepository.findByUsuarioId(user.getId()))
@@ -65,28 +68,24 @@ public class ProfileController {
             if (cap.getEmpresa() != null && cap.getEmpresa().getRazonSocialEmpresa() != null) {
                 empresaNombre = cap.getEmpresa().getRazonSocialEmpresa();
             }
-        } else {
-            // Intentar obtener de Coordinador
-            Coordinador coord = coordinadorRepository.findByUsuarioId(user.getId()).orElse(null);
-            if (coord != null) {
-                if (coord.getNombreCoordinador() != null && !coord.getNombreCoordinador().isBlank()) {
-                    nombre = coord.getNombreCoordinador().trim();
-                    if (nombre.toLowerCase().endsWith(" coordinador")) {
-                        nombre = nombre.substring(0, nombre.length() - 12).trim();
-                    }
-                    if (nombre.toLowerCase().endsWith(" empleado")) {
-                        nombre = nombre.substring(0, nombre.length() - 9).trim();
-                    }
-                    if ("Coordinador".equalsIgnoreCase(nombre) || "Empleado".equalsIgnoreCase(nombre)) {
-                        nombre = user.getUsername();
-                    }
+        } else if (coord != null) {
+            if (coord.getNombreCoordinador() != null && !coord.getNombreCoordinador().isBlank()) {
+                nombre = coord.getNombreCoordinador().trim();
+                if (nombre.toLowerCase().endsWith(" coordinador")) {
+                    nombre = nombre.substring(0, nombre.length() - 12).trim();
                 }
-                if (coord.getApellidoCoordinador() != null && !coord.getApellidoCoordinador().isBlank() && !"Coordinador".equalsIgnoreCase(coord.getApellidoCoordinador().trim()) && !"Empleado".equalsIgnoreCase(coord.getApellidoCoordinador().trim())) {
-                    apellido = coord.getApellidoCoordinador().trim();
+                if (nombre.toLowerCase().endsWith(" empleado")) {
+                    nombre = nombre.substring(0, nombre.length() - 9).trim();
                 }
-                if (coord.getEmpresa() != null && coord.getEmpresa().getRazonSocialEmpresa() != null) {
-                    empresaNombre = coord.getEmpresa().getRazonSocialEmpresa();
+                if ("Coordinador".equalsIgnoreCase(nombre) || "Empleado".equalsIgnoreCase(nombre)) {
+                    nombre = user.getUsername();
                 }
+            }
+            if (coord.getApellidoCoordinador() != null && !coord.getApellidoCoordinador().isBlank() && !"Coordinador".equalsIgnoreCase(coord.getApellidoCoordinador().trim()) && !"Empleado".equalsIgnoreCase(coord.getApellidoCoordinador().trim())) {
+                apellido = coord.getApellidoCoordinador().trim();
+            }
+            if (coord.getEmpresa() != null && coord.getEmpresa().getRazonSocialEmpresa() != null) {
+                empresaNombre = coord.getEmpresa().getRazonSocialEmpresa();
             }
         }
 
@@ -95,6 +94,13 @@ public class ProfileController {
         List<String> roles = user.getRoles() != null
                 ? user.getRoles().stream().map(r -> r.getName()).collect(Collectors.toList())
                 : List.of();
+
+        String firmaDigital = null;
+        String cargoFirmante = null;
+        if (coord != null) {
+            firmaDigital = coord.getFirmaDigital();
+            cargoFirmante = coord.getCargoFirmante();
+        }
 
         UserProfileDTO dto = UserProfileDTO.builder()
                 .id(user.getId())
@@ -106,9 +112,31 @@ public class ProfileController {
                 .empresa(empresaNombre)
                 .empresaId(user.getEmpresa() != null ? user.getEmpresa().getIdEmpresa() : null)
                 .roles(roles)
+                .firmaDigital(firmaDigital)
+                .cargoFirmante(cargoFirmante)
                 .build();
 
         return ResponseEntity.ok(dto);
+    }
+
+    @PutMapping("/firma")
+    public ResponseEntity<?> updateFirma(@RequestBody Map<String, String> body, Authentication authentication) {
+        String username = authentication.getName();
+        AppUser user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("Usuario autenticado no encontrado"));
+
+        Coordinador coord = coordinadorRepository.findByUsuarioId(user.getId())
+                .orElseThrow(() -> new RuntimeException("El usuario actual no posee registro de coordinador asignado"));
+
+        if (body.containsKey("firmaDigital")) {
+            coord.setFirmaDigital(body.get("firmaDigital"));
+        }
+        if (body.containsKey("cargoFirmante")) {
+            coord.setCargoFirmante(body.get("cargoFirmante"));
+        }
+        coordinadorRepository.save(coord);
+
+        return ResponseEntity.ok(Map.of("message", "Firma digital actualizada exitosamente"));
     }
 
     @PostMapping("/change-password")

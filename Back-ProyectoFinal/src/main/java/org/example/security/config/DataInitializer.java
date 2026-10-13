@@ -33,6 +33,7 @@ public class DataInitializer implements CommandLineRunner {
     private final org.example.repository.EstadoProgramaRepository estadoProgramaRepository;
     private final org.example.repository.EstadoCapacitadoProgramaRepository estadoCapacitadoProgramaRepository;
     private final org.example.security.repository.GlobalConfigRepository globalConfigRepository;
+    private final org.example.repository.PlantillaCertificadoBaseRepository plantillaCertificadoBaseRepository;
 
     @Override
     @Transactional
@@ -44,6 +45,7 @@ public class DataInitializer implements CommandLineRunner {
         initCatalogos();
 
         initGlobalConfig();
+        initPlantillaCertificadoBase();
 
         // Ejecutar el autodescubrimiento primero para asegurar que los endpoints existan en BD.
         endpointAutoDiscoveryService.discoverEndpoints();
@@ -106,6 +108,27 @@ public class DataInitializer implements CommandLineRunner {
         }
     }
 
+    private void initPlantillaCertificadoBase() {
+        if (plantillaCertificadoBaseRepository.count() == 0) {
+            org.example.entity.PlantillaCertificadoBase base = org.example.entity.PlantillaCertificadoBase.builder()
+                    .titulo("CERTIFICADO DE FINALIZACIÓN")
+                    .subtitulo("Se hace constar por medio del presente documento que:")
+                    .textoAcreditacion("Ha cumplido y aprobado satisfactoriamente todos los módulos y evaluaciones del programa de capacitación:")
+                    .piePagina("SafeMining VR | Plataforma de Entrenamiento de Seguridad Minera | www.safemining.vr")
+                    .firma1Nombre("Carlos Mendoza")
+                    .firma1Cargo("Coordinador de Seguridad y Capacitación")
+                    .firma2Nombre("Dirección de Operaciones")
+                    .firma2Cargo("Gerencia de Operaciones y Minería")
+                    .selloTexto("SELLO OFICIAL - SAFEMINING VR - VALIDADO Y REGISTRADO")
+                    .mostrarNota(true)
+                    .mostrarFecha(true)
+                    .mostrarCodigoValidacion(true)
+                    .fechaActualizacion(java.time.LocalDateTime.now())
+                    .build();
+            plantillaCertificadoBaseRepository.save(base);
+        }
+    }
+
     private void initPathsAndRoles() {
         // ADMIN PATHS
         FrontendPath adminPanel = createPath("Panel", "/admin", "LayoutDashboard", 1);
@@ -125,6 +148,7 @@ public class DataInitializer implements CommandLineRunner {
         FrontendPath compExamenes = createPath("Exámenes", "/company/exams", "FileText", 6);
         FrontendPath compReportes = createPath("Reportes de Empresa", "/company/reports", "BarChart2", 7);
         FrontendPath compAuditoria = createPath("Auditoría", "/company/audit", "FileText", 8);
+        FrontendPath compConfig = createPath("Configuración", "/company/config", "Settings", 9);
 
         // COORDINATOR PATHS
         FrontendPath coordPanel = createPath("Panel Coordinador", "/coordinator", "LayoutDashboard", 1);
@@ -151,7 +175,7 @@ public class DataInitializer implements CommandLineRunner {
         );
 
         assignPathsAndEndpointsToRole("ROLE_COMPANY", 
-            Arrays.asList(compPanel, compUsuarios, compSimulaciones, compProgramas, compExamenes, compAuditoria, compReportes, adminRoles, profile, help),
+            Arrays.asList(compPanel, compUsuarios, compSimulaciones, compProgramas, compExamenes, compAuditoria, compReportes, compConfig, adminRoles, profile, help),
             allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/empresa") || 
                                              e.getPath().startsWith("/api/v1/programas") || 
                                              e.getPath().startsWith("/api/v1/simulaciones") || 

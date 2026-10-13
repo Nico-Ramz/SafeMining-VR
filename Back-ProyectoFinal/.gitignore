@@ -53,8 +53,9 @@ Thumbs.db
 .env
 
 # -----------------------------
-# Archivos de Pruebas
+# Archivos de Pruebas y Subidas
 # -----------------------------
 out2.txt
 test-adv.txt
 test-out.txt
+uploads/

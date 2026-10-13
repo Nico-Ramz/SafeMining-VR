@@ -52,4 +52,10 @@ public class Coordinador implements SingleTenant {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "empresa_id")
     private Empresa empresa;
+
+    @Column(name = "firma_digital", columnDefinition = "TEXT")
+    private String firmaDigital;
+
+    @Column(name = "cargo_firmante")
+    private String cargoFirmante;
 }
