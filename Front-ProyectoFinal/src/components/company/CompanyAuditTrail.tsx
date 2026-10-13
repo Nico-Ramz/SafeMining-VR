@@ -86,10 +86,6 @@ export function CompanyAuditTrail() {
       });
   }, [from, to, eventType, entityType, responsible]);
 
-  const uniqueEntityTypes = useMemo(() => {
-    const set = new Set(records.map(r => r.entityType));
-    return [all, ...Array.from(set).sort()];
-  }, [records]);
 
   const visibleRecords = useMemo(() => records.filter((record) => {
     if (eventType !== all && record.eventType !== eventType) return false;

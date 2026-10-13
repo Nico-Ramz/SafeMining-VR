@@ -32,6 +32,7 @@ import { AssignProgram } from "../components/company/AssignProgram";
 import { EmployeeProgress } from "../components/company/EmployeeProgress";
 import { CompanyReports } from "../components/company/CompanyReports";
 import { CompanyAuditTrail } from "../components/company/CompanyAuditTrail";
+import { CompanyConfig } from "../components/company/CompanyConfig";
 
 // -- COMPONENTES DE COORDINATOR --
 import { ExamManagement } from "../components/coordinator/ExamManagement";
@@ -96,6 +97,7 @@ export const RUTAS_SISTEMA: AppRoute[] = [
     { path: '/company/exams/:id/edit', component: ExamCreate, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/reports', component: CompanyReports, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/audit', component: CompanyAuditTrail, isProtected: true, roles: ['ROLE_COMPANY'] },
+    { path: '/company/config', component: CompanyConfig, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/profile', component: MyProfile, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/help', component: HelpCenter, isProtected: true, roles: ['ROLE_COMPANY'] },
 

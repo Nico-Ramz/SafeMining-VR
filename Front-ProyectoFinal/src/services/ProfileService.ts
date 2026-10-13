@@ -10,6 +10,8 @@ export interface UserProfileResponse {
   empresa: string;
   empresaId?: number;
   roles: string[];
+  firmaDigital?: string;
+  cargoFirmante?: string;
 }
 
 export interface ChangePasswordData {
@@ -24,5 +26,9 @@ export const ProfileService = {
 
   changePassword: async (data: ChangePasswordData): Promise<{ message: string }> => {
     return await apiService.post<{ message: string }>('/profile/change-password', data, true);
+  },
+
+  updateMySignature: async (data: { firmaDigital?: string; cargoFirmante?: string }): Promise<{ message: string }> => {
+    return await apiService.put<{ message: string }>('/profile/firma', data, true);
   }
 };

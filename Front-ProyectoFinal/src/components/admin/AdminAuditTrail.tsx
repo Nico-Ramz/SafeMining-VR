@@ -86,10 +86,6 @@ export function AdminAuditTrail() {
       });
   }, [from, to, eventType, entityType, responsible]);
 
-  const uniqueEntityTypes = useMemo(() => {
-    const set = new Set(records.map(r => r.entityType));
-    return [all, ...Array.from(set).sort()];
-  }, [records]);
 
   const uniqueCompanies = useMemo(() => {
     const set = new Set(records.map(r => r.company));

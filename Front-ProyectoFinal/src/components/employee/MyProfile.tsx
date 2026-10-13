@@ -1,10 +1,10 @@
-// @ts-nocheck
-import { useState, useEffect } from "react";
-import { Info, Lock, Shield, Building2, User, KeyRound, CheckCircle2 } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { Info, PenTool, Upload, Trash2, Edit3 } from "lucide-react";
 import { colors } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
 import { ProfileService } from "../../services";
 import { notify } from "../../shared/utils/notification";
+import { SignaturePadModal } from "../shared/SignaturePadModal";
 
 import { getPasswordErrorMessage } from "../../shared/utils/passwordPolicy";
 import { PasswordRequirements } from "../shared/PasswordRequirements";
@@ -19,7 +19,12 @@ export function MyProfile() {
     empresa: "",
   });
 
-  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [firmaDigital, setFirmaDigital] = useState("");
+  const [cargoFirmante, setCargoFirmante] = useState("");
+  const [isCoordinator, setIsCoordinator] = useState(false);
+  const [savingFirma, setSavingFirma] = useState(false);
+  const [showSignPad, setShowSignPad] = useState(false);
+  const firmaInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     ProfileService.getMyProfile()
@@ -30,10 +35,16 @@ export function MyProfile() {
           email: p.email || "",
           empresa: p.empresa || "SafeMining VR",
         });
+        setFirmaDigital(p.firmaDigital || "");
+        setCargoFirmante(p.cargoFirmante || "Coordinador de Seguridad y Capacitación");
+        const isCoord = (p.roles && (p.roles.includes("ROLE_COORDINATOR") || p.roles.includes("coordinator"))) ||
+                        user?.role?.toUpperCase() === "ROLE_COORDINATOR" ||
+                        user?.role?.toUpperCase() === "COORDINATOR";
+        setIsCoordinator(!!isCoord);
       })
       .catch(err => {
         console.error("Error al cargar perfil:", err);
-        const rawName = user?.name || user?.username || "";
+        const rawName = user?.name || (user as any)?.username || "";
         const nameParts = rawName.split(" ");
         setForm({
           firstName: nameParts[0] || "",
@@ -41,9 +52,9 @@ export function MyProfile() {
           email: user?.email || "",
           empresa: user?.company || "SafeMining VR",
         });
-      })
-      .finally(() => {
-        setLoadingProfile(false);
+        const isCoord = user?.role?.toUpperCase() === "ROLE_COORDINATOR" ||
+                        user?.role?.toUpperCase() === "COORDINATOR";
+        setIsCoordinator(!!isCoord);
       });
   }, [user]);
 
@@ -127,11 +138,11 @@ export function MyProfile() {
           Mi Perfil
         </h1>
         <p className="text-sm mt-1" style={{ color: colors.textSecondary }}>
-          Gestiona la información de tu cuenta y ajustes de seguridad
+          Gestiona la información de tu cuenta{isCoordinator ? ", firma oficial para certificados" : ""} y ajustes de seguridad
         </p>
       </div>
 
-      {/* Main Grid */}
+      {/* Grid Superior: Información Personal (Izq) y Seguridad + Actividad (Der) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
         {/* Left Column: Información Personal */}
         <div className="bg-card rounded-2xl border p-6 md:p-8 shadow-xs space-y-6" style={{ borderColor: colors.border }}>
@@ -250,102 +261,278 @@ export function MyProfile() {
           </div>
         </div>
 
-        {/* Right Column: Seguridad & Actividad */}
-        <div className="space-y-6">
-          {/* Card: Cambiar Contraseña */}
-          <div className="bg-card rounded-2xl border p-6 md:p-8 shadow-xs space-y-5" style={{ borderColor: colors.border }}>
+        {/* Right Column: Seguridad */}
+        <div className="bg-card rounded-2xl border p-6 md:p-8 shadow-xs space-y-5" style={{ borderColor: colors.border }}>
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap">
+              SEGURIDAD
+            </span>
+            <div className="h-[1px] w-full bg-border" />
+          </div>
+
+          <div>
+            <h2 className="text-lg font-bold" style={{ color: colors.textPrimary }}>
+              Cambiar Contraseña
+            </h2>
+          </div>
+
+          <div className="space-y-4">
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground block mb-2">
-                SEGURIDAD
-              </span>
-              <h2 className="text-lg font-bold" style={{ color: colors.textPrimary }}>
-                Cambiar Contraseña
-              </h2>
+              <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
+                Contraseña Actual
+              </label>
+              <input
+                type="password"
+                value={passwords.current}
+                onChange={(e) => setPasswords((prev) => ({ ...prev, current: e.target.value }))}
+                placeholder="••••••••"
+                className="w-full px-4 py-2.5 rounded-xl border text-sm bg-card outline-none transition-colors focus:border-primary"
+                style={{ borderColor: colors.border, color: colors.textPrimary }}
+              />
             </div>
 
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
-                  Contraseña Actual
-                </label>
-                <input
-                  type="password"
-                  value={passwords.current}
-                  onChange={(e) => setPasswords((prev) => ({ ...prev, current: e.target.value }))}
-                  placeholder="••••••••"
-                  className="w-full px-4 py-2.5 rounded-xl border text-sm bg-card outline-none transition-colors focus:border-primary"
-                  style={{ borderColor: colors.border, color: colors.textPrimary }}
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
+                Nueva Contraseña
+              </label>
+              <input
+                type="password"
+                value={passwords.new}
+                onChange={(e) => setPasswords((prev) => ({ ...prev, new: e.target.value }))}
+                placeholder="••••••••"
+                className="w-full px-4 py-2.5 rounded-xl border text-sm bg-card outline-none transition-colors focus:border-primary"
+                style={{ borderColor: colors.border, color: colors.textPrimary }}
+              />
+              <PasswordRequirements password={passwords.new} />
+            </div>
 
-              <div>
-                <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
-                  Nueva Contraseña
-                </label>
-                <input
-                  type="password"
-                  value={passwords.new}
-                  onChange={(e) => setPasswords((prev) => ({ ...prev, new: e.target.value }))}
-                  placeholder="••••••••"
-                  className="w-full px-4 py-2.5 rounded-xl border text-sm bg-card outline-none transition-colors focus:border-primary"
-                  style={{ borderColor: colors.border, color: colors.textPrimary }}
-                />
-                <PasswordRequirements password={passwords.new} />
-              </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
+                Confirmar Nueva Contraseña
+              </label>
+              <input
+                type="password"
+                value={passwords.confirm}
+                onChange={(e) => setPasswords((prev) => ({ ...prev, confirm: e.target.value }))}
+                placeholder="••••••••"
+                className="w-full px-4 py-2.5 rounded-xl border text-sm bg-card outline-none transition-colors focus:border-primary"
+                style={{ borderColor: colors.border, color: colors.textPrimary }}
+              />
+            </div>
 
-              <div>
-                <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
-                  Confirmar Nueva Contraseña
-                </label>
-                <input
-                  type="password"
-                  value={passwords.confirm}
-                  onChange={(e) => setPasswords((prev) => ({ ...prev, confirm: e.target.value }))}
-                  placeholder="••••••••"
-                  className="w-full px-4 py-2.5 rounded-xl border text-sm bg-card outline-none transition-colors focus:border-primary"
-                  style={{ borderColor: colors.border, color: colors.textPrimary }}
-                />
-              </div>
+            {/* Botón Actualizar Contraseña */}
+            <div className="pt-2">
+              <button
+                onClick={handleChangePassword}
+                disabled={savingPassword}
+                className="w-full py-3 px-4 rounded-xl text-white font-semibold text-sm transition-all shadow-sm active:scale-[0.99] flex items-center justify-center gap-2 hover:opacity-90 cursor-pointer"
+                style={{ backgroundColor: colors.secondary }}
+              >
+                {savingPassword ? "Actualizando..." : "Actualizar Contraseña"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
 
-              {/* Botón Actualizar Contraseña */}
-              <div className="pt-2">
-                <button
-                  onClick={handleChangePassword}
-                  disabled={savingPassword}
-                  className="w-full py-3 px-4 rounded-xl text-white font-semibold text-sm transition-all shadow-sm active:scale-[0.99] flex items-center justify-center gap-2 hover:opacity-90"
-                  style={{ backgroundColor: colors.secondary }}
-                >
-                  {savingPassword ? "Actualizando..." : "Actualizar Contraseña"}
-                </button>
-              </div>
+      {/* Card: Firma Digital del Coordinador (si aplica) - En una sección dedicada a ancho completo */}
+      {isCoordinator && (
+        <div className="mt-8 bg-card rounded-2xl border p-6 md:p-8 shadow-xs space-y-6" style={{ borderColor: colors.border }}>
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap flex items-center gap-2">
+              <PenTool className="w-4 h-4 text-purple-600" />
+              MI FIRMA DIGITAL PARA CERTIFICADOS
+            </span>
+            <div className="h-[1px] w-full bg-border" />
+          </div>
+
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            Como Coordinador de Capacitación, esta firma digital y tu cargo oficial se estamparán de manera automatizada en los certificados de los empleados que aprueben los programas que tengas asignados.
+          </p>
+
+          <input
+            ref={firmaInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              if (!file.type.startsWith("image/")) {
+                notify.error("Formato inválido. Selecciona PNG o JPG");
+                return;
+              }
+              const reader = new FileReader();
+              reader.onload = (ev) => {
+                setFirmaDigital(ev.target?.result as string);
+              };
+              reader.readAsDataURL(file);
+            }}
+          />
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+            <div>
+              <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
+                Cargo o Título para Certificados
+              </label>
+              <input
+                type="text"
+                value={cargoFirmante}
+                onChange={(e) => setCargoFirmante(e.target.value)}
+                placeholder="Ej. Coordinador de Seguridad Operativa"
+                className="w-full px-4 py-2.5 rounded-xl border text-sm bg-card outline-none transition-colors focus:border-primary"
+                style={{ borderColor: colors.border, color: colors.textPrimary }}
+              />
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Es el título que se imprimirá debajo de tu nombre en el certificado oficial.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase mb-1.5" style={{ color: colors.textPrimary }}>
+                Firma Digitalizada para Certificados
+              </label>
+              {firmaDigital ? (
+                <div className="p-4 rounded-xl border bg-muted/20 flex flex-wrap items-center justify-between gap-4" style={{ borderColor: colors.border }}>
+                  <div className="bg-white p-2 rounded-lg border shadow-xs max-h-16 flex items-center justify-center">
+                    <img src={firmaDigital} alt="Firma Digital" className="h-12 max-w-[180px] object-contain" />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowSignPad(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border rounded-lg bg-card hover:bg-muted/40 transition-colors cursor-pointer"
+                      style={{ borderColor: colors.border, color: colors.textPrimary }}
+                    >
+                      <Edit3 className="w-3.5 h-3.5 text-purple-600" />
+                      Volver a dibujar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => firmaInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border rounded-lg bg-card hover:bg-muted/40 transition-colors cursor-pointer"
+                      style={{ borderColor: colors.border, color: colors.textPrimary }}
+                    >
+                      <Upload className="w-3.5 h-3.5 text-gray-500" />
+                      Subir archivo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFirmaDigital("")}
+                      className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                      title="Eliminar firma"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowSignPad(true)}
+                    className="border-2 border-dashed rounded-xl p-4 text-center cursor-pointer hover:border-purple-500 hover:bg-purple-50/10 transition-colors flex flex-col items-center justify-center group"
+                    style={{ borderColor: colors.border }}
+                  >
+                    <div className="w-9 h-9 rounded-full bg-purple-100 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
+                      <Edit3 className="w-4 h-4" />
+                    </div>
+                    <p className="text-xs font-bold text-gray-900 dark:text-white">
+                      Dibujar con lápiz digital
+                    </p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">
+                      Trazar ahora con mouse, táctil o touchpad
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => firmaInputRef.current?.click()}
+                    className="border-2 border-dashed rounded-xl p-4 text-center cursor-pointer hover:border-purple-500 hover:bg-purple-50/10 transition-colors flex flex-col items-center justify-center group"
+                    style={{ borderColor: colors.border }}
+                  >
+                    <div className="w-9 h-9 rounded-full bg-blue-100 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
+                      <Upload className="w-4 h-4" />
+                    </div>
+                    <p className="text-xs font-bold text-gray-900 dark:text-white">
+                      Subir imagen escaneada
+                    </p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">
+                      PNG o JPG con fondo transparente (máx 2MB)
+                    </p>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Card: Actividad de la Cuenta */}
-          <div className="bg-card rounded-2xl border p-6 md:p-8 shadow-xs" style={{ borderColor: colors.border }}>
-            <h3 className="text-base font-bold mb-4" style={{ color: colors.textPrimary }}>
-              Actividad de la Cuenta
-            </h3>
-            <div className="divide-y divide-border/60 text-sm">
-              <div className="flex justify-between py-3">
-                <span className="text-muted-foreground text-xs md:text-sm">Último inicio de sesión</span>
-                <span className="font-semibold text-xs md:text-sm" style={{ color: colors.textPrimary }}>
-                  Hoy, 09:23 AM
-                </span>
-              </div>
-              <div className="flex justify-between py-3">
-                <span className="text-muted-foreground text-xs md:text-sm">Cuenta creada</span>
-                <span className="font-semibold text-xs md:text-sm" style={{ color: colors.textPrimary }}>
-                  10 de enero, 2024
-                </span>
-              </div>
-              <div className="flex justify-between py-3">
-                <span className="text-muted-foreground text-xs md:text-sm">Sesiones este mes</span>
-                <span className="font-semibold text-xs md:text-sm" style={{ color: colors.textPrimary }}>
-                  12
-                </span>
-              </div>
-            </div>
+          {/* Modal de Lienzo de Firma */}
+          <SignaturePadModal
+            isOpen={showSignPad}
+            onClose={() => setShowSignPad(false)}
+            onSave={(b64) => {
+              setFirmaDigital(b64);
+              notify.success("Firma trazada en el lienzo. Presiona 'Guardar Mi Firma Digital' para confirmarla.");
+            }}
+            title="Panel de Firma Digitalizada"
+            subtitle="Traza tu firma a mano alzada para la emisión oficial de certificados."
+          />
+
+          <div className="flex justify-end pt-2">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  setSavingFirma(true);
+                  await ProfileService.updateMySignature({
+                    firmaDigital,
+                    cargoFirmante,
+                  });
+                  notify.success("Firma digital actualizada exitosamente");
+                } catch (err: any) {
+                  notify.error(err, "Error al actualizar la firma digital");
+                } finally {
+                  setSavingFirma(false);
+                }
+              }}
+              disabled={savingFirma}
+              className="py-2.5 px-5 rounded-xl text-white font-semibold text-xs shadow-sm active:scale-[0.99] flex items-center gap-2 transition-all cursor-pointer"
+              style={{ backgroundColor: colors.secondary }}
+            >
+              <PenTool className="w-3.5 h-3.5" />
+              {savingFirma ? "Guardando..." : "Guardar Mi Firma Digital"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Card: Actividad de la Cuenta (Al final de la página) */}
+      <div className="mt-8 bg-card rounded-2xl border p-6 md:p-8 shadow-xs" style={{ borderColor: colors.border }}>
+        <div className="flex items-center gap-3 mb-6">
+          <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap">
+            ACTIVIDAD DE LA CUENTA
+          </span>
+          <div className="h-[1px] w-full bg-border" />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 divide-y sm:divide-y-0 sm:divide-x divide-border/60 text-sm">
+          <div className="pt-3 sm:pt-0 sm:px-4 first:pl-0 flex flex-col justify-between">
+            <span className="text-muted-foreground text-xs mb-1">Último inicio de sesión</span>
+            <span className="font-semibold text-sm md:text-base" style={{ color: colors.textPrimary }}>
+              Hoy, 09:23 AM
+            </span>
+          </div>
+          <div className="pt-3 sm:pt-0 sm:px-4 flex flex-col justify-between">
+            <span className="text-muted-foreground text-xs mb-1">Cuenta creada</span>
+            <span className="font-semibold text-sm md:text-base" style={{ color: colors.textPrimary }}>
+              10 de enero, 2024
+            </span>
+          </div>
+          <div className="pt-3 sm:pt-0 sm:px-4 last:pr-0 flex flex-col justify-between">
+            <span className="text-muted-foreground text-xs mb-1">Sesiones este mes</span>
+            <span className="font-semibold text-sm md:text-base" style={{ color: colors.textPrimary }}>
+              12
+            </span>
           </div>
         </div>
       </div>

@@ -29,7 +29,8 @@ const DEFAULT_PATHS_BY_ROLE: Record<string, { label: string; url: string; iconNa
     { label: "Exámenes", url: "/company/exams", iconName: "FileText", orden: 6 },
     { label: "Reportes de Empresa", url: "/company/reports", iconName: "BarChart2", orden: 7 },
     { label: "Auditoría", url: "/company/audit", iconName: "FileText", orden: 8 },
-    { label: "Centro de Ayuda", url: "/company/help", iconName: "HelpCircle", orden: 9 },
+    { label: "Configuración", url: "/company/config", iconName: "Settings", orden: 9 },
+    { label: "Centro de Ayuda", url: "/company/help", iconName: "HelpCircle", orden: 10 },
     { label: "Mi Perfil", url: "/profile", iconName: "UserCircle", orden: 98 },
   ],
   ROLE_COORDINATOR: [
