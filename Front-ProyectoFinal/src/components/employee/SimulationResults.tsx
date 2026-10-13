@@ -4,7 +4,6 @@ import {
   Award,
   CheckCircle2,
   XCircle,
-  RotateCcw,
   ShieldAlert,
   ChevronDown,
   ChevronUp,
@@ -278,7 +277,7 @@ export function SimulationResults() {
               onClick={() => setShowBreakdown(!showBreakdown)}
               className="w-full flex items-center justify-between text-sm font-semibold text-gray-700 hover:text-gray-900 transition-colors"
             >
-              <span>Desglose por Objetivos de Evaluación ({desglose.length})</span>
+              <span>Desglose por Niveles de Evaluación ({desglose.length})</span>
               {showBreakdown ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </button>
 
@@ -337,19 +336,9 @@ export function SimulationResults() {
             </button>
 
             {resultado.puedeReintentar && (
-              <button
-                type="button"
-                onClick={() => {
-                  const targetPcId = resultado.idProgramaCapacitacion || idProgramaCapacitacion || "";
-                  const targetProgId = programaId || resultado.idPrograma || "";
-                  navigate(
-                    `/employee/simulations/${resultado.idCapacitacion}/run?programaCapacitacionId=${targetPcId}&programaId=${targetProgId}`
-                  );
-                }}
-                className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold border border-gray-200 text-gray-700 hover:bg-gray-50 transition-all active:scale-95"
-              >
-                <RotateCcw size={15} /> Reintentar Simulación
-              </button>
+              <span className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold border border-amber-200 bg-amber-50 text-amber-800">
+                Puedes reintentar directamente desde tu visor VR
+              </span>
             )}
           </div>
         </div>

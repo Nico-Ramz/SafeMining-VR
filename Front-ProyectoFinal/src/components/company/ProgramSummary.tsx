@@ -410,11 +410,11 @@ export function ProgramSummary() {
                       {isSim && objectives.length > 0 && (
                         <div className="mt-3.5 pt-3 border-t border-gray-100 pl-9">
                           <p className="text-xs font-semibold mb-2" style={{ color: colors.textPrimary }}>
-                            Métricas y Objetivos Evaluados ({objectives.length}):
+                            Niveles Evaluados ({objectives.length}):
                           </p>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             {objectives.map((obj, oIdx) => {
-                              const objName = (obj as any).nombre || `Métrica #${obj.objetivoId || (obj as any).idObjetivo || oIdx + 1}`;
+                              const objName = (obj as any).nombre || `Nivel #${obj.objetivoId || (obj as any).idObjetivo || oIdx + 1}`;
                               const objWeight = obj.pesoObjetivoPrograma ?? (obj as any).peso ?? 0;
                               return (
                                 <div

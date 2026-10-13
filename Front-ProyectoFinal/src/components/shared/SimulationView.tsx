@@ -150,10 +150,10 @@ export function SimulationView() {
 
         <div className="space-y-6">
           <Card>
-            <SectionLabel>Métricas de Evaluación</SectionLabel>
+            <SectionLabel>Niveles de Evaluación</SectionLabel>
             <div className="mt-4 space-y-3">
               {(!simulation?.metrics || simulation.metrics.length === 0) ? (
-                <p className="text-xs text-muted-foreground">No hay métricas configuradas.</p>
+                <p className="text-xs text-muted-foreground">No hay niveles configurados.</p>
               ) : (
                 simulation.metrics.map((m, idx) => (
                   <div

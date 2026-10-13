@@ -535,7 +535,7 @@ export function ProgramCreate() {
           const objSum = it.objectives.reduce((sum, o) => sum + (Number(o.weight) || 0), 0);
           if (Math.abs(objSum - 100) > 0.01) {
             notify.error(
-              `Las métricas de la simulación "${it.name}" deben sumar exactamente 100% (actual: ${objSum}%).`
+              `Los niveles de la simulación "${it.name}" deben sumar exactamente 100% (actual: ${objSum}%).`
             );
             return;
           }
@@ -1247,7 +1247,7 @@ export function ProgramCreate() {
                         <div className="mt-2 pl-3 border-l-2 border-gray-200">
                           <div className="flex items-center justify-between mb-1.5">
                             <p className="text-[11px] font-semibold" style={{ color: colors.textPrimary }}>
-                              Métricas Evaluadas:
+                              Niveles Evaluados:
                             </p>
                             <div className="flex items-center gap-2">
                               <span

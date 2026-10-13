@@ -39,8 +39,6 @@ export function SimulationRunner() {
   const [criticalErrors, setCriticalErrors] = useState<number>(0);
   // Map of objectiveId -> score (0 - 100)
   const [objectiveScores, setObjectiveScores] = useState<Record<number, number>>({});
-  // Map of objectiveId -> completed (boolean)
-  const [objectiveCompleted, setObjectiveCompleted] = useState<Record<number, boolean>>({});
   const [isTimeUpModalOpen, setIsTimeUpModalOpen] = useState<boolean>(false);
 
   // Time calculations
@@ -70,13 +68,10 @@ export function SimulationRunner() {
           setSimData(data);
           // Initialize objective scores to 100% by default for seamless mock testing
           const initialScores: Record<number, number> = {};
-          const initialCompleted: Record<number, boolean> = {};
           (data.objetivos || []).forEach((obj) => {
             initialScores[obj.idObjetivoCapacitacion] = 100;
-            initialCompleted[obj.idObjetivoCapacitacion] = true;
           });
           setObjectiveScores(initialScores);
-          setObjectiveCompleted(initialCompleted);
           setLoading(false);
         }
       })
@@ -129,76 +124,76 @@ export function SimulationRunner() {
   const applyPreset = (type: "perfect" | "good" | "fail" | "critical") => {
     if (!simData || !simData.objetivos || isTimeOver || submitting) return;
     const newScores: Record<number, number> = {};
-    const newCompleted: Record<number, boolean> = {};
 
     simData.objetivos.forEach((obj) => {
       const threshold = obj.umbralObjetivo ?? 75;
       if (type === "perfect") {
         newScores[obj.idObjetivoCapacitacion] = 100;
-        newCompleted[obj.idObjetivoCapacitacion] = true;
       } else if (type === "good") {
         newScores[obj.idObjetivoCapacitacion] = Math.min(100, Math.max(threshold, 85));
-        newCompleted[obj.idObjetivoCapacitacion] = true;
       } else if (type === "fail") {
         newScores[obj.idObjetivoCapacitacion] = Math.max(0, threshold - 20);
-        newCompleted[obj.idObjetivoCapacitacion] = false;
       } else if (type === "critical") {
         newScores[obj.idObjetivoCapacitacion] = 20;
-        newCompleted[obj.idObjetivoCapacitacion] = false;
       }
     });
 
     setObjectiveScores(newScores);
-    setObjectiveCompleted(newCompleted);
     setCriticalErrors(type === "critical" ? 3 : type === "fail" ? 1 : 0);
     notify.info(`Preset aplicado: ${type.toUpperCase()}`);
   };
 
   const handleFinishSimulation = async (
-    status: "COMPLETADA" | "ABANDONADA" = "COMPLETADA",
+    _status: "COMPLETADA" | "ABANDONADA" = "COMPLETADA",
     isTimeout: boolean = false
   ) => {
     if (!simData || submitting) return;
     setSubmitting(true);
     try {
-      const metricas = (simData.objetivos || []).map((obj) => ({
-        idObjetivoCapacitacion: obj.idObjetivoCapacitacion,
-        puntajeObtenido: objectiveScores[obj.idObjetivoCapacitacion] ?? 100,
-        completado: objectiveCompleted[obj.idObjetivoCapacitacion] ?? true,
-        observaciones: isTimeout
-          ? `Finalizada automáticamente por límite de tiempo cumplido (${limitMinutes} min)`
-          : `Evaluado mediante simulador VR (${status})`
-      }));
+      // Extracción de scores por nivel
+      let eppScore = 100;
+      let limpiezaScore = 100;
+      let lotoScore = 100;
 
-      const submitDTO = {
-        idIntentoCapacitacion: simData.idIntentoCapacitacion,
-        idCapacitacion: simData.idCapacitacion,
-        idProgramaCapacitacion: simData.idProgramaCapacitacion,
-        duracionSegundos: Math.min(elapsedSeconds, totalLimitSeconds),
-        erroresCriticos: criticalErrors,
-        fechaFin: new Date().toISOString().replace(/\.\d{3}Z$/, ""),
-        estadoFinalizacion: status,
-        metricas: metricas
+      (simData.objetivos || []).forEach((obj) => {
+        const cod = (obj.codObjCapacitacion || "").toUpperCase();
+        const score = objectiveScores[obj.idObjetivoCapacitacion] ?? 100;
+        if (cod.includes("EPP") || obj.enunciadoOC.toLowerCase().includes("epp")) {
+          eppScore = score;
+        } else if (cod.includes("LIMPIEZA") || obj.enunciadoOC.toLowerCase().includes("limpieza") || cod.includes("GAS") || obj.enunciadoOC.toLowerCase().includes("gas")) {
+          limpiezaScore = score;
+        } else if (cod.includes("LOTO") || obj.enunciadoOC.toLowerCase().includes("loto") || obj.enunciadoOC.toLowerCase().includes("bloqueo")) {
+          lotoScore = score;
+        }
+      });
+
+      const durTotal = Math.min(elapsedSeconds, totalLimitSeconds);
+      const thirdDur = Math.floor(durTotal / 3);
+
+      const nivelesPayload = {
+        epp: eppScore,
+        limpieza: limpiezaScore,
+        loto: lotoScore,
+        duracion_epp: thirdDur,
+        duracion_limpieza: thirdDur,
+        duracion_loto: durTotal - (thirdDur * 2),
+        duracion_total: durTotal
       };
 
-      let result;
-      if (isOfflineMode) {
-        // Test CA6: Offline batch sync
-        const results = await SimulacionEjecucionService.sincronizarOffline([submitDTO]);
-        result = results[0];
-      } else {
-        result = await SimulacionEjecucionService.finalizarIntento(submitDTO);
-      }
+      // Invocación al endpoint único asíncrono /api/v1/result/{Id_VR}
+      const simIdOrCode = simData.codCapacitacion || simData.idCapacitacion || id || "SIM-003";
+      const result = await SimulacionEjecucionService.registrarResultadoVr(simIdOrCode, nivelesPayload);
 
       // Navigate to results view
       const targetPcId = simData.idProgramaCapacitacion || idProgramaCapacitacion || "";
       const targetProgId = idPrograma || simData.idPrograma || "";
-      navigate(`/employee/simulations/results/${simData.idIntentoCapacitacion}?programaCapacitacionId=${targetPcId}&programaId=${targetProgId}`, {
+      const targetIntentoId = result.idIntentoCapacitacion || simData.idIntentoCapacitacion;
+      navigate(`/employee/simulations/results/${targetIntentoId}?programaCapacitacionId=${targetPcId}&programaId=${targetProgId}`, {
         state: { resultado: result, programaId: targetProgId, isTimeout }
       });
     } catch (err: any) {
-      console.error("Error al finalizar simulación:", err);
-      notify.error(err, "Ocurrió un error al enviar los resultados de la simulación.");
+      console.error("Error al finalizar simulación VR:", err);
+      notify.error(err, "Ocurrió un error al enviar los resultados de la simulación al endpoint VR.");
       setSubmitting(false);
     }
   };
@@ -415,7 +410,7 @@ export function SimulationRunner() {
               <div className="flex items-center gap-2">
                 <Sliders size={18} className="text-teal-400" />
                 <h3 className="font-bold text-white text-base">
-                  Objetivos de Evaluación de la Simulación ({objetivos.length})
+                  Niveles de Evaluación de la Simulación ({objetivos.length})
                 </h3>
               </div>
               <span className="text-xs text-slate-400">
@@ -485,7 +480,6 @@ export function SimulationRunner() {
                         onChange={(e) => {
                           const val = Number(e.target.value);
                           setObjectiveScores((prev) => ({ ...prev, [obj.idObjetivoCapacitacion]: val }));
-                          setObjectiveCompleted((prev) => ({ ...prev, [obj.idObjetivoCapacitacion]: val >= threshold }));
                         }}
                         className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-teal-500 disabled:opacity-40"
                       />
@@ -555,7 +549,7 @@ export function SimulationRunner() {
             </h3>
 
             <p className="text-xs text-slate-400 leading-relaxed">
-              Al presionar <strong>Finalizar Simulación</strong>, el sistema computará la nota ponderada con las métricas de evaluación registradas, comparará contra el umbral mínimo y actualizará tu progreso general en el programa.
+              Al presionar <strong>Finalizar Simulación</strong>, el sistema computará la nota ponderada con los niveles de evaluación registrados, comparará contra el umbral mínimo y actualizará tu progreso general en el programa.
             </p>
 
             <div className="space-y-2.5 pt-2">

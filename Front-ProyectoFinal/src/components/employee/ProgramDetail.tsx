@@ -516,17 +516,17 @@ export function ProgramDetail() {
                                 Período finalizado
                               </div>
                             ) : (
-                              <button
-                                className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-white transition-transform active:scale-95 shadow-xs"
-                                style={{ backgroundColor: colors.primary }}
-                                onClick={() =>
-                                  navigate(
-                                    `/employee/simulations/${item.itemId}/run?programaCapacitacionId=${item.id}&programaId=${programData.id}`
-                                  )
-                                }
-                              >
-                                <Play size={14} fill="currentColor" /> Ejecutar Simulación VR
-                              </button>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-transform active:scale-95"
+                                  onClick={() => navigate(`/employee/simulations/${item.itemId}/view`)}
+                                >
+                                  <Eye size={14} /> Ver Ficha
+                                </button>
+                                <span className="text-xs px-3 py-2 rounded-lg font-semibold text-amber-800 bg-amber-50 border border-amber-200">
+                                  Rendir en Casco VR
+                                </span>
+                              </div>
                             )}
                           </div>
                         ) : (

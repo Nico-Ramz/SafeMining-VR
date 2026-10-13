@@ -95,6 +95,16 @@ export interface SimulacionResultadoResponseDTO {
   desgloseObjetivos: ObjetivoEvaluadoDTO[];
 }
 
+export interface SimulacionVrNivelesSubmitDTO {
+  epp: number;
+  limpieza: number;
+  loto: number;
+  duracion_epp?: number;
+  duracion_limpieza?: number;
+  duracion_loto?: number;
+  duracion_total?: number;
+}
+
 export const SimulacionEjecucionService = {
   iniciarIntento: async (
     idCapacitacion: number | string,
@@ -108,6 +118,13 @@ export const SimulacionEjecucionService = {
     dto: SimulacionResultadoSubmitDTO
   ): Promise<SimulacionResultadoResponseDTO> => {
     return apiService.post<SimulacionResultadoResponseDTO>('/simulaciones/finalizar', dto);
+  },
+
+  registrarResultadoVr: async (
+    idVr: string | number,
+    dto: SimulacionVrNivelesSubmitDTO
+  ): Promise<SimulacionResultadoResponseDTO> => {
+    return apiService.post<SimulacionResultadoResponseDTO>(`/result/${idVr}`, dto);
   },
 
   sincronizarOffline: async (

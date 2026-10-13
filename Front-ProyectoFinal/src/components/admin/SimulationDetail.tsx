@@ -198,7 +198,7 @@ export function SimulationDetail() {
 
     if (metrics.length > 0 && !weightOk) {
       notify.error(
-        `Los pesos de las métricas deben sumar exactamente 100% (actual: ${totalWeight}%)`
+        `Los pesos de los niveles deben sumar exactamente 100% (actual: ${totalWeight}%)`
       );
       return;
     }
@@ -394,13 +394,13 @@ export function SimulationDetail() {
           </div>
         </Card>
 
-        {/* Métricas de Evaluación (Objetivos de Capacitación) */}
+        {/* Niveles de Evaluación (Objetivos de Capacitación) */}
         <Card>
           <div className="flex items-center justify-between mb-4">
             <div>
-              <SectionLabel>Métricas de Evaluación</SectionLabel>
+              <SectionLabel>Niveles de Evaluación</SectionLabel>
               <p className="text-xs -mt-2" style={{ color: colors.textSecondary }}>
-                Define los objetivos ponderados de la simulación. La suma de los pesos debe ser exactamente 100%.
+                Define los niveles ponderados de la simulación. La suma de los pesos debe ser exactamente 100%.
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -415,7 +415,7 @@ export function SimulationDetail() {
                 Total: {totalWeight}% {weightOk ? "(Correcto)" : "(Debe ser 100%)"}
               </span>
               <OutlinedBtn onClick={addMetric}>
-                <Plus size={14} className="mr-1" /> Agregar Métrica
+                <Plus size={14} className="mr-1" /> Agregar Nivel
               </OutlinedBtn>
             </div>
           </div>
@@ -423,7 +423,7 @@ export function SimulationDetail() {
           {metrics.length === 0 ? (
             <div className="text-center py-6 border border-dashed rounded-xl" style={{ borderColor: colors.border }}>
               <p className="text-sm" style={{ color: colors.textSecondary }}>
-                No hay métricas configuradas. Haz clic en "Agregar Métrica" para definir los criterios de evaluación.
+                No hay niveles configurados. Haz clic en "Agregar Nivel" para definir los criterios de evaluación.
               </p>
             </div>
           ) : (
@@ -437,7 +437,7 @@ export function SimulationDetail() {
                   <div className="flex-1 grid grid-cols-1 md:grid-cols-4 gap-3 w-full">
                     <div className="md:col-span-1">
                       <label className="block text-xs font-medium mb-1" style={{ color: colors.textSecondary }}>
-                        Nombre Métrica
+                        Nombre del Nivel
                       </label>
                       <input
                         type="text"
