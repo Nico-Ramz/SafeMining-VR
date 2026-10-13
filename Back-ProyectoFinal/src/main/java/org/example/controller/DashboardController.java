@@ -27,11 +27,18 @@ public class DashboardController {
 
     private final DashboardService dashboardService;
 
+    private void validarRangoFechas(LocalDate startDate, LocalDate endDate) {
+        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+            throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a la fecha 'hasta'");
+        }
+    }
+
     @GetMapping("/sistema")
     @Operation(summary = "Obtener KPIs y estadísticas globales del sistema (SysAdmin)")
     public ResponseEntity<SysAdminDashboardDTO> getSysAdminDashboard(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        validarRangoFechas(startDate, endDate);
         log.info("REST: Obteniendo dashboard de SysAdmin. Rango: {} - {}", startDate, endDate);
         return ResponseEntity.ok(dashboardService.getSysAdminDashboard(startDate, endDate));
     }
@@ -43,6 +50,7 @@ public class DashboardController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(required = false) Long empresaId,
             Authentication authentication) {
+        validarRangoFechas(startDate, endDate);
         log.info("REST: Obteniendo dashboard de Empresa. Usuario: {}", authentication != null ? authentication.getName() : "anónimo");
         return ResponseEntity.ok(dashboardService.getCompanyDashboard(startDate, endDate, empresaId, authentication));
     }
@@ -53,6 +61,7 @@ public class DashboardController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             Authentication authentication) {
+        validarRangoFechas(startDate, endDate);
         log.info("REST: Obteniendo dashboard de Coordinador. Usuario: {}", authentication != null ? authentication.getName() : "anónimo");
         return ResponseEntity.ok(dashboardService.getCoordinatorDashboard(startDate, endDate, authentication));
     }

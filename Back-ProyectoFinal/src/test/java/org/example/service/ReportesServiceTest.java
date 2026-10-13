@@ -464,4 +464,17 @@ class ReportesServiceTest {
         assertNotNull(globalPdf);
         assertEquals("%PDF-", new String(Arrays.copyOfRange(globalPdf, 0, 5)));
     }
+
+    @Test
+    @DisplayName("Reporte Global: Lanza IllegalArgumentException si fechaInicio es posterior a fechaFin")
+    void testObtenerReporteGlobal_FechaInicioPosteriorAFechaFin_ThrowsException() {
+        LocalDate inicio = LocalDate.of(2026, 10, 15);
+        LocalDate fin = LocalDate.of(2026, 10, 10);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+                reportesService.obtenerReporteGlobal(inicio, fin, null, null)
+        );
+
+        assertTrue(ex.getMessage().contains("no puede ser posterior"));
+    }
 }

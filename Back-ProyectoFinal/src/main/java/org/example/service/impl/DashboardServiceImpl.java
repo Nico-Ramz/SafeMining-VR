@@ -52,8 +52,15 @@ public class DashboardServiceImpl implements DashboardService {
         return getCoordinatorDashboard(null, null, authentication);
     }
 
+    private void validarRangoFechas(LocalDate startDate, LocalDate endDate) {
+        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+            throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a la fecha 'hasta'");
+        }
+    }
+
     @Override
     public SysAdminDashboardDTO getSysAdminDashboard(LocalDate startDate, LocalDate endDate) {
+        validarRangoFechas(startDate, endDate);
         log.info("Generando Dashboard SysAdmin: {} a {}", startDate, endDate);
 
         LocalDate effectiveEnd = (endDate != null) ? endDate : LocalDate.now();
@@ -61,23 +68,26 @@ public class DashboardServiceImpl implements DashboardService {
         LocalDateTime startDateTime = effectiveStart.atStartOfDay();
         LocalDateTime endDateTime = effectiveEnd.atTime(LocalTime.MAX);
 
-        // 1. KPI Cards
+        // 1. Intentos y Exámenes dentro del período
+        List<IntentoCapacitacionCapacitado> intentosPeriodo = intentoCapacitacionCapacitadoRepository
+                .findByFechaInicioIntentoCCBetweenAndFechaBajaIntentoCCIsNull(startDateTime, endDateTime);
+        List<IntentoExamenCapacitado> examenesPeriodo = intentoExamenCapacitadoRepository
+                .findByFechaInicioIECBetweenAndFechaBajaIECIsNull(startDateTime, endDateTime);
+
+        // 2. KPI Cards
         long empresasActivas = empresaRepository.countByFechaBajaEmpresaIsNull();
-        long sesionesVRTotales = intentoCapacitacionCapacitadoRepository.countByFechaBajaIntentoCCIsNull();
         long usuariosActivos = userRepository.countByFechaHoraBajaIsNull();
         long programasEnProgreso = programaRepository.countByEstadoProgramaCodigoEstadoProgramaIgnoreCaseAndFechaBajaProgramaIsNull("ACTIVO");
 
-        long totalVR = sesionesVRTotales;
-        long aprobadosVR = intentoCapacitacionCapacitadoRepository
-                .countByEstadoIntentoCapacitacionCapacitadoCodigoEstadoIntentoCCIgnoreCaseAndFechaBajaIntentoCCIsNull("APROBADO");
-        double tasaAprobacionGlobal = totalVR > 0 ? Math.round((aprobadosVR * 100.0 / totalVR) * 10.0) / 10.0 : 0.0;
+        long sesionesVRTotales = intentosPeriodo.size();
+        long totalExamenesRendidos = examenesPeriodo.size();
+        long aprobadosVR = intentosPeriodo.stream()
+                .filter(i -> i.getEstadoIntentoCapacitacionCapacitado() != null &&
+                        "APROBADO".equalsIgnoreCase(i.getEstadoIntentoCapacitacionCapacitado().getCodigoEstadoIntentoCC()))
+                .count();
+        double tasaAprobacionGlobal = sesionesVRTotales > 0 ? Math.round((aprobadosVR * 100.0 / sesionesVRTotales) * 10.0) / 10.0 : 0.0;
 
-        long totalExamenesRendidos = intentoExamenCapacitadoRepository.countByFechaBajaIECIsNull();
-
-        // 2. Gráfico: Sesiones VR por Fecha (Timeline)
-        List<IntentoCapacitacionCapacitado> intentosPeriodo = intentoCapacitacionCapacitadoRepository
-                .findByFechaInicioIntentoCCBetweenAndFechaBajaIntentoCCIsNull(startDateTime, endDateTime);
-
+        // 3. Gráfico: Sesiones VR por Fecha (Timeline)
         Map<LocalDate, Long> sesionesPorDia = intentosPeriodo.stream()
                 .filter(i -> i.getFechaInicioIntentoCC() != null)
                 .collect(Collectors.groupingBy(
@@ -98,12 +108,15 @@ public class DashboardServiceImpl implements DashboardService {
             cur = cur.plusDays(1);
         }
 
-        // 3. Gráfico: Sesiones por Empresa
+        // 4. Gráfico: Sesiones por Empresa (calculadas sobre el período)
+        Map<Long, Long> sesionesPorEmpresaMap = intentosPeriodo.stream()
+                .filter(i -> i.getEmpresa() != null && i.getEmpresa().getIdEmpresa() != null)
+                .collect(Collectors.groupingBy(i -> i.getEmpresa().getIdEmpresa(), Collectors.counting()));
+
         List<Empresa> empresas = empresaRepository.findByFechaBajaEmpresaIsNull();
         List<CompanySessionDataDTO> sesionesPorEmpresa = empresas.stream()
                 .map(emp -> {
-                    long count = intentoCapacitacionCapacitadoRepository
-                            .countByEmpresaIdEmpresaAndFechaBajaIntentoCCIsNull(emp.getIdEmpresa());
+                    long count = sesionesPorEmpresaMap.getOrDefault(emp.getIdEmpresa(), 0L);
                     String name = emp.getNombreComercial() != null && !emp.getNombreComercial().isBlank()
                             ? emp.getNombreComercial()
                             : emp.getRazonSocialEmpresa();
@@ -116,15 +129,20 @@ public class DashboardServiceImpl implements DashboardService {
                 .limit(10)
                 .collect(Collectors.toList());
 
-        // 4. Tabla: Simulaciones Más Usadas
+        // 5. Tabla: Simulaciones Más Usadas (calculadas sobre el período)
+        Map<Long, List<IntentoCapacitacionCapacitado>> intentosPorCap = intentosPeriodo.stream()
+                .filter(i -> i.getCapacitacion() != null && i.getCapacitacion().getIdCapacitacion() != null)
+                .collect(Collectors.groupingBy(i -> i.getCapacitacion().getIdCapacitacion()));
+
         List<Capacitacion> capacitaciones = capacitacionRepository.findByFechaBajaCapacitacionIsNull();
         List<TopSimulationDTO> topSimulaciones = new ArrayList<>();
         for (Capacitacion cap : capacitaciones) {
-            long executions = intentoCapacitacionCapacitadoRepository
-                    .countByCapacitacionIdCapacitacionAndFechaBajaIntentoCCIsNull(cap.getIdCapacitacion());
-            long aprobadas = intentoCapacitacionCapacitadoRepository
-                    .countByCapacitacionIdCapacitacionAndEstadoIntentoCapacitacionCapacitadoCodigoEstadoIntentoCCIgnoreCaseAndFechaBajaIntentoCCIsNull(
-                            cap.getIdCapacitacion(), "APROBADO");
+            List<IntentoCapacitacionCapacitado> capIntentos = intentosPorCap.getOrDefault(cap.getIdCapacitacion(), Collections.emptyList());
+            long executions = capIntentos.size();
+            long aprobadas = capIntentos.stream()
+                    .filter(i -> i.getEstadoIntentoCapacitacionCapacitado() != null &&
+                            "APROBADO".equalsIgnoreCase(i.getEstadoIntentoCapacitacionCapacitado().getCodigoEstadoIntentoCC()))
+                    .count();
             double rate = executions > 0 ? Math.round((aprobadas * 100.0 / executions) * 10.0) / 10.0 : 0.0;
 
             topSimulaciones.add(TopSimulationDTO.builder()
@@ -145,7 +163,7 @@ public class DashboardServiceImpl implements DashboardService {
             topSimulaciones = topSimulaciones.subList(0, 5);
         }
 
-        // 5. Gráfico: Distribución de Programas
+        // 6. Gráfico: Distribución de Programas
         long countActivos = programasEnProgreso;
         long countBorrador = programaRepository.countByEstadoProgramaCodigoEstadoProgramaIgnoreCaseAndFechaBajaProgramaIsNull("BORRADOR");
         long countCerrado = programaRepository.countByEstadoProgramaCodigoEstadoProgramaIgnoreCaseAndFechaBajaProgramaIsNull("CERRADO");
@@ -156,10 +174,10 @@ public class DashboardServiceImpl implements DashboardService {
                 StatusDistributionDTO.builder().name("Cerrado").value(countCerrado).color("#EF4444").build()
         );
 
-        // 6. Actividad Reciente
-        List<IntentoCapacitacionCapacitado> ultimosIntentos = intentoCapacitacionCapacitadoRepository
-                .findTop10ByFechaBajaIntentoCCIsNullOrderByFechaInicioIntentoCCDesc();
-        List<RecentActivityDTO> actividadReciente = ultimosIntentos.stream()
+        // 7. Actividad Reciente (dentro del período)
+        List<RecentActivityDTO> actividadReciente = intentosPeriodo.stream()
+                .sorted(Comparator.comparing(IntentoCapacitacionCapacitado::getFechaInicioIntentoCC, Comparator.nullsLast(Comparator.reverseOrder())))
+                .limit(7)
                 .map(i -> {
                     String empName = i.getCapacitado() != null
                             ? i.getCapacitado().getNombreCapacitado() + " " + i.getCapacitado().getApellidoCapacitado()
@@ -173,7 +191,6 @@ public class DashboardServiceImpl implements DashboardService {
                             .text(empName + " completó intento en " + capName)
                             .build();
                 })
-                .limit(7)
                 .collect(Collectors.toList());
 
         return SysAdminDashboardDTO.builder()
@@ -184,7 +201,7 @@ public class DashboardServiceImpl implements DashboardService {
                 .tasaAprobacionGlobal(tasaAprobacionGlobal)
                 .totalExamenesRendidos(totalExamenesRendidos)
                 .tendenciaEmpresas(TrendDTO.builder().value("+" + empresasActivas + " registradas").up(true).build())
-                .tendenciaSesiones(TrendDTO.builder().value("+" + sesionesVRTotales + " registradas").up(true).build())
+                .tendenciaSesiones(TrendDTO.builder().value("+" + sesionesVRTotales + " en período").up(true).build())
                 .tendenciaUsuarios(TrendDTO.builder().value("+" + usuariosActivos + " activos").up(true).build())
                 .tendenciaProgramas(TrendDTO.builder().value(programasEnProgreso + " en ejecución").up(true).build())
                 .ejecucionesPorFecha(ejecucionesPorFecha)
@@ -197,6 +214,7 @@ public class DashboardServiceImpl implements DashboardService {
 
     @Override
     public CompanyDashboardDTO getCompanyDashboard(LocalDate startDate, LocalDate endDate, Long empresaId, Authentication authentication) {
+        validarRangoFechas(startDate, endDate);
         log.info("Generando Dashboard Empresa. empresaId={}, usuario={}", empresaId,
                 authentication != null ? authentication.getName() : "anónimo");
 
@@ -220,11 +238,43 @@ public class DashboardServiceImpl implements DashboardService {
             }
         }
 
-        // 1. KPI Cards (respetando filtros de Hibernate cuando tenantId != null)
-        long usuariosActivos = capacitadoRepository.countByFechaBajaCapacitadoIsNull();
-        long programasActivos = programaRepository.countByEstadoProgramaCodigoEstadoProgramaIgnoreCaseAndFechaBajaProgramaIsNull("ACTIVO");
+        LocalDate effectiveEnd = (endDate != null) ? endDate : LocalDate.now();
+        LocalDate effectiveStart = (startDate != null) ? startDate : effectiveEnd.minusDays(29);
+        LocalDateTime startDateTime = effectiveStart.atStartOfDay();
+        LocalDateTime endDateTime = effectiveEnd.atTime(LocalTime.MAX);
 
-        List<Programa> programas = programaRepository.findByFechaBajaProgramaIsNull();
+        final Long finalEmpresaId = resolvedEmpresaId;
+
+        // 1. Intentos y Exámenes dentro del período (respetando tenantId)
+        List<IntentoCapacitacionCapacitado> intentosPeriodo = intentoCapacitacionCapacitadoRepository
+                .findByFechaInicioIntentoCCBetweenAndFechaBajaIntentoCCIsNull(startDateTime, endDateTime);
+        if (finalEmpresaId != null) {
+            intentosPeriodo = intentosPeriodo.stream()
+                    .filter(i -> i.getEmpresa() != null && finalEmpresaId.equals(i.getEmpresa().getIdEmpresa()))
+                    .collect(Collectors.toList());
+        }
+
+        List<IntentoExamenCapacitado> examenesPeriodo = intentoExamenCapacitadoRepository
+                .findByFechaInicioIECBetweenAndFechaBajaIECIsNull(startDateTime, endDateTime);
+        if (finalEmpresaId != null) {
+            examenesPeriodo = examenesPeriodo.stream()
+                    .filter(e -> e.getEmpresa() != null && finalEmpresaId.equals(e.getEmpresa().getIdEmpresa()))
+                    .collect(Collectors.toList());
+        }
+
+        // 2. KPI Cards
+        long usuariosActivos = capacitadoRepository.countByFechaBajaCapacitadoIsNull();
+
+        List<Programa> todosProgramas = programaRepository.findByFechaBajaProgramaIsNull();
+        List<Programa> programas = todosProgramas.stream()
+                .filter(p -> (p.getFechaInicioPrograma() == null || !p.getFechaInicioPrograma().isAfter(effectiveEnd)) &&
+                             (p.getFechaFinEstimadaPrograma() == null || !p.getFechaFinEstimadaPrograma().isBefore(effectiveStart)))
+                .collect(Collectors.toList());
+
+        long programasActivos = programas.stream()
+                .filter(p -> p.getEstadoPrograma() != null && "ACTIVO".equalsIgnoreCase(p.getEstadoPrograma().getCodigoEstadoPrograma()))
+                .count();
+
         List<Long> progIds = programas.stream().map(Programa::getIdPrograma).toList();
 
         long totalInscriptos = 0L;
@@ -238,16 +288,17 @@ public class DashboardServiceImpl implements DashboardService {
                 ? Math.round((certificadosEmitidos * 100.0 / totalInscriptos) * 10.0) / 10.0
                 : 0.0;
 
-        long sesionesVREmpresa = intentoCapacitacionCapacitadoRepository.countByFechaBajaIntentoCCIsNull();
-
-        long totalExamenes = intentoExamenCapacitadoRepository.countByFechaBajaIECIsNull();
-        long aprobadosExamenes = intentoExamenCapacitadoRepository
-                .countByEstadoIntentoExamenCodigoEstadoIntentoExamenIgnoreCaseAndFechaBajaIECIsNull("APROBADO");
+        long sesionesVREmpresa = intentosPeriodo.size();
+        long totalExamenes = examenesPeriodo.size();
+        long aprobadosExamenes = examenesPeriodo.stream()
+                .filter(e -> e.getEstadoIntentoExamen() != null &&
+                        "APROBADO".equalsIgnoreCase(e.getEstadoIntentoExamen().getCodigoEstadoIntentoExamen()))
+                .count();
         double tasaAprobacionExamenes = totalExamenes > 0
                 ? Math.round((aprobadosExamenes * 100.0 / totalExamenes) * 10.0) / 10.0
                 : 0.0;
 
-        // 2. Gráfico: Progreso por Programa
+        // 3. Gráfico: Progreso por Programa
         List<ProgramProgressDataDTO> progresoPorPrograma = programas.stream()
                 .map(p -> {
                     long enrolled = capacitadoProgramaRepository.countByProgramaIdProgramaAndFechaBajaCapacitadoPIsNull(p.getIdPrograma());
@@ -267,16 +318,21 @@ public class DashboardServiceImpl implements DashboardService {
                 })
                 .collect(Collectors.toList());
 
-        // 3. Gráfico: Tasas de Fallo en Simulaciones
+        // 4. Gráfico: Tasas de Fallo en Simulaciones (calculadas sobre el período)
+        Map<Long, List<IntentoCapacitacionCapacitado>> intentosPorCap = intentosPeriodo.stream()
+                .filter(i -> i.getCapacitacion() != null && i.getCapacitacion().getIdCapacitacion() != null)
+                .collect(Collectors.groupingBy(i -> i.getCapacitacion().getIdCapacitacion()));
+
         List<Capacitacion> capacitaciones = capacitacionRepository.findByFechaBajaCapacitacionIsNull();
         List<FailureRateDataDTO> tasasDeFallo = new ArrayList<>();
         for (Capacitacion cap : capacitaciones) {
-            long executions = intentoCapacitacionCapacitadoRepository
-                    .countByCapacitacionIdCapacitacionAndFechaBajaIntentoCCIsNull(cap.getIdCapacitacion());
+            List<IntentoCapacitacionCapacitado> capIntentos = intentosPorCap.getOrDefault(cap.getIdCapacitacion(), Collections.emptyList());
+            long executions = capIntentos.size();
             if (executions > 0) {
-                long reprobados = intentoCapacitacionCapacitadoRepository
-                        .countByCapacitacionIdCapacitacionAndEstadoIntentoCapacitacionCapacitadoCodigoEstadoIntentoCCIgnoreCaseAndFechaBajaIntentoCCIsNull(
-                                cap.getIdCapacitacion(), "REPROBADO");
+                long reprobados = capIntentos.stream()
+                        .filter(i -> i.getEstadoIntentoCapacitacionCapacitado() != null &&
+                                "REPROBADO".equalsIgnoreCase(i.getEstadoIntentoCapacitacionCapacitado().getCodigoEstadoIntentoCC()))
+                        .count();
                 double rate = Math.round((reprobados * 100.0 / executions) * 10.0) / 10.0;
                 tasasDeFallo.add(FailureRateDataDTO.builder()
                         .id(cap.getIdCapacitacion())
@@ -290,10 +346,12 @@ public class DashboardServiceImpl implements DashboardService {
             tasasDeFallo = tasasDeFallo.subList(0, 5);
         }
 
-        // 4. Tabla: Asignaciones Recientes
+        // 5. Tabla: Asignaciones Recientes (dentro del período)
         List<CapacitadoPrograma> asignaciones = capacitadoProgramaRepository
                 .findTop10ByProgramaFechaBajaProgramaIsNullAndFechaBajaCapacitadoPIsNullOrderByFechaInicioCapacitadoPDesc();
         List<RecentAssignmentDTO> asignacionesRecientes = asignaciones.stream()
+                .filter(cp -> cp.getFechaInicioCapacitadoP() == null ||
+                        (!cp.getFechaInicioCapacitadoP().isBefore(startDateTime) && !cp.getFechaInicioCapacitadoP().isAfter(endDateTime)))
                 .map(cp -> {
                     String empName = cp.getCapacitado() != null
                             ? cp.getCapacitado().getNombreCapacitado() + " " + cp.getCapacitado().getApellidoCapacitado()
@@ -321,7 +379,7 @@ public class DashboardServiceImpl implements DashboardService {
                 .limit(5)
                 .collect(Collectors.toList());
 
-        // 5. Lista: Acciones Pendientes (Próximos Vencimientos)
+        // 6. Lista: Acciones Pendientes (Próximos Vencimientos)
         List<PendingActionDTO> accionesPendientes = new ArrayList<>();
         LocalDate hoy = LocalDate.now();
         for (Programa prog : programas) {
@@ -378,6 +436,7 @@ public class DashboardServiceImpl implements DashboardService {
 
     @Override
     public CoordinatorDashboardDTO getCoordinatorDashboard(LocalDate startDate, LocalDate endDate, Authentication authentication) {
+        validarRangoFechas(startDate, endDate);
         log.info("Generando Dashboard Coordinador. usuario={}",
                 authentication != null ? authentication.getName() : "anónimo");
 
@@ -395,7 +454,10 @@ public class DashboardServiceImpl implements DashboardService {
             }
         }
 
-        // Programas asignados al coordinador
+        LocalDate effectiveEnd = (endDate != null) ? endDate : LocalDate.now();
+        LocalDate effectiveStart = (startDate != null) ? startDate : effectiveEnd.minusDays(29);
+
+        // Programas asignados al coordinador activos durante el período
         List<Programa> misProgs = new ArrayList<>();
         if (authentication != null) {
             List<CoordinadorPrograma> cpList = coordinadorProgramaRepository
@@ -403,6 +465,8 @@ public class DashboardServiceImpl implements DashboardService {
             misProgs = cpList.stream()
                     .map(CoordinadorPrograma::getPrograma)
                     .filter(p -> p != null && p.getFechaBajaPrograma() == null)
+                    .filter(p -> (p.getFechaInicioPrograma() == null || !p.getFechaInicioPrograma().isAfter(effectiveEnd)) &&
+                                 (p.getFechaFinEstimadaPrograma() == null || !p.getFechaFinEstimadaPrograma().isBefore(effectiveStart)))
                     .distinct()
                     .collect(Collectors.toList());
         }

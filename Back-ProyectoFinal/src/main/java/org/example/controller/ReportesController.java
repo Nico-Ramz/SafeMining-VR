@@ -76,6 +76,12 @@ public class ReportesController {
     // 3. REPORTE GLOBAL SYSADMIN (RF04 & RF05 & RF03)
     // =========================================================================
 
+    private void validarRangoFechas(LocalDate startDate, LocalDate endDate) {
+        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+            throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a la fecha 'hasta'");
+        }
+    }
+
     @GetMapping("/global")
     @Operation(summary = "Obtener reporte global de uso de la plataforma (SysAdmin)")
     public ResponseEntity<ReporteGlobalDTO> obtenerReporteGlobal(
@@ -83,6 +89,7 @@ public class ReportesController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
             @RequestParam(required = false) Long empresaId,
             @RequestParam(required = false) String categoria) {
+        validarRangoFechas(fechaInicio, fechaFin);
         log.info("REST: Obteniendo reporte global. Filtros: inicio={}, fin={}, empresaId={}, categoria={}",
                 fechaInicio, fechaFin, empresaId, categoria);
         return ResponseEntity.ok(reportesService.obtenerReporteGlobal(fechaInicio, fechaFin, empresaId, categoria));
@@ -96,6 +103,7 @@ public class ReportesController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
             @RequestParam(required = false) Long empresaId,
             @RequestParam(required = false) String categoria) {
+        validarRangoFechas(fechaInicio, fechaFin);
         log.info("REST: Exportando reporte global en formato: {}", format);
         byte[] fileBytes = reportesService.exportarReporteGlobal(format, fechaInicio, fechaFin, empresaId, categoria);
         return buildFileResponse(fileBytes, "reporte_global", format);

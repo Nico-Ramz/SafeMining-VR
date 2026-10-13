@@ -357,11 +357,16 @@ public class ReportesService {
 
     @Transactional(readOnly = true)
     public ReporteGlobalDTO obtenerReporteGlobal(LocalDate fechaInicio, LocalDate fechaFin, Long empresaId, String categoria) {
+        if (fechaInicio != null && fechaFin != null && fechaInicio.isAfter(fechaFin)) {
+            throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a la fecha 'hasta'");
+        }
         log.info("Generando reporte global de plataforma. Filtros: fechaInicio={}, fechaFin={}, empresaId={}, categoria={}",
                 fechaInicio, fechaFin, empresaId, categoria);
 
-        LocalDateTime fechaDesde = fechaInicio != null ? fechaInicio.atStartOfDay() : null;
-        LocalDateTime fechaHasta = fechaFin != null ? fechaFin.atTime(23, 59, 59) : null;
+        LocalDate effectiveEnd = (fechaFin != null) ? fechaFin : LocalDate.now();
+        LocalDate effectiveStart = (fechaInicio != null) ? fechaInicio : effectiveEnd.minusDays(29);
+        LocalDateTime fechaDesde = effectiveStart.atStartOfDay();
+        LocalDateTime fechaHasta = effectiveEnd.atTime(23, 59, 59);
         String catNormalized = (categoria != null && !categoria.isBlank()) ? categoria.trim().toLowerCase() : null;
 
         // 1. Total Empresas Activas

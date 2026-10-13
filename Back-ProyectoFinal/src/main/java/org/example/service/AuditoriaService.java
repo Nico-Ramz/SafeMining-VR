@@ -53,23 +53,35 @@ public class AuditoriaService {
 
     @Transactional(readOnly = true)
     public List<AuditRecordResponse> obtenerHistorial(String from, String to, String eventTypeFilter, String entityTypeFilter, String responsibleFilter) {
+        java.time.LocalDate fromDate = null;
+        java.time.LocalDate toDate = null;
+        if (from != null && !from.trim().isEmpty()) {
+            try {
+                fromDate = java.time.LocalDate.parse(from.trim());
+            } catch (Exception e) {
+                throw new IllegalArgumentException("Formato de fecha 'desde' inválido. Se espera YYYY-MM-DD");
+            }
+        }
+        if (to != null && !to.trim().isEmpty()) {
+            try {
+                toDate = java.time.LocalDate.parse(to.trim());
+            } catch (Exception e) {
+                throw new IllegalArgumentException("Formato de fecha 'hasta' inválido. Se espera YYYY-MM-DD");
+            }
+        }
+        if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
+            throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a la fecha 'hasta'");
+        }
+
         AuditReader reader = AuditReaderFactory.get(entityManager);
         List<AuditRecordResponse> records = new ArrayList<>();
 
-        Long fromTimestamp = null;
-        Long toTimestamp = null;
-        try {
-            if (from != null && !from.isEmpty()) {
-                java.time.LocalDate fromDate = java.time.LocalDate.parse(from);
-                fromTimestamp = fromDate.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
-            }
-            if (to != null && !to.isEmpty()) {
-                java.time.LocalDate toDate = java.time.LocalDate.parse(to);
-                toTimestamp = toDate.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() - 1;
-            }
-        } catch (Exception e) {
-            // Ignorar formato incorrecto
-        }
+        Long fromTimestamp = (fromDate != null)
+                ? fromDate.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                : null;
+        Long toTimestamp = (toDate != null)
+                ? toDate.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() - 1
+                : null;
         
         boolean isAllEntities = entityTypeFilter == null || entityTypeFilter.isEmpty() || entityTypeFilter.equals("Todos") || entityTypeFilter.equals("all");
         boolean checkEventType = eventTypeFilter != null && !eventTypeFilter.isEmpty() && !eventTypeFilter.equals("Todos") && !eventTypeFilter.equals("all");
