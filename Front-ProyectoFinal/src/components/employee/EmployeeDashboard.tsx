@@ -20,17 +20,14 @@ import { StatusBadge, ProgressBar, colors, Card, Avatar, EmptyState, OutlinedBtn
 import { useAuth } from "../../contexts/AuthContext";
 import { ProgramaService, EmpleadoDashboardDTO } from "../../services/ProgramaService";
 import { notify, extractErrorMessage } from "../../shared/utils/notification";
-import { getDefaultDateRange } from "../../shared/utils/dateFilters";
-
 export function EmployeeDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { startDate: defaultStart, endDate: defaultEnd } = getDefaultDateRange();
   const [dashboardData, setDashboardData] = useState<EmpleadoDashboardDTO | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [startDate, setStartDate] = useState<string>(defaultStart);
-  const [endDate, setEndDate] = useState<string>(defaultEnd);
+  const [startDate, setStartDate] = useState<string>("");
+  const [endDate, setEndDate] = useState<string>("");
   const [downloadingId, setDownloadingId] = useState<number | string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<number | string | null>(null);
   const [currentTab, setCurrentTab] = useState<"activos" | "archivados">("activos");
@@ -296,11 +293,11 @@ export function EmployeeDashboard() {
         </div>
 
         <div className="flex items-center gap-2">
-          {(startDate !== defaultStart || endDate !== defaultEnd) && (
+          {(Boolean(startDate) || Boolean(endDate)) && (
             <OutlinedBtn
               onClick={() => {
-                setStartDate(defaultStart);
-                setEndDate(defaultEnd);
+                setStartDate("");
+                setEndDate("");
               }}
             >
               Restablecer período

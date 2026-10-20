@@ -18,6 +18,7 @@ export interface PlantillaCertificadoDto {
   mostrarFecha?: boolean;
   mostrarCodigoValidacion?: boolean;
   esPersonalizada?: boolean;
+  empresaId?: number | null;
   nombreEmpresa?: string;
   fechaActualizacion?: string;
 }

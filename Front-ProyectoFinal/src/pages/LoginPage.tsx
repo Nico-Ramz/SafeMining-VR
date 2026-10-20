@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { Eye, EyeOff, Mail, KeyRound } from "lucide-react";
+import { useNavigate, Link } from "react-router-dom";
+import { Eye, EyeOff, Mail, KeyRound, ShieldCheck } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
+import { useBranding } from "../contexts/BrandingContext";
 import { colors } from "../components/shared";
 import { LoginService } from "../services/index";
 import { getPasswordErrorMessage } from "../shared/utils/passwordPolicy";
@@ -9,6 +10,7 @@ import { PasswordRequirements } from "../components/shared/PasswordRequirements"
 
 export default function LoginPage() {
   const { login, user } = useAuth();
+  const { branding } = useBranding();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState("");
@@ -137,12 +139,24 @@ export default function LoginPage() {
       <div className="w-full max-w-md">
         {/* Logo area */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-4" style={{ backgroundColor: colors.secondary }}>
-            <span className="text-3xl">⛏</span>
-          </div>
-          <h1 className="text-3xl font-bold text-white">SafeMining VR</h1>
-          <p className="text-sm mt-1" style={{ color: "rgba(255,255,255,0.6)" }}>
-            {isDbEmpty ? "Configuración Inicial del Sistema" : "Plataforma de Entrenamiento de Seguridad Minera"}
+          {branding.logoUrl ? (
+            <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl mb-4 p-2 bg-white/10 border border-white/20 backdrop-blur-md shadow-xl overflow-hidden">
+              <img
+                src={branding.logoUrl}
+                alt={branding.nombrePlataforma || "Logo"}
+                className="w-full h-full object-contain drop-shadow"
+              />
+            </div>
+          ) : (
+            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-4 shadow-lg" style={{ backgroundColor: colors.secondary }}>
+              <span className="text-3xl">⛏</span>
+            </div>
+          )}
+          <h1 className="text-3xl font-bold text-white tracking-tight">
+            {branding.nombrePlataforma || "SafeMining VR"}
+          </h1>
+          <p className="text-sm mt-1" style={{ color: "rgba(255,255,255,0.7)" }}>
+            {isDbEmpty ? "Configuración Inicial del Sistema" : (branding.razonSocialEmisor ? `Plataforma de Entrenamiento Oficial • ${branding.razonSocialEmisor}` : "Plataforma de Entrenamiento de Seguridad Minera")}
           </p>
         </div>
 
@@ -225,7 +239,7 @@ export default function LoginPage() {
                 ) : "Iniciar Sesión"}
               </button>
 
-              <div className="text-center mt-4 pt-2">
+              <div className="text-center mt-4 pt-2 flex flex-col gap-2.5">
                 <button
                   type="button"
                   onClick={() => navigate("/recuperar-password")}
@@ -234,6 +248,15 @@ export default function LoginPage() {
                 >
                   ¿Olvidaste tu contraseña?
                 </button>
+                <div className="pt-2 border-t" style={{ borderColor: colors.border }}>
+                  <Link
+                    to="/verificar-certificado"
+                    className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-blue-600 transition-colors"
+                  >
+                    <ShieldCheck size={14} className="text-blue-600" />
+                    Validador Oficial de Certificados y Firmas
+                  </Link>
+                </div>
               </div>
             </form>
           ) : (
@@ -323,8 +346,8 @@ export default function LoginPage() {
           )}
         </div>
 
-        <p className="text-center text-xs mt-6" style={{ color: "rgba(255,255,255,0.4)" }}>
-          © 2025 SafeMining VR. Todos los derechos reservados.
+        <p className="text-center text-xs mt-6" style={{ color: "rgba(255,255,255,0.5)" }}>
+          © {new Date().getFullYear()} {branding.razonSocialEmisor || branding.nombrePlataforma || "SafeMining VR"}. Todos los derechos reservados.
         </p>
       </div>
     </div>

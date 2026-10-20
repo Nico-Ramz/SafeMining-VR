@@ -48,6 +48,7 @@ interface ContentItem {
   weight: number;
   passingScore?: number | null;
   reviewPolicy?: string;
+  preguntasSecuenciales?: boolean;
   objectives?: {
     id: number;
     name: string;
@@ -221,6 +222,8 @@ export function ProgramCreate() {
   const [settings, setSettings] = useState({
     assignNow: false,
     notifyOnAssign: true,
+    rendicionSecuencial: true,
+    permitirReintentarAprobados: true,
   });
 
   // Carga de catálogos y de programa si es edición
@@ -272,6 +275,8 @@ export function ProgramCreate() {
           setSettings({
             assignNow: prog.asignarTodos ?? false,
             notifyOnAssign: prog.notificarAlAsignar ?? true,
+            rendicionSecuencial: prog.rendicionSecuencial ?? true,
+            permitirReintentarAprobados: prog.permitirReintentarAprobados ?? true,
           });
 
           if (prog.politicaRevision) {
@@ -319,6 +324,7 @@ export function ProgramCreate() {
                 weight: item.esObligatorio === false ? 0 : (item.ponderacion || 0),
                 passingScore: item.notaMinima != null ? item.notaMinima : 70,
                 reviewPolicy: item.tipo === "exam" ? (item.politicaRevision || "AL_FINALIZAR_INTENTOS") : undefined,
+                preguntasSecuenciales: item.preguntasSecuenciales ?? false,
                 objectives: mappedObjectives,
               };
             });
@@ -362,6 +368,7 @@ export function ProgramCreate() {
       weight: 0,
       passingScore: 70,
       reviewPolicy: type === "exam" ? "AL_FINALIZAR_INTENTOS" : undefined,
+      preguntasSecuenciales: false,
       objectives:
         type === "simulation" && item.objectives
           ? item.objectives.map((o) => ({
@@ -614,6 +621,7 @@ export function ProgramCreate() {
         ponderacion: c.isMandatory !== false ? c.weight : 0,
         esObligatorio: c.isMandatory !== false,
         politicaRevision: c.type === "exam" ? programReviewPolicy : undefined,
+        preguntasSecuenciales: c.type === "exam" ? (c.preguntasSecuenciales ?? false) : undefined,
         objetivos: c.objectives?.map((o) => ({
           idObjetivo: o.id,
           objetivoId: o.id,
@@ -638,6 +646,8 @@ export function ProgramCreate() {
         coordinadorIds: finalCoordIds,
         asignarTodos: settings.assignNow,
         notificarAlAsignar: settings.notifyOnAssign,
+        rendicionSecuencial: settings.rendicionSecuencial,
+        permitirReintentarAprobados: settings.permitirReintentarAprobados,
         politicaRevision: programReviewPolicy,
         activar: activate,
       };
@@ -1242,6 +1252,46 @@ export function ProgramCreate() {
                         </div>
                       </div>
 
+                      {/* Opciones adicionales para examen teórico: navegación de preguntas */}
+                      {!isSim && (
+                        <div className="mt-2.5 pt-2 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] font-semibold" style={{ color: colors.textPrimary }}>
+                              Navegación de preguntas:
+                            </span>
+                            <div className="inline-flex rounded-lg border border-gray-200 p-0.5 bg-gray-50 text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() => updateContent(item.id, item.type, "preguntasSecuenciales", false)}
+                                className={`px-2.5 py-1 rounded-md font-medium transition-all ${
+                                  !item.preguntasSecuenciales
+                                    ? "bg-white text-blue-900 shadow-xs font-semibold"
+                                    : "text-gray-500 hover:text-gray-700"
+                                }`}
+                              >
+                                Libre (Permite volver atrás)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateContent(item.id, item.type, "preguntasSecuenciales", true)}
+                                className={`px-2.5 py-1 rounded-md font-medium transition-all ${
+                                  item.preguntasSecuenciales
+                                    ? "bg-white text-blue-900 shadow-xs font-semibold"
+                                    : "text-gray-500 hover:text-gray-700"
+                                }`}
+                              >
+                                Secuencial (Sin retroceso)
+                              </button>
+                            </div>
+                          </div>
+                          <span className="text-[11px] text-gray-400">
+                            {item.preguntasSecuenciales
+                              ? "El alumno debe responder una a una sin volver a preguntas anteriores."
+                              : "El alumno puede navegar y responder las preguntas en el orden que desee."}
+                          </span>
+                        </div>
+                      )}
+
                       {/* Objetivos reconfigurables para simulaciones con indicador de suma 100% */}
                       {isSim && item.objectives && item.objectives.length > 0 && (
                         <div className="mt-2 pl-3 border-l-2 border-gray-200">
@@ -1409,6 +1459,82 @@ export function ProgramCreate() {
             </div>
 
             <div className="pt-4 border-t border-gray-100 space-y-4">
+              {/* Opciones de rendición y reintentos */}
+              <div className="p-4 rounded-xl border border-gray-200 bg-white/50 space-y-3">
+                <div>
+                  <h4 className="text-sm font-semibold" style={{ color: colors.textPrimary }}>
+                    Orden de Rendición de Actividades
+                  </h4>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Define si los participantes deben rendir los módulos en el orden establecido o en cualquier orden libremente.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div
+                    onClick={() => setSettings((p) => ({ ...p, rendicionSecuencial: true }))}
+                    className={`flex items-start gap-3 p-3.5 rounded-lg border cursor-pointer transition-all ${
+                      settings.rendicionSecuencial
+                        ? "border-blue-900 bg-blue-50/60 shadow-xs"
+                        : "border-gray-200 hover:border-gray-300 bg-gray-50/50"
+                    }`}
+                  >
+                    <div
+                      className={`w-4 h-4 mt-0.5 rounded-full border flex items-center justify-center transition-colors ${
+                        settings.rendicionSecuencial ? "border-blue-900 bg-blue-900" : "border-gray-300 bg-white"
+                      }`}
+                    >
+                      {settings.rendicionSecuencial && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                    </div>
+                    <div>
+                      <span className="text-xs font-bold block" style={{ color: colors.textPrimary }}>
+                        Secuencial (Recomendado)
+                      </span>
+                      <span className="text-[11px] text-gray-500 leading-tight block mt-0.5">
+                        Obliga a completar y aprobar cada actividad para desbloquear la siguiente.
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    onClick={() => setSettings((p) => ({ ...p, rendicionSecuencial: false }))}
+                    className={`flex items-start gap-3 p-3.5 rounded-lg border cursor-pointer transition-all ${
+                      !settings.rendicionSecuencial
+                        ? "border-blue-900 bg-blue-50/60 shadow-xs"
+                        : "border-gray-200 hover:border-gray-300 bg-gray-50/50"
+                    }`}
+                  >
+                    <div
+                      className={`w-4 h-4 mt-0.5 rounded-full border flex items-center justify-center transition-colors ${
+                        !settings.rendicionSecuencial ? "border-blue-900 bg-blue-900" : "border-gray-300 bg-white"
+                      }`}
+                    >
+                      {!settings.rendicionSecuencial && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                    </div>
+                    <div>
+                      <span className="text-xs font-bold block" style={{ color: colors.textPrimary }}>
+                        Libre (Cualquier orden)
+                      </span>
+                      <span className="text-[11px] text-gray-500 leading-tight block mt-0.5">
+                        Todas las actividades quedan habilitadas en paralelo desde el inicio.
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl border border-gray-200 bg-white/50 space-y-1.5">
+                <Toggle
+                  label="Permitir reintentar actividades ya aprobadas"
+                  checked={settings.permitirReintentarAprobados}
+                  onChange={(v) =>
+                    setSettings((p) => ({ ...p, permitirReintentarAprobados: v }))
+                  }
+                />
+                <p className="text-xs text-gray-500 pl-13">
+                  Permite a los empleados volver a rendir una simulación o examen ya aprobado mientras tengan intentos disponibles. La calificación más alta siempre se conserva.
+                </p>
+              </div>
+
               <Toggle
                 label="Asignar automáticamente a todos los empleados activos de la empresa"
                 checked={settings.assignNow}
@@ -1482,8 +1608,16 @@ export function ProgramCreate() {
                         {idx + 1}. {c.name}
                       </span>
                     </div>
-                    <div className="text-xs text-gray-500">
+                    <div className="text-xs text-gray-500 flex items-center gap-1.5 flex-wrap">
                       <span>{c.weight}% peso</span> · <span>máx {c.maxAttempts} intentos</span>
+                      {c.type === "exam" && (
+                        <>
+                          <span>·</span>
+                          <span className={c.preguntasSecuenciales ? "text-amber-700 font-medium" : "text-gray-600"}>
+                            {c.preguntasSecuenciales ? "Sin retroceso" : "Navegación libre"}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -1507,6 +1641,29 @@ export function ProgramCreate() {
                 </p>
               </div>
             )}
+
+            <div className="p-4 rounded-lg" style={{ backgroundColor: colors.bg }}>
+              <p
+                className="text-xs font-semibold uppercase tracking-wide mb-1"
+                style={{ color: colors.textSecondary }}
+              >
+                Reglas de Rendición y Reintentos
+              </p>
+              <div className="space-y-1 text-sm">
+                <p style={{ color: colors.textPrimary }}>
+                  <span className="font-semibold">Orden:</span>{" "}
+                  {settings.rendicionSecuencial
+                    ? "Secuencial (en el orden establecido)"
+                    : "Libre (en cualquier orden)"}
+                </p>
+                <p style={{ color: colors.textPrimary }}>
+                  <span className="font-semibold">Reintentos de aprobados:</span>{" "}
+                  {settings.permitirReintentarAprobados
+                    ? "Habilitado (mientras queden intentos)"
+                    : "Deshabilitado (solo 1 aprobación)"}
+                </p>
+              </div>
+            </div>
 
             <div className="p-4 rounded-lg" style={{ backgroundColor: colors.bg }}>
               <p

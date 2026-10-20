@@ -164,6 +164,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     localStorage.removeItem('roles');
     localStorage.removeItem('currentRole');
     localStorage.removeItem('username');
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && (key.startsWith('safemining_cert_logo_history_company') || key === 'safemining_cert_logo_history_company')) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+    } catch (e) {}
   };
 
   const hasRole = (role: string): boolean => {

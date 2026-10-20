@@ -1,6 +1,8 @@
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
+import { useBranding } from "../../contexts/BrandingContext";
 import * as LucideIcons from "lucide-react";
+
 
 const roleLabels: Record<string, string> = {
   ROLE_ADMIN: "Administrador del Sistema",
@@ -53,6 +55,7 @@ const DEFAULT_PATHS_BY_ROLE: Record<string, { label: string; url: string; iconNa
 
 export function Sidebar() {
   const { user, currentRole, logout, clearRole, allowedPaths, pathsLoading } = useAuth();
+  const { branding } = useBranding();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -102,12 +105,26 @@ export function Sidebar() {
       {/* Logo */}
       <div className="px-6 py-5 border-b" style={{ borderColor: "var(--sidebar-border)" }}>
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: "var(--sidebar-primary)" }}>
-            <span className="font-bold text-sm" style={{ color: "var(--sidebar-primary-foreground)" }}>⛏</span>
-          </div>
-          <div>
-            <div className="font-bold text-sm leading-tight">SafeMining VR</div>
-            <div className="text-xs opacity-60 leading-tight">Plataforma VR</div>
+          {branding.logoUrl ? (
+            <div className="w-8 h-8 rounded-lg overflow-hidden bg-white/10 p-0.5 border border-white/20 flex items-center justify-center shrink-0">
+              <img
+                src={branding.logoUrl}
+                alt={branding.nombrePlataforma}
+                className="w-full h-full object-contain"
+              />
+            </div>
+          ) : (
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: "var(--sidebar-primary)" }}>
+              <span className="font-bold text-sm" style={{ color: "var(--sidebar-primary-foreground)" }}>⛏</span>
+            </div>
+          )}
+          <div className="min-w-0 flex-1 overflow-hidden">
+            <div className="font-bold text-sm leading-tight truncate" title={branding.nombrePlataforma}>
+              {branding.nombrePlataforma}
+            </div>
+            <div className="text-xs opacity-60 leading-tight truncate" title={branding.razonSocialEmisor}>
+              {branding.razonSocialEmisor}
+            </div>
           </div>
         </div>
       </div>

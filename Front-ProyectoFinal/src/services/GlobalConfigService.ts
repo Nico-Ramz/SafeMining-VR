@@ -5,6 +5,19 @@ export interface GlobalConfigDto {
   jwtDurationMinutes: number;
   maxLoginAttempts: number;
   lockDurationMinutes: number;
+  nombrePlataforma?: string;
+  razonSocialEmisor?: string;
+  correoContacto?: string;
+  logoUrl?: string;
+  mailPassword?: string;
+  hasMailPassword?: boolean;
+}
+
+export interface PublicBrandingDto {
+  nombrePlataforma: string;
+  razonSocialEmisor: string;
+  correoContacto: string;
+  logoUrl?: string;
 }
 
 export const GlobalConfigService = {
@@ -13,5 +26,11 @@ export const GlobalConfigService = {
   },
   updateConfig: async (data: GlobalConfigDto): Promise<GlobalConfigDto> => {
     return apiService.put<GlobalConfigDto>('/admin/global-config', data);
+  },
+  getPublicBranding: async (): Promise<PublicBrandingDto> => {
+    return apiService.get<PublicBrandingDto>('/public/branding');
+  },
+  testEmail: async (params: { email?: string; senderEmail?: string; mailPassword?: string }): Promise<{ message: string }> => {
+    return apiService.post<{ message: string }>('/admin/global-config/test-email', params);
   }
 };

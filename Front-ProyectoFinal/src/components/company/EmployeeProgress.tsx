@@ -114,16 +114,30 @@ export function EmployeeProgress() {
     }
   };
 
-  const handleHabilitarIntentos = async (emp: EmpleadoProgresoDTO) => {
+  const [enablingItemKey, setEnablingItemKey] = useState<string | null>(null);
+
+  const handleHabilitarIntentosItem = async (emp: EmpleadoProgresoDTO, item: EmpleadoProgresoItemDTO) => {
     if (!id || !emp.idEmpleado) return;
+    const itemKey = `${emp.idEmpleado}-${item.itemId || item.programaExamenId || item.nombreItem}`;
     try {
-      await ProgramaService.habilitarIntentosAdicionales(id, emp.idEmpleado);
-      notify.success(`Intentos adicionales habilitados para ${emp.nombreCompleto}.`);
-      setActiveMenuId(null);
+      setEnablingItemKey(itemKey);
+      const isExamen = item.tipo?.toLowerCase().includes("exam");
+      const isSim = item.tipo?.toLowerCase().includes("sim") || item.tipo?.toLowerCase().includes("vr");
+
+      const res = await ProgramaService.habilitarIntentosAdicionales(id, emp.idEmpleado, {
+        idExamen: isExamen ? item.itemId : undefined,
+        programaExamenId: isExamen ? item.programaExamenId : undefined,
+        idCapacitacion: isSim ? item.itemId : undefined,
+        programaCapacitacionId: isSim ? item.programaCapacitacionId : undefined
+      });
+
+      notify.success(res.mensaje || `Intentos adicionales habilitados para ${item.nombreItem}.`);
       await fetchData();
     } catch (err: any) {
       console.error("Error al habilitar intentos:", err);
-      notify.error(err, "No se pudieron habilitar intentos adicionales.");
+      notify.error(err, `No se pudieron habilitar intentos para ${item.nombreItem}.`);
+    } finally {
+      setEnablingItemKey(null);
     }
   };
 
@@ -458,7 +472,27 @@ export function EmployeeProgress() {
                           </div>
                         </td>
                         <td className="px-5 py-3.5">
-                          <StatusBadge status={emp.estado} />
+                          <div className="flex flex-col gap-1 items-start">
+                            <StatusBadge status={emp.estado} />
+                            {(() => {
+                              const blockedItems = emp.items?.filter(
+                                (it) =>
+                                  it.resultado === "Bloqueado" ||
+                                  ((it.intentosUtilizados || 0) >= (it.intentosMaximos || 1) && it.resultado !== "Aprobado")
+                              ) || [];
+                              if (blockedItems.length > 0) {
+                                return (
+                                  <span
+                                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 px-1.5 py-0.5 rounded border border-amber-300 dark:border-amber-800"
+                                    title={`${blockedItems.length} actividad(es) sin intentos restantes`}
+                                  >
+                                    ⚠️ {blockedItems.length} sin intentos
+                                  </span>
+                                );
+                              }
+                              return null;
+                            })()}
+                          </div>
                         </td>
                         <td className="px-5 py-3.5 w-44">
                           <div className="flex items-center gap-2">
@@ -587,16 +621,6 @@ export function EmployeeProgress() {
 
                                   <button
                                     type="button"
-                                    className="w-full text-left px-4 py-2.5 flex items-center gap-2 hover:bg-amber-50 text-amber-700 transition-colors font-medium text-xs border-b"
-                                    style={{ borderColor: colors.border }}
-                                    onClick={() => handleHabilitarIntentos(emp)}
-                                  >
-                                    <RotateCcw size={14} />
-                                    Habilitar intentos adicionales
-                                  </button>
-
-                                  <button
-                                    type="button"
                                     className="w-full text-left px-4 py-2.5 flex items-center gap-2 hover:bg-red-50 text-red-600 transition-colors font-medium text-xs"
                                     onClick={() => {
                                       setActiveMenuId(null);
@@ -700,26 +724,60 @@ export function EmployeeProgress() {
                                       {item.fechaCompletado || "En curso"}
                                     </span>
 
-                                    {(item.intentosUtilizados || 0) > 0 || item.mejorNota != null || (item.resultado && item.resultado !== "Pendiente") ? (
-                                      <div className="flex items-center gap-2 ml-2 pl-2 border-l" style={{ borderColor: colors.border }}>
+                                    <div className="flex items-center gap-2 ml-2 pl-2 border-l" style={{ borderColor: colors.border }}>
+                                      {/* Botón para habilitar más intentos específicamente en este examen o simulación */}
+                                      {item.resultado !== "Aprobado" && (
+                                        <button
+                                          type="button"
+                                          disabled={enablingItemKey === `${emp.idEmpleado}-${item.itemId || item.programaExamenId || item.nombreItem}`}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleHabilitarIntentosItem(emp, item);
+                                          }}
+                                          className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg font-medium transition-all border shadow-2xs cursor-pointer ${
+                                            item.resultado === "Bloqueado" || (item.intentosUtilizados || 0) >= (item.intentosMaximos || 1)
+                                              ? "border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 hover:bg-amber-100 font-semibold"
+                                              : "border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-100"
+                                          }`}
+                                          title={`Habilitar intentos adicionales solo para ${item.nombreItem}`}
+                                        >
+                                          <RotateCcw
+                                            size={12}
+                                            className={
+                                              enablingItemKey === `${emp.idEmpleado}-${item.itemId || item.programaExamenId || item.nombreItem}`
+                                                ? "animate-spin text-amber-600"
+                                                : item.resultado === "Bloqueado"
+                                                ? "text-amber-700"
+                                                : "text-gray-500"
+                                            }
+                                          />
+                                          {enablingItemKey === `${emp.idEmpleado}-${item.itemId || item.programaExamenId || item.nombreItem}`
+                                            ? "Habilitando..."
+                                            : item.resultado === "Bloqueado" || (item.intentosUtilizados || 0) >= (item.intentosMaximos || 1)
+                                            ? "Habilitar más intentos"
+                                            : "Rehabilitar intentos"}
+                                        </button>
+                                      )}
+
+                                      {((item.intentosUtilizados || 0) > 0 || item.mejorNota != null || (item.resultado && item.resultado !== "Pendiente")) ? (
                                         <button
                                           type="button"
                                           onClick={(e) => {
                                             e.stopPropagation();
                                             setReviewTarget({ emp, item });
                                           }}
-                                          className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg font-medium transition-all border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100 hover:border-blue-300 shadow-2xs"
+                                          className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg font-medium transition-all border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100 hover:border-blue-300 shadow-2xs cursor-pointer"
                                           title="Revisar el mejor intento evaluativo"
                                         >
                                           <Eye size={12} className="text-blue-700" />
                                           Revisar intento
                                         </button>
-                                      </div>
-                                    ) : (
-                                      <div className="flex items-center gap-2 ml-2 pl-2 border-l" style={{ borderColor: colors.border }}>
-                                        <span className="text-[11px] text-gray-400 italic">Sin intentos</span>
-                                      </div>
-                                    )}
+                                      ) : (
+                                        item.resultado === "Aprobado" && (
+                                          <span className="text-[11px] text-gray-400 italic">Completado</span>
+                                        )
+                                      )}
+                                    </div>
                                   </div>
                                 ))}
                               </div>

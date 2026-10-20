@@ -23,6 +23,7 @@ export interface ExamenRendirResponseDTO {
   maxIntentos: number;
   notaMinima: number;
   fechaInicio: string;
+  preguntasSecuenciales?: boolean;
   preguntas: PreguntaRendirDTO[];
 }
 

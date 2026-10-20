@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertCircle, ArrowLeft, Check, Clock, Send, ShieldAlert } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, Clock, Send, ShieldAlert, X } from "lucide-react";
 import { colors } from "../shared";
 import { ExamenService } from "../../services/ExamenService";
 import { ExamenRendirResponseDTO } from "../../types/examenRendicion.types";
@@ -21,9 +21,16 @@ export function ExamInterface() {
   const [current, setCurrent] = useState<number>(0);
   // Map of question id -> selected option id
   const [answers, setAnswers] = useState<Record<number, number>>({});
-  const [showWarning, setShowWarning] = useState<boolean>(false);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [isTimeUpModalOpen, setIsTimeUpModalOpen] = useState<boolean>(false);
+  const [isConfirmFinishModalOpen, setIsConfirmFinishModalOpen] = useState<boolean>(false);
+
+  const preguntas = examenData?.preguntas ?? [];
+  const isSequential = Boolean(examenData?.preguntasSecuenciales);
+  const total = preguntas.length;
+  const question = preguntas[current];
+  const answeredCount = preguntas.filter((p) => answers[p.idPregunta] !== undefined).length;
+  const allAnswered = total > 0 && answeredCount === total;
 
   const limitMinutes = examenData?.tiempoLimiteExamen && examenData.tiempoLimiteExamen > 0
     ? examenData.tiempoLimiteExamen
@@ -49,6 +56,15 @@ export function ExamInterface() {
       .then((data) => {
         if (isMounted) {
           setExamenData(data);
+          if (data.fechaInicio) {
+            const startMs = new Date(data.fechaInicio).getTime();
+            const nowMs = Date.now();
+            if (!isNaN(startMs) && nowMs > startMs) {
+              const diffSecs = Math.floor((nowMs - startMs) / 1000);
+              const limitMins = data.tiempoLimiteExamen && data.tiempoLimiteExamen > 0 ? data.tiempoLimiteExamen : 20;
+              setElapsedSeconds(Math.min(diffSecs, limitMins * 60));
+            }
+          }
           setLoading(false);
         }
       })
@@ -99,10 +115,27 @@ export function ExamInterface() {
 
   const selectAnswer = (idPregunta: number, idOpcion: number) => {
     if (isTimeOver || submitting) return;
-    setAnswers((prev) => ({
-      ...prev,
-      [idPregunta]: idOpcion,
-    }));
+    setAnswers((prev) => {
+      // Si el usuario hace clic en la opción ya seleccionada, la desmarca
+      if (prev[idPregunta] === idOpcion) {
+        const copy = { ...prev };
+        delete copy[idPregunta];
+        return copy;
+      }
+      return {
+        ...prev,
+        [idPregunta]: idOpcion,
+      };
+    });
+  };
+
+  const clearAnswer = (idPregunta: number) => {
+    if (isTimeOver || submitting) return;
+    setAnswers((prev) => {
+      const copy = { ...prev };
+      delete copy[idPregunta];
+      return copy;
+    });
   };
 
   const handleNext = () => {
@@ -112,16 +145,16 @@ export function ExamInterface() {
   };
 
   const handlePrev = () => {
+    if (isSequential) return;
     if (current > 0) {
       setCurrent((c) => c - 1);
     }
   };
 
-  const submitExam = async (isTimeout: boolean = false) => {
+  const submitExam = async (isTimeout: boolean = false, force: boolean = false) => {
     if (!examenData || !id || submitting) return;
-    if (!isTimeout && !allAnswered) {
-      setShowWarning(true);
-      setTimeout(() => setShowWarning(false), 4000);
+    if (!isTimeout && !force && !allAnswered) {
+      setIsConfirmFinishModalOpen(true);
       return;
     }
 
@@ -149,7 +182,13 @@ export function ExamInterface() {
     }
   };
 
-  const handleSubmit = () => submitExam(false);
+  const handleSubmit = () => {
+    if (!allAnswered) {
+      setIsConfirmFinishModalOpen(true);
+      return;
+    }
+    submitExam(false, false);
+  };
 
   if (loading) {
     return (
@@ -183,15 +222,8 @@ export function ExamInterface() {
     );
   }
 
-  const preguntas = examenData.preguntas;
-  const total = preguntas.length;
-  const question = preguntas[current];
-  const progress = ((current + 1) / total) * 100;
+  const progress = total > 0 ? ((current + 1) / total) * 100 : 0;
   const isLast = current === total - 1;
-
-  // Total de preguntas respondidas
-  const answeredCount = preguntas.filter((p) => answers[p.idPregunta] !== undefined).length;
-  const allAnswered = answeredCount === total;
 
   const horaInicioFormateada = examenData.fechaInicio
     ? new Date(examenData.fechaInicio).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -221,6 +253,64 @@ export function ExamInterface() {
         </div>
       )}
 
+      {/* Modal de confirmación por preguntas sin responder */}
+      {isConfirmFinishModalOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4 border border-amber-200 animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-14 h-14 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto border border-amber-200">
+              <AlertCircle size={30} />
+            </div>
+
+            <div className="text-center space-y-2">
+              <h3 className="text-xl font-bold text-gray-900">¿Deseas finalizar el examen?</h3>
+              <p className="text-sm text-gray-600">
+                Tienes <strong className="text-amber-700">{total - answeredCount} {total - answeredCount === 1 ? "pregunta" : "preguntas"} sin responder</strong> de un total de {total}.
+              </p>
+              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 text-left space-y-1">
+                <p className="font-semibold flex items-center gap-1.5">
+                  <AlertCircle size={14} className="shrink-0 text-amber-700" />
+                  Importante:
+                </p>
+                <p>
+                  Las preguntas que dejes en blanco se calificarán como incorrectas con 0 puntos.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsConfirmFinishModalOpen(false);
+                  if (!isSequential) {
+                    const firstUnansweredIndex = preguntas.findIndex((p) => answers[p.idPregunta] === undefined);
+                    if (firstUnansweredIndex !== -1) {
+                      setCurrent(firstUnansweredIndex);
+                    }
+                  }
+                }}
+                className="w-full sm:flex-1 py-2.5 px-4 rounded-xl border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+              >
+                Volver a responder
+              </button>
+
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => {
+                  setIsConfirmFinishModalOpen(false);
+                  submitExam(false, true);
+                }}
+                className="w-full sm:flex-1 py-2.5 px-4 rounded-xl text-sm font-bold text-white transition-all shadow-md hover:brightness-105 disabled:opacity-50"
+                style={{ backgroundColor: colors.secondary }}
+              >
+                {submitting ? "Enviando..." : "Finalizar de todos modos"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Barra superior fija */}
       <header className="bg-card border-b sticky top-0 z-10 px-6 py-4 shadow-sm" style={{ borderColor: colors.border }}>
         <div className="max-w-4xl mx-auto">
@@ -239,6 +329,12 @@ export function ExamInterface() {
             </div>
 
             <div className="flex items-center gap-3">
+              {isSequential && (
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold bg-amber-50 text-amber-800 border-amber-200">
+                  <ShieldAlert size={14} className="text-amber-600" />
+                  <span className="hidden sm:inline">Sin retroceso</span>
+                </div>
+              )}
               {/* Timer badge */}
               <div
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-mono font-bold transition-all ${
@@ -276,17 +372,21 @@ export function ExamInterface() {
           </div>
 
           {/* Indicadores circulares de navegación */}
-          <div className="flex flex-wrap gap-2 mt-3">
+          <div className="flex flex-wrap gap-2 mt-3 items-center">
             {preguntas.map((p, i) => {
               const isCurrent = i === current;
               const isAnswered = answers[p.idPregunta] !== undefined;
+              const canClick = !isSequential;
 
               return (
                 <button
                   key={p.idPregunta}
                   type="button"
-                  onClick={() => setCurrent(i)}
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-offset-1"
+                  disabled={!canClick}
+                  onClick={() => canClick && setCurrent(i)}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold transition-all focus:outline-none ${
+                    !canClick ? "cursor-default" : "cursor-pointer focus:ring-2 focus:ring-offset-1"
+                  }`}
                   style={{
                     backgroundColor: isCurrent
                       ? colors.primary
@@ -299,8 +399,13 @@ export function ExamInterface() {
                       ? colors.secondary
                       : colors.textSecondary,
                     border: isCurrent ? `2px solid ${colors.primary}` : "none",
+                    opacity: isSequential && !isCurrent && !isAnswered ? 0.6 : 1,
                   }}
-                  title={`Pregunta ${i + 1}: ${isAnswered ? "Respondida" : "Sin responder"}`}
+                  title={
+                    isSequential
+                      ? `Pregunta ${i + 1} (Secuencial: no se puede saltar)`
+                      : `Pregunta ${i + 1}: ${isAnswered ? "Respondida" : "Sin responder"}`
+                  }
                 >
                   {i + 1}
                 </button>
@@ -373,14 +478,18 @@ export function ExamInterface() {
             })}
           </div>
 
-          {/* Advertencia de preguntas pendientes */}
-          {showWarning && (
-            <div
-              className="mt-6 p-4 rounded-xl text-sm font-medium text-white flex items-center gap-3 shadow-md animate-shake"
-              style={{ backgroundColor: colors.error }}
-            >
-              <AlertCircle size={20} className="flex-shrink-0" />
-              <span>Por favor, responde todas las preguntas antes de enviar. Quedan {total - answeredCount} preguntas sin contestar.</span>
+          {/* Opción para quitar elección si ya tiene una respuesta seleccionada */}
+          {answers[question.idPregunta] !== undefined && (
+            <div className="flex justify-end mt-3">
+              <button
+                type="button"
+                onClick={() => clearAnswer(question.idPregunta)}
+                disabled={isTimeOver || submitting}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl text-gray-500 hover:text-red-600 hover:bg-red-50/80 border border-transparent hover:border-red-200 transition-all cursor-pointer"
+                title="Desmarcar la opción seleccionada y dejar la pregunta sin responder"
+              >
+                <X size={14} /> Quitar elección
+              </button>
             </div>
           )}
         </div>
@@ -389,15 +498,19 @@ export function ExamInterface() {
       {/* Barra de navegación inferior fija */}
       <footer className="bg-card border-t sticky bottom-0 px-6 py-4 shadow-md" style={{ borderColor: colors.border }}>
         <div className="max-w-3xl mx-auto flex items-center justify-between">
-          <button
-            type="button"
-            onClick={handlePrev}
-            disabled={current === 0}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl border text-sm font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed hover:bg-muted"
-            style={{ borderColor: colors.border, color: colors.textPrimary }}
-          >
-            <ArrowLeft size={16} /> Anterior
-          </button>
+          {!isSequential ? (
+            <button
+              type="button"
+              onClick={handlePrev}
+              disabled={current === 0}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl border text-sm font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed hover:bg-muted"
+              style={{ borderColor: colors.border, color: colors.textPrimary }}
+            >
+              <ArrowLeft size={16} /> Anterior
+            </button>
+          ) : (
+            <div className="w-24" />
+          )}
 
           <div className="text-xs font-medium text-center" style={{ color: colors.textSecondary }}>
             <span className="font-bold text-sm" style={{ color: colors.textPrimary }}>{answeredCount}</span> de <span className="font-bold text-sm" style={{ color: colors.textPrimary }}>{total}</span> respondidas
@@ -420,14 +533,25 @@ export function ExamInterface() {
               )}
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={handleNext}
-              className="px-6 py-2.5 rounded-xl text-sm font-bold text-white transition-all shadow hover:brightness-105"
-              style={{ backgroundColor: colors.primary }}
-            >
-              Siguiente →
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={submitting}
+                className="text-xs text-gray-500 hover:text-red-600 font-semibold px-3 py-2 rounded-lg transition-colors"
+                title="Finalizar y entregar el examen ahora"
+              >
+                Finalizar Examen
+              </button>
+              <button
+                type="button"
+                onClick={handleNext}
+                className="px-6 py-2.5 rounded-xl text-sm font-bold text-white transition-all shadow hover:brightness-105"
+                style={{ backgroundColor: colors.primary }}
+              >
+                Siguiente →
+              </button>
+            </div>
           )}
         </div>
       </footer>

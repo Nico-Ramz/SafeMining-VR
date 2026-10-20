@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Download, Share2, Award, RefreshCw, AlertCircle } from "lucide-react";
+import { Download, Share2, Award, RefreshCw, AlertCircle, ShieldCheck } from "lucide-react";
 import { PageHeader, colors, EmptyState, OutlinedBtn } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
 import { ProgramaService, EmpleadoCertificadoDTO } from "../../services/ProgramaService";
@@ -274,6 +274,16 @@ export function MyCertificates() {
                         <Share2 size={16} />
                       )}
                     </button>
+                    <a
+                      href={`/verificar-certificado${cert.codigoValidacion ? `?codigo=${encodeURIComponent(cert.codigoValidacion)}` : ""}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Verificar Autenticidad y Firmas en Portal Oficial"
+                      className="p-2.5 rounded-xl border hover:bg-muted transition-colors text-blue-600 hover:text-blue-700 flex items-center justify-center shrink-0"
+                      style={{ borderColor: colors.border }}
+                    >
+                      <ShieldCheck size={16} />
+                    </a>
                   </div>
                 </div>
               </div>

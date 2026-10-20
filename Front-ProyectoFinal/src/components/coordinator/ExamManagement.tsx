@@ -316,7 +316,16 @@ export function ExamManagement() {
                           <span className="text-xs text-gray-400 italic">Sin categoría</span>
                         )}
                       </td>
-                      <td className="px-5 py-3.5" style={{ color: colors.textSecondary }}>{e.preguntas}</td>
+                      <td className="px-5 py-3.5" style={{ color: colors.textSecondary }}>
+                        {e.cantidadPreguntas && e.cantidadPreguntas < e.preguntas ? (
+                          <span className="cursor-help" title={`Muestreo aleatorio: se evalúan ${e.cantidadPreguntas} preguntas por intento de un banco de ${e.preguntas}`}>
+                            <span className="font-semibold" style={{ color: colors.textPrimary }}>{e.cantidadPreguntas}</span>
+                            <span className="text-xs text-gray-400"> / {e.preguntas}</span>
+                          </span>
+                        ) : (
+                          e.preguntas
+                        )}
+                      </td>
                       <td className="px-5 py-3.5 font-mono text-xs" style={{ color: colors.textSecondary }}>{e.tiempoLimiteExamen || 20} min</td>
                       <td className="px-5 py-3.5" style={{ color: colors.textSecondary }}>{e.usedIn} programa{e.usedIn !== 1 ? "s" : ""}</td>
                       <td className="px-5 py-3.5"><StatusBadge status={e.estado} /></td>

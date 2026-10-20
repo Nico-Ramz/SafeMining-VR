@@ -12,6 +12,7 @@ export interface IPreguntaListItem {
   opcionesCount: number;
   usedIn: number;
   hasAttempts: boolean;
+  esFija?: boolean;
   opciones: IOpcionPregunta[];
 }
 

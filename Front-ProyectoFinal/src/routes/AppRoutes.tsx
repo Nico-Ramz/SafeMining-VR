@@ -18,6 +18,7 @@ import { ExamInterface } from "../components/employee/ExamInterface";
 import { ExamResults } from "../components/employee/ExamResults";
 import { SimulationRunner } from "../components/employee/SimulationRunner";
 import { SimulationResults } from "../components/employee/SimulationResults";
+import { CertificadoVerificacionPage } from "../pages/CertificadoVerificacionPage";
 
 function AppRoutes() {
   const { isAuthenticated, currentRole, loading } = useAuth();
@@ -40,6 +41,16 @@ function AppRoutes() {
     setRefreshKey(0);
   }, [location.pathname]);
 
+  // Rutas públicas de verificación de certificados (accesibles sin login o con login)
+  if (location.pathname === '/verificar-certificado' || location.pathname === '/verify') {
+    return (
+      <Routes>
+        <Route path="/verificar-certificado" element={<CertificadoVerificacionPage />} />
+        <Route path="/verify" element={<CertificadoVerificacionPage />} />
+      </Routes>
+    );
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen bg-background">
@@ -53,6 +64,8 @@ function AppRoutes() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/recuperar-password" element={<ForgotPasswordPage />} />
+        <Route path="/verificar-certificado" element={<CertificadoVerificacionPage />} />
+        <Route path="/verify" element={<CertificadoVerificacionPage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     );

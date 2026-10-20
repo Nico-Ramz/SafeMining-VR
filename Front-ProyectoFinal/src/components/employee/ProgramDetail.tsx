@@ -497,12 +497,19 @@ export function ProgramDetail() {
                               </button>
                             )}
                             {isApproved ? (
-                              <button
-                                className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-transform active:scale-95"
-                                onClick={() => navigate(`/employee/simulations/${item.itemId}/view`)}
-                              >
-                                <Eye size={14} /> Ver Ficha
-                              </button>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-transform active:scale-95"
+                                  onClick={() => navigate(`/employee/simulations/${item.itemId}/view`)}
+                                >
+                                  <Eye size={14} /> Ver Ficha
+                                </button>
+                                {programData.permitirReintentarAprobados !== false && item.attempts < item.maxAttempts && !isClosed && !programData.noIniciadoPorFecha && !programData.finalizadoPorFecha && (
+                                  <span className="text-xs px-3 py-2 rounded-lg font-semibold text-amber-800 bg-amber-50 border border-amber-200">
+                                    Rendir en Casco VR
+                                  </span>
+                                )}
+                              </div>
                             ) : isClosed ? (
                               <div className="px-3 py-2 rounded-lg text-xs font-semibold text-slate-500 bg-slate-100 border border-slate-200">
                                 Programa cerrado
@@ -539,28 +546,36 @@ export function ProgramDetail() {
                                 <Eye size={14} /> Ver Resultados
                               </button>
                             )}
-                            {!isApproved && (
-                              isClosed ? (
-                                <div className="px-3 py-2 rounded-lg text-xs font-semibold text-slate-500 bg-slate-100 border border-slate-200">
-                                  Programa cerrado
-                                </div>
-                              ) : programData.noIniciadoPorFecha ? (
-                                <div className="px-3 py-2 rounded-lg text-xs font-semibold text-slate-500 bg-slate-100 border border-slate-200">
-                                  Inicia el {programData.startDate}
-                                </div>
-                              ) : programData.finalizadoPorFecha ? (
-                                <div className="px-3 py-2 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200">
-                                  Período finalizado
-                                </div>
-                              ) : (
+                            {isApproved ? (
+                              programData.permitirReintentarAprobados !== false && item.attempts < item.maxAttempts && !isClosed && !programData.noIniciadoPorFecha && !programData.finalizadoPorFecha && (
                                 <button
                                   className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-white transition-transform active:scale-95"
                                   style={{ backgroundColor: colors.secondary }}
                                   onClick={() => navigate(`/employee/exam/${item.itemId}?programaExamenId=${item.id}&programaId=${programData.id}`)}
                                 >
-                                  <FileText size={14} /> Hacer Examen
+                                  <FileText size={14} /> Reintentar Examen
                                 </button>
                               )
+                            ) : isClosed ? (
+                              <div className="px-3 py-2 rounded-lg text-xs font-semibold text-slate-500 bg-slate-100 border border-slate-200">
+                                Programa cerrado
+                              </div>
+                            ) : programData.noIniciadoPorFecha ? (
+                              <div className="px-3 py-2 rounded-lg text-xs font-semibold text-slate-500 bg-slate-100 border border-slate-200">
+                                Inicia el {programData.startDate}
+                              </div>
+                            ) : programData.finalizadoPorFecha ? (
+                              <div className="px-3 py-2 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200">
+                                Período finalizado
+                              </div>
+                            ) : (
+                              <button
+                                className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-white transition-transform active:scale-95"
+                                style={{ backgroundColor: colors.secondary }}
+                                onClick={() => navigate(`/employee/exam/${item.itemId}?programaExamenId=${item.id}&programaId=${programData.id}`)}
+                              >
+                                <FileText size={14} /> Hacer Examen
+                              </button>
                             )}
                           </div>
                         )}

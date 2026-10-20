@@ -14,7 +14,6 @@ import { CompanyCreate } from "../components/admin/CompanyCreate";
 import { SimulationsCatalog } from "../components/admin/SimulationsCatalog";
 import { SimulationDetail } from "../components/admin/SimulationDetail";
 import { GlobalReports } from "../components/admin/GlobalReports";
-import { Configuration } from "../components/admin/Configuration";
 import { GlobalConfig } from "../components/admin/GlobalConfig";
 import { HelpManagement } from "../components/admin/HelpManagement";
 import { AdminAuditTrail } from "../components/admin/AdminAuditTrail";
@@ -75,7 +74,7 @@ export const RUTAS_SISTEMA: AppRoute[] = [
     { path: '/admin/simulations/:id/view', component: SimulationView, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/simulations/:id/edit', component: SimulationDetail, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/reports', component: GlobalReports, isProtected: true, roles: ['ROLE_ADMIN'] },
-    { path: '/admin/config', component: Configuration, isProtected: true, roles: ['ROLE_ADMIN'] },
+    { path: '/admin/config', component: GlobalConfig, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/global-config', component: GlobalConfig, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/help', component: HelpManagement, isProtected: true, roles: ['ROLE_ADMIN'] },
     { path: '/admin/audit', component: AdminAuditTrail, isProtected: true, roles: ['ROLE_ADMIN'] },

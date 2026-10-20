@@ -53,6 +53,7 @@ export interface ProgramaItemContenidoDTO {
   esObligatorio: boolean;
   objetivos?: ObjetivoReconfiguradoDTO[];
   politicaRevision?: string;
+  preguntasSecuenciales?: boolean;
 }
 
 export interface ProgramaCreateRequestDTO {
@@ -64,6 +65,8 @@ export interface ProgramaCreateRequestDTO {
   coordinadorIds: number[];
   asignarTodos: boolean;
   notificarAlAsignar: boolean;
+  rendicionSecuencial?: boolean;
+  permitirReintentarAprobados?: boolean;
   politicaRevision?: string;
   activar?: boolean;
 }
@@ -77,6 +80,8 @@ export interface ProgramaUpdateRequestDTO {
   coordinadorIds: number[];
   asignarTodos: boolean;
   notificarAlAsignar: boolean;
+  rendicionSecuencial?: boolean;
+  permitirReintentarAprobados?: boolean;
   politicaRevision?: string;
   activar?: boolean;
 }
@@ -98,6 +103,8 @@ export interface ProgramaResponseDTO {
   creadoPorUsername?: string;
   asignarTodos: boolean;
   notificarAlAsignar: boolean;
+  rendicionSecuencial?: boolean;
+  permitirReintentarAprobados?: boolean;
   politicaRevision?: string;
   hasAttempts?: boolean;
   canEdit?: boolean;
@@ -151,6 +158,7 @@ export interface EmpleadoProgresoItemDTO {
   fechaCompletado?: string;
   itemId?: number;
   programaExamenId?: number;
+  programaCapacitacionId?: number;
   revisionHabilitada?: boolean;
   politicaRevision?: string;
 }
@@ -263,6 +271,8 @@ export interface EmpleadoCertificadoDTO {
   fechaFinalizacion: string;
   puntuacionFinal: number;
   nombreCoordinador: string;
+  codigoValidacion?: string;
+  hashSha256?: string;
 }
 
 export interface EmpleadoProgramaDetalleDTO {
@@ -281,6 +291,8 @@ export interface EmpleadoProgramaDetalleDTO {
   progress?: number;
   deadline?: string;
   certificateAvailable: boolean;
+  rendicionSecuencial?: boolean;
+  permitirReintentarAprobados?: boolean;
   content: EmpleadoItemDetalleDTO[];
   items?: EmpleadoItemDetalleDTO[];
 }
@@ -397,8 +409,25 @@ export const ProgramaService = {
     return apiService.get<EmpleadoProgramaDetalleDTO>(`/programas/mis-programas/${id}`);
   },
 
-  habilitarIntentosAdicionales: async (id: number | string, capacitadoId: number | string): Promise<AsignacionProgramaResponseDTO> => {
-    return apiService.post<AsignacionProgramaResponseDTO>(`/programas/${id}/capacitados/${capacitadoId}/habilitar-intentos`);
+  habilitarIntentosAdicionales: async (
+    id: number | string,
+    capacitadoId: number | string,
+    options?: {
+      idExamen?: number | string;
+      idCapacitacion?: number | string;
+      programaExamenId?: number | string;
+      programaCapacitacionId?: number | string;
+    }
+  ): Promise<AsignacionProgramaResponseDTO> => {
+    const params = new URLSearchParams();
+    if (options?.idExamen) params.append('idExamen', String(options.idExamen));
+    if (options?.idCapacitacion) params.append('idCapacitacion', String(options.idCapacitacion));
+    if (options?.programaExamenId) params.append('programaExamenId', String(options.programaExamenId));
+    if (options?.programaCapacitacionId) params.append('programaCapacitacionId', String(options.programaCapacitacionId));
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return apiService.post<AsignacionProgramaResponseDTO>(
+      `/programas/${id}/capacitados/${capacitadoId}/habilitar-intentos${query}`
+    );
   },
 
   getMisCertificados: async (): Promise<EmpleadoCertificadoDTO[]> => {

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import { useBranding } from "../contexts/BrandingContext";
 import { Shield, Building2, Users, GraduationCap } from "lucide-react";
 import { apiService } from "../services/ApiService";
 
@@ -47,6 +48,7 @@ const colors = {
 
 export default function RoleSelectionPage() {
   const { roles, currentRole, username, selectRole, logout } = useAuth();
+  const { branding } = useBranding();
   const navigate = useNavigate();
   const [roleDetails, setRoleDetails] = useState<Record<string, {name: string, descripcion: string}>>({});
   const [loading, setLoading] = useState(true);
@@ -109,13 +111,25 @@ export default function RoleSelectionPage() {
     >
       <div className="w-full max-w-2xl">
         <div className="text-center mb-10">
-          <div
-            className="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-4"
-            style={{ backgroundColor: colors.secondary }}
-          >
-            <span className="text-3xl">⛏</span>
-          </div>
-          <h1 className="text-3xl font-bold text-white">Selecciona tu Rol</h1>
+          {branding.logoUrl ? (
+            <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl mb-4 p-2 bg-white/10 border border-white/20 backdrop-blur-md shadow-xl overflow-hidden">
+              <img
+                src={branding.logoUrl}
+                alt={branding.nombrePlataforma || "Logo"}
+                className="w-full h-full object-contain drop-shadow"
+              />
+            </div>
+          ) : (
+            <div
+              className="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-4 shadow-lg"
+              style={{ backgroundColor: colors.secondary }}
+            >
+              <span className="text-3xl">⛏</span>
+            </div>
+          )}
+          <h1 className="text-3xl font-bold text-white tracking-tight">
+            {branding.nombrePlataforma ? `${branding.nombrePlataforma} • Roles` : "Selecciona tu Rol"}
+          </h1>
           <p className="text-sm mt-2" style={{ color: "rgba(255,255,255,0.7)" }}>
             Bienvenido de nuevo, {username}. Por favor, selecciona un rol para continuar.
           </p>

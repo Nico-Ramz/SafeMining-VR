@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import {
   Award,
   Save,
@@ -15,11 +15,15 @@ import {
   X,
   Building2,
   Info,
-  Edit3
+  Edit3,
+  History,
+  Check,
+  QrCode
 } from "lucide-react";
 import { PlantillaCertificadoDto } from "../../services/PlantillaCertificadoService";
 import { notify } from "../../shared/utils/notification";
 import { SignaturePadModal } from "./SignaturePadModal";
+import { useBranding } from "../../contexts/BrandingContext";
 
 interface CertificateEditorProps {
   mode: "admin" | "company";
@@ -34,12 +38,56 @@ export function CertificateEditor({
   onSave,
   onReset
 }: CertificateEditorProps) {
+  const { branding } = useBranding();
+
   const [formData, setFormData] = useState<PlantillaCertificadoDto>({
     ...data,
     mostrarNota: data?.mostrarNota ?? true,
     mostrarFecha: data?.mostrarFecha ?? true,
     mostrarCodigoValidacion: data?.mostrarCodigoValidacion ?? true,
   });
+
+  // Clave de almacenamiento aislada estrictamente por cada inquilino (Multi-Tenant Isolation)
+  const storageKey = useMemo(() => {
+    if (mode === "admin") {
+      return "safemining_cert_logo_history_admin";
+    }
+    if (data?.empresaId) {
+      return `safemining_cert_logo_history_company_${data.empresaId}`;
+    }
+    if (data?.nombreEmpresa) {
+      return `safemining_cert_logo_history_company_${encodeURIComponent(data.nombreEmpresa.trim().toLowerCase())}`;
+    }
+    return null;
+  }, [mode, data?.empresaId, data?.nombreEmpresa]);
+
+  const [logoHistory, setLogoHistory] = useState<Array<{ id: string; url: string; name: string; date: string }>>([]);
+
+  // Sincronizar el historial de logotipos cuando cambie el storageKey (aislamiento estricto por empresa)
+  useEffect(() => {
+    // 1. Eliminar permanentemente la clave genérica obsoleta que causaba filtraciones entre empresas
+    try {
+      localStorage.removeItem("safemining_cert_logo_history_company");
+    } catch (e) {}
+
+    // 2. Si no hay clave específica del tenant, mantener la galería vacía
+    if (!storageKey) {
+      setLogoHistory([]);
+      return;
+    }
+
+    // 3. Cargar exclusivamente los logos pertenecientes a este tenant
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        setLogoHistory(JSON.parse(saved));
+      } else {
+        setLogoHistory([]);
+      }
+    } catch (e) {
+      setLogoHistory([]);
+    }
+  }, [storageKey]);
 
   useEffect(() => {
     if (data) {
@@ -49,8 +97,26 @@ export function CertificateEditor({
         mostrarFecha: data.mostrarFecha ?? true,
         mostrarCodigoValidacion: data.mostrarCodigoValidacion ?? true,
       });
+
+      // Registrar en la galería el logo actual del tenant si existe y tiene storageKey aislado
+      if (data.logoUrl && storageKey) {
+        setLogoHistory((prev) => {
+          if (prev.some((item) => item.url === data.logoUrl)) return prev;
+          const newItem = {
+            id: "initial-" + Date.now(),
+            url: data.logoUrl!,
+            name: mode === "admin" ? "Logotipo base oficial" : `Logotipo de ${data.nombreEmpresa || "empresa"}`,
+            date: "Guardado"
+          };
+          const updated = [newItem, ...prev].slice(0, 8);
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(updated));
+          } catch (e) {}
+          return updated;
+        });
+      }
     }
-  }, [data]);
+  }, [data, storageKey, mode]);
 
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -66,6 +132,51 @@ export function CertificateEditor({
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
+  const addToLogoHistory = (url: string, name?: string) => {
+    if (!url || !storageKey) return;
+    setLogoHistory((prev) => {
+      const filtered = prev.filter((item) => item.url !== url);
+      const newItem = {
+        id: Date.now().toString(),
+        url,
+        name: name || "Logo subido",
+        date: new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+      };
+      const updated = [newItem, ...filtered].slice(0, 8);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+  };
+
+  const handleSelectHistoricalLogo = (url: string) => {
+    handleChange("logoUrl", url);
+    notify.success("Logotipo de certificado recuperado de la galería");
+  };
+
+  const handleDeleteHistoricalLogo = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!storageKey) return;
+    setLogoHistory((prev) => {
+      const updated = prev.filter((item) => item.id !== id);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(updated));
+      } catch (err) {}
+      return updated;
+    });
+    notify.info("Logotipo eliminado de la galería");
+  };
+
+  const handleResetToDefaultLogo = () => {
+    handleChange("logoUrl", "");
+    notify.info(
+      mode === "admin"
+        ? "Restablecido al emblema oficial predeterminado"
+        : "Restablecido: el certificado heredará el logotipo institucional por defecto"
+    );
+  };
+
   const handleFileUpload = (
     e: React.ChangeEvent<HTMLInputElement>,
     field: "logoUrl" | "firma1Imagen" | "firma2Imagen"
@@ -74,7 +185,7 @@ export function CertificateEditor({
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      notify.error(new Error("Formato inválido"), "Por favor selecciona un archivo de imagen válido (PNG, JPG, SVG).");
+      notify.error(new Error("Formato inválido"), "Por favor selecciona un archivo de imagen válido (PNG, JPG, SVG, WEBP).");
       return;
     }
 
@@ -87,7 +198,10 @@ export function CertificateEditor({
     reader.onload = (event) => {
       const base64 = event.target?.result as string;
       handleChange(field, base64);
-      notify.success("Imagen cargada correctamente");
+      if (field === "logoUrl") {
+        addToLogoHistory(base64, file.name);
+      }
+      notify.success("Imagen cargada y guardada en tu galería");
     };
     reader.onerror = () => {
       notify.error(new Error("Error de lectura"), "No se pudo procesar la imagen seleccionada.");
@@ -97,6 +211,13 @@ export function CertificateEditor({
 
   const handleRemoveImage = (field: "logoUrl" | "firma1Imagen" | "firma2Imagen") => {
     handleChange(field, "");
+    if (field === "logoUrl") {
+      notify.info(
+        mode === "admin"
+          ? "Se ha quitado el logotipo (usando emblema predeterminado)"
+          : "Se ha quitado el logotipo (heredando el del sistema)"
+      );
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -330,76 +451,225 @@ export function CertificateEditor({
                     </div>
                   )}
 
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-900 dark:text-white mb-1">
-                      Logotipo del Certificado
-                    </label>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
-                      {mode === "admin"
-                        ? "Logotipo predeterminado de la plataforma que se mostrará en los certificados."
-                        : "Sube el logo de tu empresa para que aparezca impreso en los certificados emitidos a tus empleados."}
-                    </p>
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-900 dark:text-white">
+                          Logotipo del Certificado
+                        </label>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                          {mode === "admin"
+                            ? "Logotipo base oficial que se mostrará en los certificados emitidos en la plataforma."
+                            : "Sube el logo de tu empresa para que aparezca impreso en los certificados de tus empleados."}
+                        </p>
+                      </div>
+
+                      {formData.logoUrl && (
+                        <button
+                          type="button"
+                          onClick={handleResetToDefaultLogo}
+                          className="inline-flex items-center gap-1 text-xs text-amber-600 hover:text-amber-700 dark:text-amber-400 font-medium cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          Restablecer al predeterminado
+                        </button>
+                      )}
+                    </div>
 
                     <input
                       ref={logoInputRef}
                       type="file"
-                      accept="image/*"
+                      accept="image/png,image/jpeg,image/svg+xml,image/webp"
                       className="hidden"
                       onChange={(e) => handleFileUpload(e, "logoUrl")}
                     />
 
+                    {/* Tarjeta del Logotipo Activo */}
                     {formData.logoUrl ? (
-                      <div className="flex items-center gap-4 p-4 border border-gray-200 dark:border-gray-700 rounded-xl bg-gray-50 dark:bg-gray-900/50">
-                        <div className="w-24 h-16 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-2 flex items-center justify-center overflow-hidden">
+                      <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50">
+                        <div className="w-28 h-20 rounded-lg bg-white dark:bg-gray-800 p-2 border border-gray-200 dark:border-gray-700 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
                           <img
                             src={formData.logoUrl}
                             alt="Logo preview"
-                            className="max-h-full max-w-full object-contain"
+                            className="max-w-full max-h-full object-contain"
                           />
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
-                            Logotipo cargado
-                          </p>
-                          <p className="text-xs text-gray-500 dark:text-gray-400">
-                            Visible en la cabecera del certificado
+                        <div className="flex-1 text-center sm:text-left">
+                          <div className="flex items-center justify-center sm:justify-start gap-2">
+                            <p className="text-xs font-bold text-gray-900 dark:text-white">
+                              {mode === "admin" ? "Logotipo Base Personalizado" : "Logotipo de Empresa Activo"}
+                            </p>
+                            <span className="text-[10px] bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 font-semibold px-2 py-0.5 rounded-full">
+                              En uso en certificado
+                            </span>
+                          </div>
+                          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                            Se proyectará en la cabecera superior izquierda del certificado PDF emitido.
                           </p>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 shrink-0">
                           <button
                             type="button"
                             onClick={() => logoInputRef.current?.click()}
-                            className="p-2 text-gray-600 hover:text-blue-600 dark:text-gray-300 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-gray-800 rounded-lg transition-colors"
-                            title="Cambiar imagen"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400 rounded-lg transition-colors cursor-pointer"
                           >
-                            <Upload className="w-4 h-4" />
+                            <Upload className="w-3.5 h-3.5" />
+                            Subir otro
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleRemoveImage("logoUrl")}
-                            className="p-2 text-gray-600 hover:text-rose-600 dark:text-gray-300 dark:hover:text-rose-400 hover:bg-white dark:hover:bg-gray-800 rounded-lg transition-colors"
-                            title="Eliminar imagen"
+                            onClick={handleResetToDefaultLogo}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 rounded-lg transition-colors cursor-pointer"
+                            title="Quitar logo y usar predeterminado"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            Predeterminado
                           </button>
                         </div>
                       </div>
                     ) : (
-                      <div
-                        onClick={() => logoInputRef.current?.click()}
-                        className="border-2 border-dashed border-gray-300 dark:border-gray-600 hover:border-blue-500 dark:hover:border-blue-400 rounded-xl p-8 text-center cursor-pointer hover:bg-blue-50/20 dark:hover:bg-blue-900/10 transition-colors"
-                      >
-                        <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 rounded-full flex items-center justify-center mx-auto mb-3">
-                          <Upload className="w-6 h-6" />
+                      /* Estado Predeterminado */
+                      <div className="p-4 rounded-xl border border-dashed border-gray-300 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-900/30 flex flex-col sm:flex-row items-center justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                          {branding.logoUrl ? (
+                            <div className="w-12 h-12 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-1 flex items-center justify-center shrink-0 shadow-xs">
+                              <img src={branding.logoUrl} alt="Logo plataforma" className="max-w-full max-h-full object-contain" />
+                            </div>
+                          ) : (
+                            <div className="w-12 h-12 rounded-xl bg-orange-500 flex items-center justify-center text-white text-xl font-bold shadow-sm shrink-0">
+                              ⛏
+                            </div>
+                          )}
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <p className="text-xs font-bold text-gray-900 dark:text-white">
+                                {mode === "admin"
+                                  ? `Emblema Oficial Predeterminado (${branding.nombrePlataforma || "SafeMining VR"})`
+                                  : `Heredando Logotipo Oficial del Sistema (${branding.nombrePlataforma || "SafeMining VR"})`}
+                              </p>
+                              <span className="text-[10px] bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300 font-semibold px-2 py-0.5 rounded-full">
+                                Activo por defecto
+                              </span>
+                            </div>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                              {mode === "admin"
+                                ? "Es la identidad nativa de la plataforma. Si no cargas otro, este se usará en los certificados."
+                                : "Tu empresa no tiene logo propio cargado aún, por lo que tus certificados heredan el diseño oficial."}
+                            </p>
+                          </div>
                         </div>
-                        <p className="text-sm font-medium text-gray-900 dark:text-white">
-                          Haz clic para subir un logotipo
-                        </p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                          PNG, JPG o SVG (Recomendado fondo transparente, máx 2MB)
-                        </p>
+
+                        <button
+                          type="button"
+                          onClick={() => logoInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 rounded-lg transition-colors shadow-xs shrink-0 cursor-pointer"
+                        >
+                          <Upload className="w-4 h-4" />
+                          {mode === "admin" ? "Subir Logotipo de Certificado" : "Subir Logotipo de tu Empresa"}
+                        </button>
                       </div>
                     )}
+
+                    {/* GALERÍA / HISTORIAL DE LOGOTIPOS GUARDADOS */}
+                    <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800/80 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <History className="w-4 h-4 text-gray-500 dark:text-gray-400" />
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300">
+                            Galería de Logotipos Guardados
+                          </h4>
+                        </div>
+                        <span className="text-[11px] text-gray-400">
+                          {logoHistory.length > 0 ? `${logoHistory.length} guardado(s)` : "Sin logotipos previos"}
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Cualquier logo que subas queda guardado automáticamente aquí. Si te arrepientes, puedes volver a cualquiera de los anteriores con un solo clic.
+                      </p>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                        {/* Opción 1 fija: Predeterminado Oficial */}
+                        <div
+                          onClick={() => {
+                            if (formData.logoUrl) handleResetToDefaultLogo();
+                          }}
+                          className={`group relative p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col items-center text-center ${
+                            !formData.logoUrl
+                              ? "border-blue-500 bg-blue-50/40 dark:bg-blue-950/20 ring-2 ring-blue-500/20"
+                              : "border-gray-200 dark:border-gray-700 hover:border-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50"
+                          }`}
+                        >
+                          <div className="w-12 h-10 rounded-lg bg-orange-500/20 border border-orange-400/40 flex items-center justify-center text-orange-600 dark:text-orange-300 text-lg font-bold mb-2 shadow-2xs">
+                            {branding.logoUrl ? (
+                              <img src={branding.logoUrl} alt="Logo" className="max-h-full max-w-full object-contain p-0.5" />
+                            ) : (
+                              <span>⛏</span>
+                            )}
+                          </div>
+                          <span className="text-[11px] font-semibold text-gray-800 dark:text-gray-200 line-clamp-1">
+                            Predeterminado
+                          </span>
+                          <span className="text-[10px] text-gray-500 dark:text-gray-400 truncate max-w-full">
+                            {branding.nombrePlataforma || "SafeMining VR"}
+                          </span>
+                          {!formData.logoUrl ? (
+                            <span className="mt-1 inline-flex items-center gap-0.5 text-[10px] font-bold text-blue-600 dark:text-blue-400">
+                              <Check className="w-3 h-3" /> En uso
+                            </span>
+                          ) : (
+                            <span className="mt-1 text-[10px] text-gray-500 group-hover:text-blue-600 dark:group-hover:text-blue-400 font-medium">
+                              Restablecer
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Logos del Historial */}
+                        {logoHistory.map((item) => {
+                          const isCurrent = formData.logoUrl === item.url;
+                          return (
+                            <div
+                              key={item.id}
+                              onClick={() => handleSelectHistoricalLogo(item.url)}
+                              className={`group relative p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col items-center text-center ${
+                                isCurrent
+                                  ? "border-blue-500 bg-blue-50/40 dark:bg-blue-950/20 ring-2 ring-blue-500/20"
+                                  : "border-gray-200 dark:border-gray-700 hover:border-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50"
+                              }`}
+                            >
+                              <div className="w-full h-10 rounded-lg bg-white dark:bg-gray-900 p-1 border border-gray-200 dark:border-gray-700 flex items-center justify-center overflow-hidden mb-2 shadow-2xs">
+                                <img src={item.url} alt={item.name} className="max-h-full max-w-full object-contain" />
+                              </div>
+                              <span className="text-[11px] font-semibold text-gray-800 dark:text-gray-200 line-clamp-1 w-full" title={item.name}>
+                                {item.name}
+                              </span>
+                              <span className="text-[10px] text-gray-400 truncate w-full">
+                                {item.date}
+                              </span>
+
+                              {isCurrent ? (
+                                <span className="mt-1 inline-flex items-center gap-0.5 text-[10px] font-bold text-blue-600 dark:text-blue-400">
+                                  <Check className="w-3 h-3" /> En uso
+                                </span>
+                              ) : (
+                                <span className="mt-1 text-[10px] text-gray-500 group-hover:text-blue-600 dark:group-hover:text-blue-400 font-medium">
+                                  Usar este logo
+                                </span>
+                              )}
+
+                              {/* Botón para eliminar del historial */}
+                              <button
+                                type="button"
+                                onClick={(e) => handleDeleteHistoricalLogo(item.id, e)}
+                                className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:text-red-500 rounded-md hover:bg-red-50 dark:hover:bg-red-950/50 transition-opacity"
+                                title="Eliminar de la galería"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
@@ -780,6 +1050,9 @@ function DiplomaPreview({
   mode?: "admin" | "company";
   isExpanded?: boolean;
 }) {
+  const { branding } = useBranding();
+  const effectiveLogo = data.logoUrl || branding.logoUrl;
+
   return (
     <div
       className={`w-full bg-[#fcfcf9] text-gray-900 rounded-xl overflow-hidden shadow-2xl border-4 border-[#0F2942] relative select-none transition-all ${
@@ -794,10 +1067,10 @@ function DiplomaPreview({
       {/* Franja superior azul profunda */}
       <div className="bg-[#0F2942] text-white -mx-4 -mt-4 sm:-mx-6 sm:-mt-6 p-3 sm:p-4 mb-4 sm:mb-6 flex items-center justify-between border-b-2 border-[#D4AF37]">
         <div className="flex items-center gap-3">
-          {data.logoUrl ? (
+          {effectiveLogo ? (
             <div className="bg-white px-2 py-1 rounded-md shadow-xs flex items-center justify-center max-h-10 max-w-[140px] border border-amber-400/40">
               <img
-                src={data.logoUrl}
+                src={effectiveLogo}
                 alt="Logo"
                 className="max-h-7 sm:max-h-8 max-w-[120px] object-contain"
               />
@@ -809,12 +1082,12 @@ function DiplomaPreview({
           )}
           <div>
             <div className="font-sans font-bold tracking-wider text-xs sm:text-sm uppercase text-amber-200">
-              {data.nombreEmpresa || (mode === "company" ? "Tu Empresa" : "SafeMining VR")}
+              {data.nombreEmpresa || (mode === "company" ? "Tu Empresa" : branding.razonSocialEmisor)}
             </div>
             <div className="font-sans text-[8px] sm:text-[10px] text-gray-300 tracking-wide">
               {data.nombreEmpresa
-                ? "En alianza con SafeMining VR | Certificación y Acreditación de Competencias"
-                : "Plataforma de Entrenamiento Minero y Acreditación de Competencias"}
+                ? `En alianza con ${branding.nombrePlataforma} | Certificación y Acreditación de Competencias`
+                : `${branding.nombrePlataforma} | Plataforma de Entrenamiento y Acreditación de Competencias`}
             </div>
           </div>
         </div>
@@ -924,12 +1197,29 @@ function DiplomaPreview({
       </div>
 
       {/* Pie de página institucional */}
-      <div className="text-center pt-3 sm:pt-4 text-[8px] sm:text-[10px] text-gray-500 font-sans border-t border-gray-200/50 mt-3">
-        <p>{data.piePagina || "SafeMining VR | Plataforma de Entrenamiento de Seguridad Minera"}</p>
-        {data.mostrarCodigoValidacion && (
-          <p className="text-gray-400 text-[7px] sm:text-[9px] mt-0.5 font-mono">
-            Código de Verificación Digital: SMVR-CERT-948102-8314 | app.safemining.vr/verify
-          </p>
+      <div className="pt-3 sm:pt-4 text-[8px] sm:text-[10px] text-gray-500 font-sans border-t border-gray-200/50 mt-3">
+        {data.mostrarCodigoValidacion ? (
+          <div className="flex items-center gap-3 text-left">
+            <div className="w-11 h-11 bg-white border border-gray-200 rounded-lg p-1 flex items-center justify-center shrink-0 shadow-xs">
+              <QrCode className="w-8 h-8 text-gray-800" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="font-bold text-[8.5px] sm:text-[9.5px] text-[#0f2942]">
+                VERIFICACIÓN OFICIAL DE AUTENTICIDAD Y FIRMAS
+              </div>
+              <div className="text-[7.5px] sm:text-[8.5px] text-gray-600">
+                Escanee el código QR o ingrese a la plataforma con el código único:
+              </div>
+              <div className="font-mono font-bold text-[8.5px] sm:text-[9.5px] text-[#19509b]">
+                SMVR-CERT-948102-8314
+              </div>
+              <p className="text-[7px] sm:text-[8px] text-gray-400 mt-0.5 truncate">
+                {data.piePagina || `${branding.nombrePlataforma} | ${branding.razonSocialEmisor} | Contacto: ${branding.correoContacto}`}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <p className="text-center">{data.piePagina || `${branding.nombrePlataforma} | ${branding.razonSocialEmisor} | Contacto: ${branding.correoContacto}`}</p>
         )}
       </div>
     </div>

@@ -1,8 +1,9 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import {
   PlantillaCorreoService,
   PlantillaCorreoDto
 } from "../../services/PlantillaCorreoService";
+import { useBranding } from "../../contexts/BrandingContext";
 import { notify } from "../../shared/utils/notification";
 import {
   Mail,
@@ -11,8 +12,11 @@ import {
   CheckCircle2,
   Sparkles,
   Eye,
-  Code2,
   Check,
+  Type,
+  Palette,
+  Highlighter,
+  BookmarkPlus,
   UserPlus,
   UserCheck,
   Award,
@@ -30,7 +34,9 @@ import {
   Redo,
   HelpCircle,
   FileEdit,
-  Plus
+  Plus,
+  ChevronDown,
+  ChevronUp
 } from "lucide-react";
 
 interface EmailTemplatesManagerProps {
@@ -56,7 +62,7 @@ const KNOWN_VARIABLES: Record<string, VariableMeta> = {
   "{{nombreCoordinador}}": {
     tag: "{{nombreCoordinador}}",
     label: "Coordinador Responsable",
-    description: "Nombre del coordinador o instructor a cargo del programa",
+    description: "Nombre del instructor o supervisor a cargo del programa",
     sample: "Ing. Pablo Salgado",
     icon: "👔"
   },
@@ -66,6 +72,13 @@ const KNOWN_VARIABLES: Record<string, VariableMeta> = {
     description: "Título oficial del programa de capacitación",
     sample: "Operación Segura de Camión Minero CAT 797F",
     icon: "📘"
+  },
+  "{{descripcionPrograma}}": {
+    tag: "{{descripcionPrograma}}",
+    label: "Descripción del Programa",
+    description: "Resumen o alcance formativo del programa",
+    sample: "Entrenamiento práctico y teórico en procedimientos de faena.",
+    icon: "📄"
   },
   "{{empresa}}": {
     tag: "{{empresa}}",
@@ -88,26 +101,40 @@ const KNOWN_VARIABLES: Record<string, VariableMeta> = {
     sample: "1",
     icon: "📝"
   },
-  "{{fechaLimite}}": {
-    tag: "{{fechaLimite}}",
-    label: "Fecha Límite Estimada",
-    description: "Plazo límite sugerido para completar el programa",
-    sample: "28 de Octubre, 2026",
-    icon: "⏰"
-  },
   "{{fechaInicio}}": {
     tag: "{{fechaInicio}}",
     label: "Fecha de Inicio",
     description: "Fecha fijada para el comienzo de las actividades",
-    sample: "15 de Octubre, 2026",
+    sample: "15/10/2026",
     icon: "📅"
   },
   "{{fechaFin}}": {
     tag: "{{fechaFin}}",
     label: "Fecha de Cierre",
     description: "Fecha programada de culminación del programa",
-    sample: "15 de Noviembre, 2026",
+    sample: "15/11/2026",
     icon: "🏁"
+  },
+  "{{fechaLimite}}": {
+    tag: "{{fechaLimite}}",
+    label: "Fecha Límite para Rendir",
+    description: "Plazo límite sugerido para completar el programa o actividad",
+    sample: "28/10/2026",
+    icon: "⏰"
+  },
+  "{{actividadFallida}}": {
+    tag: "{{actividadFallida}}",
+    label: "Módulo o Examen Afectado",
+    description: "Evaluación o simulación donde se agotaron los intentos",
+    sample: "Examen: Procedimientos de Evacuación Minera",
+    icon: "❌"
+  },
+  "{{actividadesHabilitadas}}": {
+    tag: "{{actividadesHabilitadas}}",
+    label: "Actividades con Nuevos Intentos",
+    description: "Simulaciones y evaluaciones habilitadas para reintento",
+    sample: "Examen: Procedimientos de Evacuación",
+    icon: "🔄"
   },
   "{{notaFinal}}": {
     tag: "{{notaFinal}}",
@@ -115,6 +142,55 @@ const KNOWN_VARIABLES: Record<string, VariableMeta> = {
     description: "Puntaje final obtenido sobre 100 puntos",
     sample: "95",
     icon: "🏆"
+  },
+  "{{fechaAprobacion}}": {
+    tag: "{{fechaAprobacion}}",
+    label: "Fecha de Aprobación",
+    description: "Fecha y hora en que se acreditó la aprobación del programa",
+    sample: "19/10/2026 14:30",
+    icon: "🎉"
+  },
+  "{{fechaReprobacion}}": {
+    tag: "{{fechaReprobacion}}",
+    label: "Fecha de Reprobación",
+    description: "Fecha y hora en que se consumieron los intentos permitidos",
+    sample: "19/10/2026 18:00",
+    icon: "⚠️"
+  },
+  "{{fechaHabilitacion}}": {
+    tag: "{{fechaHabilitacion}}",
+    label: "Fecha de Habilitación",
+    description: "Momento en que el coordinador concedió nuevos intentos",
+    sample: "19/10/2026 19:15",
+    icon: "🔓"
+  },
+  "{{fechaRevocacion}}": {
+    tag: "{{fechaRevocacion}}",
+    label: "Fecha de Revocación",
+    description: "Fecha y hora en que se removió la asignación",
+    sample: "19/10/2026 16:45",
+    icon: "🚫"
+  },
+  "{{fechaActual}}": {
+    tag: "{{fechaActual}}",
+    label: "Fecha de Emisión",
+    description: "Fecha actual en que se genera y despacha el correo",
+    sample: "19/10/2026",
+    icon: "🗓️"
+  },
+  "{{correoContacto}}": {
+    tag: "{{correoContacto}}",
+    label: "Correo de Soporte",
+    description: "Email de contacto y soporte institucional",
+    sample: "soporte@safemining.com",
+    icon: "✉️"
+  },
+  "{{plataforma}}": {
+    tag: "{{plataforma}}",
+    label: "Nombre de la Plataforma",
+    description: "Nombre comercial del sistema",
+    sample: "SafeMining VR",
+    icon: "🌐"
   },
   "{{codigo}}": {
     tag: "{{codigo}}",
@@ -129,17 +205,11 @@ const KNOWN_VARIABLES: Record<string, VariableMeta> = {
     description: "Tiempo antes de que expire el código",
     sample: "10",
     icon: "⏱️"
-  },
-  "{{plataforma}}": {
-    tag: "{{plataforma}}",
-    label: "Nombre de la Plataforma",
-    description: "Nombre comercial del sistema",
-    sample: "SafeMining VR",
-    icon: "🌐"
   }
 };
 
 export function EmailTemplatesManager({ mode }: EmailTemplatesManagerProps) {
+  const { branding } = useBranding();
   const [templates, setTemplates] = useState<PlantillaCorreoDto[]>([]);
   const [selectedType, setSelectedType] = useState<string>("");
   const [formData, setFormData] = useState<{
@@ -153,10 +223,14 @@ export function EmailTemplatesManager({ mode }: EmailTemplatesManagerProps) {
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<"visual" | "preview" | "code">("visual");
+  const [activeTab, setActiveTab] = useState<"visual" | "preview">("visual");
+  const [activeDropdown, setActiveDropdown] = useState<
+    "size" | "color" | "highlight" | "callout" | null
+  >(null);
   const [insertedVarTag, setInsertedVarTag] = useState<string | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [showAllVariables, setShowAllVariables] = useState(false);
 
   const editorRef = useRef<HTMLDivElement>(null);
   const savedSelectionRef = useRef<Range | null>(null);
@@ -213,11 +287,9 @@ export function EmailTemplatesManager({ mode }: EmailTemplatesManagerProps) {
     }
   }, [selectedType, formData.cuerpoHtml]);
 
-  const handleTabChange = (newTab: "visual" | "preview" | "code") => {
-    if (activeTab === "code" && newTab !== "code" && editorRef.current) {
-      editorRef.current.innerHTML = formData.cuerpoHtml;
-    }
+  const handleTabChange = (newTab: "visual" | "preview") => {
     setActiveTab(newTab);
+    setActiveDropdown(null);
   };
 
   const handleEditorInput = () => {
@@ -255,18 +327,81 @@ export function EmailTemplatesManager({ mode }: EmailTemplatesManagerProps) {
     }
   };
 
-  const insertVariableAtCursor = (variableTag: string) => {
-    if (activeTab === "code") {
-      setFormData((prev) => ({
-        ...prev,
-        cuerpoHtml: prev.cuerpoHtml + " " + variableTag
-      }));
-      setInsertedVarTag(variableTag);
-      setTimeout(() => setInsertedVarTag(null), 1800);
-      notify.success(`Dato ${variableTag} insertado`);
-      return;
+  const execTextColor = (color: string) => {
+    if (editorRef.current) {
+      editorRef.current.focus();
+      restoreSelection();
+      document.execCommand("foreColor", false, color);
+      saveSelection();
+      handleEditorInput();
+      setActiveDropdown(null);
+    }
+  };
+
+  const execHighlight = (color: string) => {
+    if (editorRef.current) {
+      editorRef.current.focus();
+      restoreSelection();
+      try {
+        if (!document.execCommand("hiliteColor", false, color)) {
+          document.execCommand("backColor", false, color);
+        }
+      } catch {
+        document.execCommand("backColor", false, color);
+      }
+      saveSelection();
+      handleEditorInput();
+      setActiveDropdown(null);
+    }
+  };
+
+  const execFormatBlock = (tag: string) => {
+    if (editorRef.current) {
+      editorRef.current.focus();
+      restoreSelection();
+      document.execCommand("formatBlock", false, tag);
+      saveSelection();
+      handleEditorInput();
+      setActiveDropdown(null);
+    }
+  };
+
+  const insertCallout = (type: "info" | "warning" | "success" | "danger") => {
+    let calloutHtml = "";
+    switch (type) {
+      case "info":
+        calloutHtml = `<div style="background-color: #EFF6FF; border-left: 4px solid #2563EB; padding: 12px 14px; border-radius: 6px; margin: 12px 0; color: #1E40AF;"><strong style="display:block; margin-bottom: 4px;">📌 Información Importante:</strong> Escribe aquí los detalles destacados...</div><p><br></p>`;
+        break;
+      case "warning":
+        calloutHtml = `<div style="background-color: #FFFBEB; border-left: 4px solid #F59E0B; padding: 12px 14px; border-radius: 6px; margin: 12px 0; color: #92400E;"><strong style="display:block; margin-bottom: 4px;">⚠️ Plazo Límite:</strong> Tienes tiempo hasta el <strong>{{fechaLimite}}</strong> para rendir.</div><p><br></p>`;
+        break;
+      case "success":
+        calloutHtml = `<div style="background-color: #F0FDF4; border-left: 4px solid #16A34A; padding: 12px 14px; border-radius: 6px; margin: 12px 0; color: #166534;"><strong style="display:block; margin-bottom: 4px;">✅ Aprobación Exitosa:</strong> Felicitaciones por completar satisfactoriamente el programa.</div><p><br></p>`;
+        break;
+      case "danger":
+        calloutHtml = `<div style="background-color: #FEF2F2; border-left: 4px solid #DC2626; padding: 12px 14px; border-radius: 6px; margin: 12px 0; color: #991B1B;"><strong style="display:block; margin-bottom: 4px;">❌ Actividad a Reforzar:</strong> No se alcanzó el puntaje en <strong>{{actividadFallida}}</strong>.</div><p><br></p>`;
+        break;
     }
 
+    if (editorRef.current) {
+      editorRef.current.focus();
+      restoreSelection();
+      try {
+        const ok = document.execCommand("insertHTML", false, calloutHtml);
+        if (!ok) {
+          editorRef.current.innerHTML += calloutHtml;
+        }
+      } catch {
+        editorRef.current.innerHTML += calloutHtml;
+      }
+      saveSelection();
+      handleEditorInput();
+      setActiveDropdown(null);
+      notify.success("Bloque destacado insertado");
+    }
+  };
+
+  const insertVariableAtCursor = (variableTag: string) => {
     if (editorRef.current) {
       editorRef.current.focus();
       restoreSelection();
@@ -375,24 +510,36 @@ export function EmailTemplatesManager({ mode }: EmailTemplatesManagerProps) {
 
   const simulated = renderSimulatedPreview();
 
-  // Lista de variables aplicables para la plantilla seleccionada
-  const availableVars = currentTemplate?.variablesDisponibles
-    ? currentTemplate.variablesDisponibles
+  // Variables recomendadas para la plantilla seleccionada
+  const templateSpecificTags = useMemo(() => {
+    if (!currentTemplate?.variablesDisponibles) return new Set<string>();
+    return new Set(
+      currentTemplate.variablesDisponibles
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean)
-        .map((tag) => {
-          return (
-            KNOWN_VARIABLES[tag] || {
-              tag,
-              label: tag.replace(/[{}]/g, ""),
-              description: "Dato dinámico del sistema",
-              sample: "Ejemplo",
-              icon: "🏷️"
-            }
-          );
-        })
-    : [];
+    );
+  }, [currentTemplate?.variablesDisponibles]);
+
+  const recommendedVars = useMemo(() => {
+    return Array.from(templateSpecificTags).map((tag) => {
+      return (
+        KNOWN_VARIABLES[tag] || {
+          tag,
+          label: tag.replace(/[{}]/g, ""),
+          description: "Dato dinámico del sistema",
+          sample: "Ejemplo",
+          icon: "🏷️"
+        }
+      );
+    });
+  }, [templateSpecificTags]);
+
+  const otherVars = useMemo(() => {
+    return Object.values(KNOWN_VARIABLES).filter(
+      (v) => !templateSpecificTags.has(v.tag)
+    );
+  }, [templateSpecificTags]);
 
   return (
     <div className="space-y-6">
@@ -598,26 +745,74 @@ export function EmailTemplatesManager({ mode }: EmailTemplatesManagerProps) {
                           <Eye className="w-3.5 h-3.5" />
                           Vista Previa Real
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleTabChange("code")}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs transition-all cursor-pointer ${
-                            activeTab === "code"
-                              ? "bg-white dark:bg-gray-800 text-blue-600 shadow-2xs font-semibold"
-                              : "text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          <Code2 className="w-3.5 h-3.5" />
-                          Modo Avanzado (HTML)
-                        </button>
                       </div>
                     </div>
 
                     {/* VISTA 1: EDITOR VISUAL WYSIWYG */}
                     <div className={activeTab === "visual" ? "block" : "hidden"}>
                       <div className="rounded-2xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-xs overflow-hidden">
-                        {/* Barra de herramientas estilo procesador de texto */}
-                        <div className="p-2.5 bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-700/80 flex flex-wrap items-center gap-1.5 select-none">
+                        {/* Barra de herramientas enriquecida */}
+                        <div className="relative p-2 bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-700/80 flex flex-wrap items-center gap-1.5 select-none">
+                          {/* Backdrop invisible para cerrar menús al hacer clic afuera */}
+                          {activeDropdown && (
+                            <div
+                              className="fixed inset-0 z-20 cursor-default"
+                              onClick={() => setActiveDropdown(null)}
+                            />
+                          )}
+
+                          {/* 1. Selector de Tamaño / Formato de Párrafo */}
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveDropdown((prev) => (prev === "size" ? null : "size"))
+                              }
+                              className={`p-1.5 px-2 rounded-lg text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer border ${
+                                activeDropdown === "size"
+                                  ? "bg-blue-100 dark:bg-blue-900/40 text-blue-600 border-blue-300 dark:border-blue-700"
+                                  : "hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 border-transparent"
+                              }`}
+                              title="Tamaño y jerarquía del texto"
+                            >
+                              <Type className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">Formato</span>
+                              <ChevronDown className="w-3 h-3 text-gray-400" />
+                            </button>
+
+                            {activeDropdown === "size" && (
+                              <div className="absolute top-full left-0 mt-1 z-30 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-1.5 min-w-[170px] space-y-1 animate-in fade-in zoom-in-95 duration-100">
+                                <button
+                                  type="button"
+                                  onClick={() => execFormatBlock("<p>")}
+                                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-blue-50 dark:hover:bg-blue-950/40 text-gray-800 dark:text-gray-200 flex flex-col"
+                                >
+                                  <span className="font-normal text-sm">Párrafo Normal</span>
+                                  <span className="text-[10px] text-gray-400">Texto estándar (14px)</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => execFormatBlock("<h3>")}
+                                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-blue-50 dark:hover:bg-blue-950/40 text-gray-800 dark:text-gray-200 flex flex-col"
+                                >
+                                  <span className="font-bold text-base text-gray-900 dark:text-white">Título Grande</span>
+                                  <span className="text-[10px] text-gray-400">Encabezado principal</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => execFormatBlock("<h4>")}
+                                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-blue-50 dark:hover:bg-blue-950/40 text-gray-800 dark:text-gray-200 flex flex-col"
+                                >
+                                  <span className="font-semibold text-sm text-gray-900 dark:text-white">Subtítulo Mediano</span>
+                                  <span className="text-[10px] text-gray-400">Sección intermedia</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="h-5 w-px bg-gray-300 dark:bg-gray-700 mx-0.5" />
+
+                          {/* 2. Negrita, Cursiva, Subrayado */}
                           <button
                             type="button"
                             onMouseDown={(e) => {
@@ -652,8 +847,195 @@ export function EmailTemplatesManager({ mode }: EmailTemplatesManagerProps) {
                             <Underline className="w-4 h-4" />
                           </button>
 
-                          <div className="h-5 w-px bg-gray-300 dark:bg-gray-700 mx-1" />
+                          <div className="h-5 w-px bg-gray-300 dark:bg-gray-700 mx-0.5" />
 
+                          {/* 3. Color de Texto (Paleta) */}
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveDropdown((prev) => (prev === "color" ? null : "color"))
+                              }
+                              className={`p-1.5 px-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer border ${
+                                activeDropdown === "color"
+                                  ? "bg-blue-100 dark:bg-blue-900/40 text-blue-600 border-blue-300 dark:border-blue-700"
+                                  : "hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 border-transparent"
+                              }`}
+                              title="Color de texto"
+                            >
+                              <Palette className="w-3.5 h-3.5" />
+                              <span className="hidden md:inline">Color</span>
+                              <ChevronDown className="w-3 h-3 text-gray-400" />
+                            </button>
+
+                            {activeDropdown === "color" && (
+                              <div className="absolute top-full left-0 mt-1 z-30 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-2.5 min-w-[190px] animate-in fade-in zoom-in-95 duration-100">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-2">
+                                  Color del texto
+                                </p>
+                                <div className="grid grid-cols-4 gap-1.5">
+                                  {[
+                                    { label: "Predeterminado", color: "#1F2937", bg: "bg-gray-800" },
+                                    { label: "Azul Marino", color: "#18365F", bg: "bg-[#18365F]" },
+                                    { label: "Azul Primario", color: "#2563EB", bg: "bg-blue-600" },
+                                    { label: "Verde Éxito", color: "#16A34A", bg: "bg-emerald-600" },
+                                    { label: "Ámbar Aviso", color: "#D97706", bg: "bg-amber-600" },
+                                    { label: "Rojo Alerta", color: "#DC2626", bg: "bg-red-600" },
+                                    { label: "Púrpura", color: "#7C3AED", bg: "bg-purple-600" },
+                                    { label: "Gris", color: "#6B7280", bg: "bg-gray-500" }
+                                  ].map((c) => (
+                                    <button
+                                      key={c.color}
+                                      type="button"
+                                      onClick={() => execTextColor(c.color)}
+                                      className="flex flex-col items-center p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors group cursor-pointer"
+                                      title={c.label}
+                                    >
+                                      <span
+                                        className={`w-6 h-6 rounded-full border border-black/10 shadow-2xs group-hover:scale-110 transition-transform ${c.bg}`}
+                                      />
+                                      <span className="text-[9px] text-gray-500 dark:text-gray-400 truncate max-w-[42px] mt-0.5">
+                                        {c.label.split(" ")[0]}
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* 4. Color de Resaltado (Highlighter) */}
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveDropdown((prev) =>
+                                  prev === "highlight" ? null : "highlight"
+                                )
+                              }
+                              className={`p-1.5 px-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer border ${
+                                activeDropdown === "highlight"
+                                  ? "bg-blue-100 dark:bg-blue-900/40 text-blue-600 border-blue-300 dark:border-blue-700"
+                                  : "hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 border-transparent"
+                              }`}
+                              title="Resaltar texto con color de fondo"
+                            >
+                              <Highlighter className="w-3.5 h-3.5" />
+                              <span className="hidden md:inline">Fondo</span>
+                              <ChevronDown className="w-3 h-3 text-gray-400" />
+                            </button>
+
+                            {activeDropdown === "highlight" && (
+                              <div className="absolute top-full left-0 mt-1 z-30 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-2.5 min-w-[190px] animate-in fade-in zoom-in-95 duration-100">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-2">
+                                  Resaltador
+                                </p>
+                                <div className="grid grid-cols-3 gap-1.5">
+                                  {[
+                                    { label: "Sin Resaltado", color: "transparent", bg: "border border-dashed border-gray-400 bg-transparent text-[10px] flex items-center justify-center font-bold text-gray-400" },
+                                    { label: "Amarillo", color: "#FEF08A", bg: "bg-yellow-200 border border-yellow-300" },
+                                    { label: "Verde", color: "#DCFCE7", bg: "bg-emerald-200 border border-emerald-300" },
+                                    { label: "Azul", color: "#DBEAFE", bg: "bg-blue-200 border border-blue-300" },
+                                    { label: "Naranja", color: "#FFEDD5", bg: "bg-orange-200 border border-orange-300" },
+                                    { label: "Rojo", color: "#FEE2E2", bg: "bg-red-200 border border-red-300" }
+                                  ].map((h) => (
+                                    <button
+                                      key={h.color}
+                                      type="button"
+                                      onClick={() => execHighlight(h.color)}
+                                      className="flex flex-col items-center p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors group cursor-pointer"
+                                      title={h.label}
+                                    >
+                                      <span
+                                        className={`w-6 h-6 rounded-md shadow-2xs group-hover:scale-110 transition-transform ${h.bg}`}
+                                      >
+                                        {h.color === "transparent" ? "✕" : ""}
+                                      </span>
+                                      <span className="text-[9px] text-gray-500 dark:text-gray-400 truncate max-w-[48px] mt-0.5">
+                                        {h.label.split(" ")[0]}
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="h-5 w-px bg-gray-300 dark:bg-gray-700 mx-0.5" />
+
+                          {/* 5. Cajas de Aviso / Bloques Destacados */}
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveDropdown((prev) =>
+                                  prev === "callout" ? null : "callout"
+                                )
+                              }
+                              className={`p-1.5 px-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer border ${
+                                activeDropdown === "callout"
+                                  ? "bg-blue-100 dark:bg-blue-900/40 text-blue-600 border-blue-300 dark:border-blue-700"
+                                  : "hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 border-transparent"
+                              }`}
+                              title="Insertar aviso o recuadro destacado"
+                            >
+                              <BookmarkPlus className="w-3.5 h-3.5 text-blue-500" />
+                              <span className="hidden sm:inline">Caja Destacada</span>
+                              <ChevronDown className="w-3 h-3 text-gray-400" />
+                            </button>
+
+                            {activeDropdown === "callout" && (
+                              <div className="absolute top-full left-0 mt-1 z-30 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-2 min-w-[260px] space-y-1.5 animate-in fade-in zoom-in-95 duration-100">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 px-1 mb-1">
+                                  Insertar bloque destacado
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => insertCallout("info")}
+                                  className="w-full text-left p-2 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 dark:bg-blue-950/40 dark:border-blue-900 text-blue-900 dark:text-blue-200 text-xs transition-colors cursor-pointer"
+                                >
+                                  <strong className="block font-semibold">📌 Nota Informativa (Azul)</strong>
+                                  <span className="text-[10px] text-blue-700/80 dark:text-blue-300/80">
+                                    Para aclaraciones o información general
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => insertCallout("warning")}
+                                  className="w-full text-left p-2 rounded-lg border border-amber-200 bg-amber-50/70 hover:bg-amber-100 dark:bg-amber-950/40 dark:border-amber-900 text-amber-900 dark:text-amber-200 text-xs transition-colors cursor-pointer"
+                                >
+                                  <strong className="block font-semibold">⚠️ Plazo Límite (Ámbar)</strong>
+                                  <span className="text-[10px] text-amber-700/80 dark:text-amber-300/80">
+                                    Para fechas de vencimiento y plazos
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => insertCallout("success")}
+                                  className="w-full text-left p-2 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:border-emerald-900 text-emerald-900 dark:text-emerald-200 text-xs transition-colors cursor-pointer"
+                                >
+                                  <strong className="block font-semibold">✅ Aprobado / Éxito (Verde)</strong>
+                                  <span className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80">
+                                    Para felicitaciones y habilitaciones
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => insertCallout("danger")}
+                                  className="w-full text-left p-2 rounded-lg border border-red-200 bg-red-50/70 hover:bg-red-100 dark:bg-red-950/40 dark:border-red-900 text-red-900 dark:text-red-200 text-xs transition-colors cursor-pointer"
+                                >
+                                  <strong className="block font-semibold">❌ Advertencia / Reprobado (Rojo)</strong>
+                                  <span className="text-[10px] text-red-700/80 dark:text-red-300/80">
+                                    Para actividades reprobadas o reintentos
+                                  </span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="h-5 w-px bg-gray-300 dark:bg-gray-700 mx-0.5" />
+
+                          {/* 6. Listas */}
                           <button
                             type="button"
                             onMouseDown={(e) => {
@@ -677,8 +1059,9 @@ export function EmailTemplatesManager({ mode }: EmailTemplatesManagerProps) {
                             <ListOrdered className="w-4 h-4" />
                           </button>
 
-                          <div className="h-5 w-px bg-gray-300 dark:bg-gray-700 mx-1" />
+                          <div className="h-5 w-px bg-gray-300 dark:bg-gray-700 mx-0.5" />
 
+                          {/* 7. Limpiar formato, Deshacer, Rehacer */}
                           <button
                             type="button"
                             onMouseDown={(e) => {
@@ -690,9 +1073,6 @@ export function EmailTemplatesManager({ mode }: EmailTemplatesManagerProps) {
                           >
                             <Eraser className="w-4 h-4" />
                           </button>
-
-                          <div className="h-5 w-px bg-gray-300 dark:bg-gray-700 mx-1" />
-
                           <button
                             type="button"
                             onMouseDown={(e) => {
@@ -716,9 +1096,9 @@ export function EmailTemplatesManager({ mode }: EmailTemplatesManagerProps) {
                             <Redo className="w-4 h-4" />
                           </button>
 
-                          <span className="ml-auto text-[11px] text-gray-400 hidden sm:inline-flex items-center gap-1">
+                          <span className="ml-auto text-[11px] text-gray-400 hidden lg:inline-flex items-center gap-1">
                             <HelpCircle className="w-3.5 h-3.5 text-blue-500" />
-                            Redacta como en Word o Gmail
+                            Redacción con formato enriquecido
                           </span>
                         </div>
 
@@ -730,7 +1110,7 @@ export function EmailTemplatesManager({ mode }: EmailTemplatesManagerProps) {
                           onInput={handleEditorInput}
                           onKeyUp={saveSelection}
                           onMouseUp={saveSelection}
-                          className="min-h-[240px] max-h-[460px] overflow-y-auto p-5 text-sm leading-relaxed text-gray-800 dark:text-gray-100 outline-none focus:ring-2 focus:ring-blue-500/20 [&>p]:mb-3 [&>ul]:list-disc [&>ul]:pl-6 [&>ul]:mb-3 [&>ol]:list-decimal [&>ol]:pl-6 [&>ol]:mb-3 [&>strong]:font-bold [&>em]:italic"
+                          className="min-h-[240px] max-h-[460px] overflow-y-auto p-5 text-sm leading-relaxed text-gray-800 dark:text-gray-100 outline-none focus:ring-2 focus:ring-blue-500/20 [&>p]:mb-3 [&>h3]:text-base [&>h3]:font-bold [&>h3]:mb-2 [&>h3]:text-gray-900 dark:[&>h3]:text-white [&>h4]:text-sm [&>h4]:font-semibold [&>h4]:mb-2 [&>ul]:list-disc [&>ul]:pl-6 [&>ul]:mb-3 [&>ol]:list-decimal [&>ol]:pl-6 [&>ol]:mb-3 [&>strong]:font-bold [&>em]:italic"
                         />
                       </div>
                     </div>
@@ -739,13 +1119,23 @@ export function EmailTemplatesManager({ mode }: EmailTemplatesManagerProps) {
                     <div className={activeTab === "preview" ? "block" : "hidden"}>
                       <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-[#F7F8F3] dark:bg-gray-950 p-6 md:p-8 shadow-inner overflow-hidden">
                         <div className="max-w-lg mx-auto bg-white dark:bg-gray-900 rounded-2xl overflow-hidden shadow-lg border border-gray-100 dark:border-gray-800">
-                          {/* Header SafeMining VR */}
+                          {/* Header Institucional */}
                           <div className="bg-gradient-to-br from-[#18365F] to-[#0F233E] p-6 text-center text-white">
-                            <div className="inline-flex items-center justify-center bg-[#F97316] w-12 h-12 rounded-xl shadow-md mb-2">
-                              <span className="text-xl">⛏</span>
-                            </div>
+                            {branding.logoUrl ? (
+                              <div className="mb-2">
+                                <img
+                                  src={branding.logoUrl}
+                                  alt={branding.nombrePlataforma}
+                                  className="max-h-12 max-w-[180px] mx-auto object-contain bg-white/10 p-1 rounded-lg border border-white/20"
+                                />
+                              </div>
+                            ) : (
+                              <div className="inline-flex items-center justify-center bg-[#F97316] w-12 h-12 rounded-xl shadow-md mb-2">
+                                <span className="text-xl">⛏</span>
+                              </div>
+                            )}
                             <h4 className="text-lg font-extrabold tracking-tight">
-                              SafeMining <span className="text-[#F97316]">VR</span>
+                              {branding.nombrePlataforma}
                             </h4>
                           </div>
 
@@ -760,38 +1150,20 @@ export function EmailTemplatesManager({ mode }: EmailTemplatesManagerProps) {
                             </h5>
 
                             <div
-                              className="text-xs leading-relaxed text-gray-600 dark:text-gray-300 space-y-2.5 [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:space-y-1 [&>ol]:list-decimal [&>ol]:pl-5 [&>ol]:space-y-1 [&>p]:leading-relaxed"
+                              className="text-xs leading-relaxed text-gray-600 dark:text-gray-300 space-y-2.5 [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:space-y-1 [&>ol]:list-decimal [&>ol]:pl-5 [&>ol]:space-y-1 [&>p]:leading-relaxed [&>h3]:text-sm [&>h3]:font-bold [&>h3]:text-gray-900 dark:[&>h3]:text-white [&>h4]:text-xs [&>h4]:font-semibold"
                               dangerouslySetInnerHTML={{ __html: simulated.body }}
                             />
                           </div>
 
                           {/* Footer Simulado */}
                           <div className="bg-[#F7F8F3] dark:bg-gray-950/80 p-4 text-center border-t border-gray-200 dark:border-gray-800 text-[10px] text-gray-500">
-                            © 2026 SafeMining VR. Plataforma Integral de Capacitación en Minería.
+                            © 2026 {branding.razonSocialEmisor} - {branding.nombrePlataforma}. Contacto: {branding.correoContacto}
                           </div>
                         </div>
 
                         <div className="mt-3 text-center text-[11px] text-muted-foreground">
                           Previsualización en vivo: Los datos dinámicos están simulados con valores de ejemplo.
                         </div>
-                      </div>
-                    </div>
-
-                    {/* VISTA 3: MODO AVANZADO (CÓDIGO HTML) */}
-                    <div className={activeTab === "code" ? "block" : "hidden"}>
-                      <div>
-                        <textarea
-                          rows={11}
-                          value={formData.cuerpoHtml}
-                          onChange={(e) =>
-                            setFormData((prev) => ({ ...prev, cuerpoHtml: e.target.value }))
-                          }
-                          className="w-full p-4 rounded-xl border text-xs font-mono bg-slate-950 text-emerald-400 outline-none leading-relaxed border-gray-800 focus:border-blue-500 shadow-inner"
-                          placeholder="<p>Escribe aquí el contenido...</p>"
-                        />
-                        <p className="text-[11px] text-muted-foreground mt-1">
-                          Modo para soporte técnico o edición de etiquetas HTML avanzadas.
-                        </p>
                       </div>
                     </div>
                   </div>
@@ -801,15 +1173,16 @@ export function EmailTemplatesManager({ mode }: EmailTemplatesManagerProps) {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-xs font-bold text-gray-900 dark:text-white">
                         <Sparkles className="w-4 h-4 text-blue-600" />
-                        Datos automáticos disponibles para este correo
+                        Variables sugeridas para este tipo de correo
                       </div>
                       <span className="text-[11px] text-muted-foreground hidden sm:inline">
                         Haz clic en cualquiera para insertarlo en el texto
                       </span>
                     </div>
 
+                    {/* Variables recomendadas principales */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {availableVars.map((v) => (
+                      {recommendedVars.map((v) => (
                         <button
                           key={v.tag}
                           type="button"
@@ -842,6 +1215,66 @@ export function EmailTemplatesManager({ mode }: EmailTemplatesManagerProps) {
                         </button>
                       ))}
                     </div>
+
+                    {/* Sección Expandible: Otras variables disponibles del sistema */}
+                    {otherVars.length > 0 && (
+                      <div className="pt-2 border-t border-blue-200/50 dark:border-blue-900/40">
+                        <button
+                          type="button"
+                          onClick={() => setShowAllVariables(!showAllVariables)}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors cursor-pointer py-1"
+                        >
+                          {showAllVariables ? (
+                            <>
+                              <ChevronUp className="w-4 h-4" />
+                              Ocultar variables adicionales del sistema
+                            </>
+                          ) : (
+                            <>
+                              <ChevronDown className="w-4 h-4" />
+                              Ver más variables del sistema disponibles ({otherVars.length} adicionales: fechas, soporte, plataforma...)
+                            </>
+                          )}
+                        </button>
+
+                        {showAllVariables && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2 pt-2 animate-in fade-in duration-200">
+                            {otherVars.map((v) => (
+                              <button
+                                key={v.tag}
+                                type="button"
+                                onClick={() => insertVariableAtCursor(v.tag)}
+                                className="flex items-center justify-between p-2.5 rounded-xl border bg-white/80 dark:bg-gray-800/80 border-gray-200 dark:border-gray-700 hover:border-blue-500 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 transition-all text-left cursor-pointer group shadow-2xs"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className="text-base select-none">{v.icon}</span>
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
+                                      {v.label}
+                                    </p>
+                                    <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate">
+                                      {v.description}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="ml-2 shrink-0">
+                                  {insertedVarTag === v.tag ? (
+                                    <span className="p-1 rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                                      <Check className="w-3.5 h-3.5" />
+                                    </span>
+                                  ) : (
+                                    <span className="p-1 rounded-md bg-gray-100 group-hover:bg-blue-100 dark:bg-gray-700 dark:group-hover:bg-blue-900 text-gray-600 group-hover:text-blue-600 transition-colors">
+                                      <Plus className="w-3.5 h-3.5" />
+                                    </span>
+                                  )}
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
