@@ -139,7 +139,10 @@ public class SimulacionEjecucionService {
                 ? intentoRepository.existsByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndEstadoIntentoCapacitacionCapacitadoCodigoEstadoIntentoCCAndFechaBajaIntentoCCIsNull(pc.getIdProgramaCapacitacion(), capacitado.getIdCapacitado(), "APROBADO")
                 : intentoRepository.existsByCapacitacionIdCapacitacionAndCapacitadoIdCapacitadoAndEstadoIntentoCapacitacionCapacitadoCodigoEstadoIntentoCCAndFechaBajaIntentoCCIsNull(idCapacitacion, capacitado.getIdCapacitado(), "APROBADO");
 
-        if (yaAprobado) {
+        Programa prog = pc != null ? pc.getPrograma() : null;
+        boolean permitirReintentar = prog == null || prog.getPermitirReintentarAprobados() == null || Boolean.TRUE.equals(prog.getPermitirReintentarAprobados());
+
+        if (yaAprobado && !permitirReintentar) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ya has aprobado esta simulación para el programa correspondiente.");
         }
 
@@ -757,7 +760,9 @@ public class SimulacionEjecucionService {
         int intentosRestantes = Math.max(0, maxIntentos - intento.getNroDeIntento());
         boolean programaCerrado = pc != null && pc.getPrograma() != null && pc.getPrograma().getEstadoPrograma() != null
                 && "CERRADO".equalsIgnoreCase(pc.getPrograma().getEstadoPrograma().getCodigoEstadoPrograma());
-        boolean puedeReintentar = !aprobado && intentosRestantes > 0 && !programaCerrado;
+        Programa prog = pc != null ? pc.getPrograma() : null;
+        boolean permitirReintentar = prog == null || prog.getPermitirReintentarAprobados() == null || Boolean.TRUE.equals(prog.getPermitirReintentarAprobados());
+        boolean puedeReintentar = (permitirReintentar || !aprobado) && intentosRestantes > 0 && !programaCerrado;
 
         // Recuperar los objetivos con los que efectivamente se rindió esta versión de la capacitación
         List<ObjetivoRendirDTO> rendirDTOs = new ArrayList<>();

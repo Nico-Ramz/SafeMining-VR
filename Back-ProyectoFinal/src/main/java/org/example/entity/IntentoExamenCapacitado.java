@@ -43,6 +43,9 @@ public class IntentoExamenCapacitado implements SingleTenant {
     @Column(name = "revision_habilitada")
     private Boolean revisionHabilitada;
 
+    @Column(name = "preguntas_seleccionadas_ids", columnDefinition = "TEXT")
+    private String preguntasSeleccionadasIds;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "examen_id", nullable = false)
     private Examen examen;

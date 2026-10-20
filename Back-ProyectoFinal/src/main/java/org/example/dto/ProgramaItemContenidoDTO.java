@@ -39,5 +39,8 @@ public class ProgramaItemContenidoDTO {
     private String politicaRevision = "AL_FINALIZAR_INTENTOS";
 
     @Builder.Default
+    private Boolean preguntasSecuenciales = false;
+
+    @Builder.Default
     private List<ObjetivoReconfiguradoDTO> objetivos = new ArrayList<>();
 }

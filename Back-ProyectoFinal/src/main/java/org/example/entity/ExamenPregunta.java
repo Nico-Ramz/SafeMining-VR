@@ -27,6 +27,10 @@ public class ExamenPregunta {
     @Column(name = "orden_examen_pregunta")
     private Integer ordenExamenPregunta;
 
+    @Column(name = "es_fija")
+    @Builder.Default
+    private Boolean esFija = false;
+
     @Column(name = "fecha_inicio_examen_pregunta")
     private LocalDateTime fechaInicioExamenPregunta;
 

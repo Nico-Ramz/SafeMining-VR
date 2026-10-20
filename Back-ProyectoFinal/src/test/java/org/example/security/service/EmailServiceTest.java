@@ -19,6 +19,12 @@ public class EmailServiceTest {
     @Mock
     private JavaMailSender mailSender;
 
+    @Mock
+    private org.example.service.PlantillaCorreoService plantillaCorreoService;
+
+    @Mock
+    private GlobalConfigService globalConfigService;
+
     @InjectMocks
     private EmailService emailService;
 

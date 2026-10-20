@@ -63,6 +63,14 @@ public class Programa implements SingleTenant {
     @Builder.Default
     private Boolean notificarAlAsignar = true;
 
+    @Column(name = "rendicion_secuencial")
+    @Builder.Default
+    private Boolean rendicionSecuencial = true;
+
+    @Column(name = "permitir_reintentar_aprobados")
+    @Builder.Default
+    private Boolean permitirReintentarAprobados = true;
+
     @Column(name = "politica_revision")
     @Builder.Default
     private String politicaRevision = "AL_FINALIZAR_INTENTOS";

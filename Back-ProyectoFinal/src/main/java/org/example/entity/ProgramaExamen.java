@@ -40,6 +40,10 @@ public class ProgramaExamen {
     @Builder.Default
     private String politicaRevision = "AL_FINALIZAR_INTENTOS";
 
+    @Column(name = "preguntas_secuenciales")
+    @Builder.Default
+    private Boolean preguntasSecuenciales = false;
+
     @Column(name = "fecha_alta_pe")
     private LocalDateTime fechaAltaPE;
 

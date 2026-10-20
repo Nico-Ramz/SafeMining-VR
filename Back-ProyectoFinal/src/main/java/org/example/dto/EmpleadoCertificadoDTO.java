@@ -18,4 +18,6 @@ public class EmpleadoCertificadoDTO {
     private String fechaFinalizacion;
     private Float puntuacionFinal;
     private String nombreCoordinador;
+    private String codigoValidacion;
+    private String hashSha256;
 }

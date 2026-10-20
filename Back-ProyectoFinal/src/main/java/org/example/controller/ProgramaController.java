@@ -291,9 +291,14 @@ public class ProgramaController {
     public ResponseEntity<AsignacionProgramaResponseDTO> habilitarIntentosAdicionales(
             @PathVariable Long id,
             @PathVariable Long capacitadoId,
+            @RequestParam(required = false) Long idExamen,
+            @RequestParam(required = false) Long idCapacitacion,
+            @RequestParam(required = false) Long programaExamenId,
+            @RequestParam(required = false) Long programaCapacitacionId,
             Authentication authentication
     ) {
-        return ResponseEntity.ok(capacitadoProgramaService.habilitarIntentosAdicionales(id, capacitadoId, authentication));
+        return ResponseEntity.ok(capacitadoProgramaService.habilitarIntentosAdicionales(
+                id, capacitadoId, idExamen, idCapacitacion, programaExamenId, programaCapacitacionId, authentication));
     }
 
     @GetMapping("/{idPrograma}/capacitados/{idCapacitado}/examenes/{idExamen}/mejor-intento")

@@ -381,6 +381,7 @@ public class ProgramaService {
                             .ponderacion(pe.getPonderacionExamen())
                             .esObligatorio(pe.getObligatorioProgramaExamen())
                             .politicaRevision(pe.getPoliticaRevision() != null ? pe.getPoliticaRevision() : "AL_FINALIZAR_INTENTOS")
+                            .preguntasSecuenciales(pe.getPreguntasSecuenciales() != null ? pe.getPreguntasSecuenciales() : false)
                             .build());
                 });
 
@@ -408,6 +409,8 @@ public class ProgramaService {
                 .creadoPorUsername(p.getCreadoPor() != null ? p.getCreadoPor().getUsername() : null)
                 .asignarTodos(p.getAsignarTodos())
                 .notificarAlAsignar(p.getNotificarAlAsignar())
+                .rendicionSecuencial(p.getRendicionSecuencial() != null ? p.getRendicionSecuencial() : true)
+                .permitirReintentarAprobados(p.getPermitirReintentarAprobados() != null ? p.getPermitirReintentarAprobados() : true)
                 .hasAttempts(hasAttempts)
                 .canEdit(canEdit)
                 .coordinadorIds(coordIds)
@@ -446,6 +449,8 @@ public class ProgramaService {
                 .creadoPor(currentUser)
                 .asignarTodos(dto.getAsignarTodos() != null ? dto.getAsignarTodos() : false)
                 .notificarAlAsignar(dto.getNotificarAlAsignar() != null ? dto.getNotificarAlAsignar() : true)
+                .rendicionSecuencial(dto.getRendicionSecuencial() != null ? dto.getRendicionSecuencial() : true)
+                .permitirReintentarAprobados(dto.getPermitirReintentarAprobados() != null ? dto.getPermitirReintentarAprobados() : true)
                 .politicaRevision(dto.getPoliticaRevision() != null ? dto.getPoliticaRevision() : "AL_FINALIZAR_INTENTOS")
                 .build();
 
@@ -524,6 +529,12 @@ public class ProgramaService {
         }
         if (dto.getNotificarAlAsignar() != null) {
             p.setNotificarAlAsignar(dto.getNotificarAlAsignar());
+        }
+        if (dto.getRendicionSecuencial() != null) {
+            p.setRendicionSecuencial(dto.getRendicionSecuencial());
+        }
+        if (dto.getPermitirReintentarAprobados() != null) {
+            p.setPermitirReintentarAprobados(dto.getPermitirReintentarAprobados());
         }
         if (dto.getPoliticaRevision() != null) {
             p.setPoliticaRevision(dto.getPoliticaRevision());
@@ -947,6 +958,9 @@ public class ProgramaService {
                 .creadoPor(currentUser)
                 .asignarTodos(false)
                 .notificarAlAsignar(origen.getNotificarAlAsignar())
+                .rendicionSecuencial(origen.getRendicionSecuencial() != null ? origen.getRendicionSecuencial() : true)
+                .permitirReintentarAprobados(origen.getPermitirReintentarAprobados() != null ? origen.getPermitirReintentarAprobados() : true)
+                .politicaRevision(origen.getPoliticaRevision())
                 .build();
 
         Programa clonGuardado = programaRepository.save(clon);
@@ -1012,6 +1026,7 @@ public class ProgramaService {
                         .obligatorioProgramaExamen(peOrigen.getObligatorioProgramaExamen())
                         .ponderacionExamen(peOrigen.getPonderacionExamen())
                         .politicaRevision(peOrigen.getPoliticaRevision() != null ? peOrigen.getPoliticaRevision() : "AL_FINALIZAR_INTENTOS")
+                        .preguntasSecuenciales(peOrigen.getPreguntasSecuenciales() != null ? peOrigen.getPreguntasSecuenciales() : false)
                         .fechaAltaPE(now)
                         .build();
                 programaExamenRepository.save(peClon);
@@ -1255,6 +1270,15 @@ public class ProgramaService {
         return capacitadoProgramaService.habilitarIntentosAdicionales(idPrograma, idCapacitado, authentication);
     }
 
+    public AsignacionProgramaResponseDTO habilitarIntentosAdicionales(
+            Long idPrograma, Long idCapacitado,
+            Long idExamen, Long idCapacitacion,
+            Long programaExamenId, Long programaCapacitacionId,
+            Authentication authentication) {
+        return capacitadoProgramaService.habilitarIntentosAdicionales(
+                idPrograma, idCapacitado, idExamen, idCapacitacion, programaExamenId, programaCapacitacionId, authentication);
+    }
+
     public List<EmpleadoCertificadoDTO> obtenerMisCertificados(Authentication authentication) {
         return certificadoService.obtenerMisCertificados(authentication);
     }
@@ -1376,6 +1400,7 @@ public class ProgramaService {
                         .obligatorioProgramaExamen(esOblig)
                         .ponderacionExamen(esOblig ? (item.getPonderacion() != null ? item.getPonderacion() : 100.0f) : 0.0f)
                         .politicaRevision(politica)
+                        .preguntasSecuenciales(item.getPreguntasSecuenciales() != null ? item.getPreguntasSecuenciales() : false)
                         .fechaAltaPE(now)
                         .build();
 
@@ -1442,9 +1467,11 @@ public class ProgramaService {
                 Map<String, String> vars = Map.of(
                         "nombreCoordinador", nomCoord,
                         "nombrePrograma", progName,
+                        "descripcionPrograma", programa.getDescripcionPrograma() != null ? programa.getDescripcionPrograma() : "",
                         "empresa", empNombre,
                         "fechaInicio", inicio,
-                        "fechaFin", fin
+                        "fechaFin", fin,
+                        "fechaLimite", fin
                 );
                 emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.ASIGNACION_COORDINADOR, programa.getEmpresa(), coordEmail, vars);
                 log.info("Correo de asignación enviado exitosamente a {} ({}) para programa {}", nomCoord, coordEmail, progName);

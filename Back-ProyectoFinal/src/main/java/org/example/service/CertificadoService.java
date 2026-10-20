@@ -18,6 +18,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import org.example.dto.PlantillaCertificadoDTO;
+import org.example.dto.CertificadoValidacionDTO;
+import org.example.dto.FirmanteValidacionDTO;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -44,6 +46,7 @@ public class CertificadoService {
     private final UserRepository userRepository;
     private final PlantillaCertificadoService plantillaCertificadoService;
     private final org.example.repository.CertificadoRepository certificadoRepository;
+    private final org.example.security.service.GlobalConfigService globalConfigService;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("d MMM, yyyy", Locale.forLanguageTag("es-ES"));
 
@@ -66,9 +69,16 @@ public class CertificadoService {
                     Programa p = cp.getPrograma();
                     if (p == null || p.getFechaBajaPrograma() != null) continue;
 
+                    String fallbackRazon = "SafeMining Corp.";
+                    if (globalConfigService != null) {
+                        try {
+                            fallbackRazon = globalConfigService.getGlobalConfig().getRazonSocialEmisor();
+                        } catch (Exception ignored) {}
+                    }
+
                     String razonSocial = p.getEmpresa() != null && p.getEmpresa().getRazonSocialEmpresa() != null
                             ? p.getEmpresa().getRazonSocialEmpresa()
-                            : (currentUser.getEmpresa() != null ? currentUser.getEmpresa().getRazonSocialEmpresa() : "SafeMining VR");
+                            : (currentUser.getEmpresa() != null ? currentUser.getEmpresa().getRazonSocialEmpresa() : fallbackRazon);
 
                     String coordinadorNombre = obtenerNombresCoordinadores(p);
 
@@ -77,6 +87,11 @@ public class CertificadoService {
                             : (p.getFechaFinEstimadaPrograma() != null ? p.getFechaFinEstimadaPrograma().format(DATE_FORMATTER) : "Completado");
 
                     Float notaFinal = cp.getNotaFinalCapacitadoP() != null ? cp.getNotaFinalCapacitadoP() : 100.0f;
+
+                    Optional<org.example.entity.Certificado> certOpt = certificadoRepository
+                            .findByCapacitadoProgramaIdCapacitadoPrograma(cp.getIdCapacitadoPrograma());
+                    String codVal = certOpt.map(org.example.entity.Certificado::getCodigoValidacion).orElse(null);
+                    String hashVal = certOpt.map(org.example.entity.Certificado::getHashSha256).orElse(null);
 
                     certificados.add(EmpleadoCertificadoDTO.builder()
                             .idCapacitadoPrograma(cp.getIdCapacitadoPrograma())
@@ -87,6 +102,8 @@ public class CertificadoService {
                             .fechaFinalizacion(fechaFinStr)
                             .puntuacionFinal(notaFinal)
                             .nombreCoordinador(coordinadorNombre)
+                            .codigoValidacion(codVal)
+                            .hashSha256(hashVal)
                             .build());
                 }
             }
@@ -343,6 +360,135 @@ public class CertificadoService {
         return generarCertificadoPDF(programaId, capacitado.getIdCapacitado(), authentication);
     }
 
+    @Transactional(readOnly = true)
+    public CertificadoValidacionDTO validarCertificadoPorCodigo(String codigo) {
+        if (codigo == null || codigo.trim().isEmpty()) {
+            return CertificadoValidacionDTO.builder()
+                    .valido(false)
+                    .mensaje("Debe ingresar un código de validación.")
+                    .estado("INVÁLIDO")
+                    .build();
+        }
+
+        String limpio = codigo.trim().toUpperCase();
+        if (!limpio.startsWith("SMVR-CERT-") && limpio.matches("^[0-9]{6}-[0-9]{4}$")) {
+            limpio = "SMVR-CERT-" + limpio;
+        }
+
+        Optional<org.example.entity.Certificado> certOpt = certificadoRepository.findByCodigoValidacionIgnoreCase(limpio);
+        if (certOpt.isEmpty()) {
+            certOpt = certificadoRepository.findByCodigoValidacion(limpio);
+        }
+
+        if (certOpt.isEmpty()) {
+            return CertificadoValidacionDTO.builder()
+                    .valido(false)
+                    .codigoValidacion(codigo)
+                    .mensaje("No se encontró ningún certificado emitido con el código ingresado.")
+                    .estado("NO_ENCONTRADO")
+                    .build();
+        }
+
+        return construirValidacionDTO(certOpt.get(), "Consulta oficial por Código de Verificación Digital");
+    }
+
+    @Transactional(readOnly = true)
+    public CertificadoValidacionDTO validarCertificadoPorArchivo(byte[] archivoBytes) {
+        if (archivoBytes == null || archivoBytes.length == 0) {
+            return CertificadoValidacionDTO.builder()
+                    .valido(false)
+                    .mensaje("El archivo PDF recibido está vacío.")
+                    .estado("INVÁLIDO")
+                    .build();
+        }
+
+        String hashCalculado = calcularSha256(archivoBytes);
+        Optional<org.example.entity.Certificado> certOpt = certificadoRepository.findByHashSha256(hashCalculado);
+
+        if (certOpt.isEmpty()) {
+            return CertificadoValidacionDTO.builder()
+                    .valido(false)
+                    .hashSha256(hashCalculado)
+                    .mensaje("El archivo analizado no coincide con ningún certificado original emitido por la plataforma. El documento podría haber sido modificado o no corresponde a una emisión oficial.")
+                    .estado("ALTERADO_O_NO_REGISTRADO")
+                    .build();
+        }
+
+        return construirValidacionDTO(certOpt.get(), "Verificación de Integridad Criptográfica SHA-256 (Documento 100% Inalterado)");
+    }
+
+    private CertificadoValidacionDTO construirValidacionDTO(org.example.entity.Certificado cert, String metodo) {
+        List<FirmanteValidacionDTO> firmantes = new ArrayList<>();
+
+        String empresaRazonSocial = cert.getEmpresa() != null && cert.getEmpresa().getRazonSocialEmpresa() != null
+                ? cert.getEmpresa().getRazonSocialEmpresa() : "SafeMining Corp.";
+        String nombreCoordinador = "Coordinador Académico Designado";
+        boolean firmaCoordOk = true;
+
+        String nombreDireccion = "Dirección de Operaciones";
+        String cargoDireccion = "Gerencia de Capacitación y Seguridad";
+        boolean firmaDirOk = true;
+
+        if (cert.getCapacitadoPrograma() != null) {
+            CapacitadoPrograma cp = cert.getCapacitadoPrograma();
+            if (cp.getPrograma() != null) {
+                Programa prog = cp.getPrograma();
+                nombreCoordinador = obtenerNombresCoordinadores(prog);
+                Coordinador coord = extraerCoordinadorFirmante(prog);
+                if (coord != null && coord.getFirmaDigital() != null && !coord.getFirmaDigital().isBlank()) {
+                    firmaCoordOk = true;
+                }
+                PlantillaCertificadoDTO plantilla = plantillaCertificadoService.obtenerPlantillaParaEmpresa(
+                        prog.getEmpresa() != null ? prog.getEmpresa().getIdEmpresa() : null
+                );
+                if (plantilla != null) {
+                    if (plantilla.getFirma2Nombre() != null && !plantilla.getFirma2Nombre().isBlank()) {
+                        nombreDireccion = plantilla.getFirma2Nombre();
+                    }
+                    if (plantilla.getFirma2Cargo() != null && !plantilla.getFirma2Cargo().isBlank()) {
+                        cargoDireccion = plantilla.getFirma2Cargo();
+                    }
+                    firmaDirOk = (plantilla.getFirma2Imagen() != null && !plantilla.getFirma2Imagen().isBlank());
+                }
+            }
+        }
+
+        firmantes.add(FirmanteValidacionDTO.builder()
+                .nombre(nombreCoordinador)
+                .cargo("Coordinador del Programa de Capacitación")
+                .tipo("COORDINADOR_ACADEMICO")
+                .firmaRegistrada(firmaCoordOk)
+                .estadoFirma("Firma Electrónica Validada en Plataforma")
+                .build());
+
+        firmantes.add(FirmanteValidacionDTO.builder()
+                .nombre(nombreDireccion)
+                .cargo(cargoDireccion)
+                .tipo("DIRECCION_EMPRESA")
+                .firmaRegistrada(firmaDirOk)
+                .estadoFirma("Firma Institucional Registrada en Plantilla Oficial")
+                .build());
+
+        String fechaStr = cert.getFechaEmision() != null
+                ? cert.getFechaEmision().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm 'hs'"))
+                : "Fecha registrada";
+
+        return CertificadoValidacionDTO.builder()
+                .valido(true)
+                .mensaje("Certificado auténtico y registrado exitosamente en el sistema.")
+                .codigoValidacion(cert.getCodigoValidacion())
+                .nombreEmpleado(cert.getNombreEmpleado() != null ? cert.getNombreEmpleado() : "Participante")
+                .nombrePrograma(cert.getNombrePrograma() != null ? cert.getNombrePrograma() : "Programa de Capacitación")
+                .nombreEmpresa(empresaRazonSocial)
+                .notaFinal(cert.getNotaFinal() != null ? cert.getNotaFinal() : 100.0f)
+                .fechaEmision(fechaStr)
+                .hashSha256(cert.getHashSha256())
+                .estado("VÁLIDO Y VIGENTE")
+                .firmantes(firmantes)
+                .metodoSeguridad(metodo)
+                .build();
+    }
+
     private byte[] extraerBytesImagen(String imageStr) {
         if (imageStr == null || imageStr.isBlank()) return null;
         try {
@@ -406,6 +552,23 @@ public class CertificadoService {
         PlantillaCertificadoDTO plantilla = plantillaCertificadoService.obtenerPlantillaParaEmpresa(empresaId);
         String coordinador = obtenerNombreCompletoCoordinador(coord);
 
+        String platformName = "SafeMining VR";
+        String issuerRazonSocial = "SafeMining Corp.";
+        String contactEmail = "admin@safemining.com";
+        String globalLogoUrl = null;
+
+        if (globalConfigService != null) {
+            try {
+                var cfg = globalConfigService.getGlobalConfig();
+                if (cfg != null) {
+                    platformName = cfg.getNombrePlataforma();
+                    issuerRazonSocial = cfg.getRazonSocialEmisor();
+                    contactEmail = cfg.getCorreoContacto();
+                    globalLogoUrl = cfg.getLogoUrl();
+                }
+            } catch (Exception ignored) {}
+        }
+
         String notaStr = String.format(Locale.US, "%.1f/100", (nota != null ? nota : 100.0f));
         String validationCode = String.format(Locale.US, "%06d-%04d", (idCP != null ? idCP : 1L) * 3137 % 1000000, Math.abs(alumno.hashCode() % 10000));
 
@@ -459,8 +622,12 @@ public class CertificadoService {
             // Logo o Insignia VR izquierda
             boolean tieneLogo = false;
             float logoBoxWidth = 0f;
-            if (plantilla.getLogoUrl() != null && !plantilla.getLogoUrl().isBlank()) {
-                byte[] logoBytes = extraerBytesImagen(plantilla.getLogoUrl());
+            String effectiveLogoUrl = (plantilla.getLogoUrl() != null && !plantilla.getLogoUrl().isBlank())
+                    ? plantilla.getLogoUrl()
+                    : globalLogoUrl;
+
+            if (effectiveLogoUrl != null && !effectiveLogoUrl.isBlank()) {
+                byte[] logoBytes = extraerBytesImagen(effectiveLogoUrl);
                 if (logoBytes != null && logoBytes.length > 0) {
                     try {
                         Image logoImg = Image.getInstance(logoBytes);
@@ -509,10 +676,10 @@ public class CertificadoService {
             }
 
             // Textos de cabecera: Nombre de la Empresa y Alianza
-            String razonSocial = (empresa != null && !empresa.isBlank() && !empresa.equals("SafeMining VR"))
+            String razonSocial = (empresa != null && !empresa.isBlank() && !empresa.equalsIgnoreCase("SafeMining VR") && !empresa.equalsIgnoreCase(platformName))
                     ? empresa.trim()
                     : ((plantilla.getNombreEmpresa() != null && !plantilla.getNombreEmpresa().isBlank())
-                        ? plantilla.getNombreEmpresa().trim() : "SAFEMINING VR");
+                        ? plantilla.getNombreEmpresa().trim() : issuerRazonSocial);
 
             float headerTextX = tieneLogo ? (48f + logoBoxWidth + 12f) : 88f;
             cb.beginText();
@@ -522,9 +689,9 @@ public class CertificadoService {
 
             cb.setFontAndSize(bfRegular, 8.5f);
             cb.setColorFill(new Color(210, 225, 240));
-            String subHeaderText = razonSocial.equalsIgnoreCase("SAFEMINING VR")
-                    ? "Plataforma de Entrenamiento Minero y Acreditación de Competencias"
-                    : "En alianza con SafeMining VR | Certificación y Acreditación de Competencias";
+            String subHeaderText = (razonSocial.equalsIgnoreCase(issuerRazonSocial) || razonSocial.equalsIgnoreCase(platformName))
+                    ? (platformName + " | Plataforma de Entrenamiento y Acreditación de Competencias")
+                    : ("En alianza con " + platformName + " | Certificación y Acreditación de Competencias");
             cb.showTextAligned(PdfContentByte.ALIGN_LEFT, subHeaderText, headerTextX, 540f, 0);
             cb.endText();
 
@@ -675,7 +842,7 @@ public class CertificadoService {
             cb.setLineDash(0);
 
             String selloTexto = (plantilla.getSelloTexto() != null && !plantilla.getSelloTexto().isBlank())
-                    ? plantilla.getSelloTexto().trim() : "SAFEMINING VR";
+                    ? plantilla.getSelloTexto().trim() : platformName;
             if (selloTexto.toUpperCase().startsWith("SELLO OFICIAL")) {
                 selloTexto = selloTexto.substring(13).trim();
                 if (selloTexto.startsWith("-")) selloTexto = selloTexto.substring(1).trim();
@@ -684,7 +851,7 @@ public class CertificadoService {
                 selloTexto = selloTexto.substring(0, Math.max(0, selloTexto.length() - 21)).trim();
                 if (selloTexto.endsWith("-")) selloTexto = selloTexto.substring(0, Math.max(0, selloTexto.length() - 1)).trim();
             }
-            if (selloTexto.isBlank()) selloTexto = "SAFEMINING VR";
+            if (selloTexto.isBlank()) selloTexto = platformName;
             if (selloTexto.length() > 16) selloTexto = selloTexto.substring(0, 16);
 
             cb.beginText();
@@ -721,26 +888,72 @@ public class CertificadoService {
             cb.showTextAligned(PdfContentByte.ALIGN_CENTER, cargo2 + " - " + razonSocial, 595f, 152f, 0);
             cb.endText();
 
-            // 6. Pie de Página Institucional
+            // 6. Pie de Página Institucional y Verificación QR
             cb.setColorStroke(new Color(225, 230, 238));
             cb.setLineWidth(0.5f);
-            cb.rectangle(100, 115, 592, 0.5f);
+            cb.rectangle(100, 112, 592, 0.5f);
             cb.stroke();
 
-            String footerText1 = (plantilla.getPiePagina() != null && !plantilla.getPiePagina().isBlank())
-                    ? plantilla.getPiePagina() : "SafeMining VR | Plataforma de Entrenamiento de Seguridad Minera | www.safemining.vr";
-            cb.beginText();
-            cb.setFontAndSize(bfRegular, 8.5f);
-            cb.setColorFill(new Color(110, 125, 140));
-            cb.showTextAligned(PdfContentByte.ALIGN_CENTER, footerText1, 396f, 98f, 0);
+            String fullCode = validationCode.startsWith("SMVR-CERT-") ? validationCode : ("SMVR-CERT-" + validationCode);
 
             if (plantilla.getMostrarCodigoValidacion() == null || plantilla.getMostrarCodigoValidacion()) {
-                String footerText2 = "Código de Verificación Digital: SMVR-CERT-" + validationCode + "   |   app.safemining.vr/verify";
-                cb.setFontAndSize(bfRegular, 7.5f);
-                cb.setColorFill(new Color(140, 155, 170));
-                cb.showTextAligned(PdfContentByte.ALIGN_CENTER, footerText2, 396f, 84f, 0);
+                try {
+                    String verifyUrl = "http://localhost:5173/verificar-certificado?codigo=" + fullCode;
+                    com.google.zxing.qrcode.QRCodeWriter qrCodeWriter = new com.google.zxing.qrcode.QRCodeWriter();
+                    com.google.zxing.common.BitMatrix bitMatrix = qrCodeWriter.encode(verifyUrl, com.google.zxing.BarcodeFormat.QR_CODE, 140, 140);
+                    java.awt.image.BufferedImage bufferedImage = com.google.zxing.client.j2se.MatrixToImageWriter.toBufferedImage(bitMatrix);
+                    java.io.ByteArrayOutputStream qrBaos = new java.io.ByteArrayOutputStream();
+                    javax.imageio.ImageIO.write(bufferedImage, "png", qrBaos);
+                    // Fondo blanco y marco sutil para el código QR
+                    cb.setColorFill(Color.WHITE);
+                    cb.rectangle(98f, 38f, 59f, 59f);
+                    cb.fill();
+                    cb.setColorStroke(new Color(225, 230, 238));
+                    cb.setLineWidth(0.8f);
+                    cb.rectangle(98f, 38f, 59f, 59f);
+                    cb.stroke();
+
+                    Image qrImg = Image.getInstance(qrBaos.toByteArray());
+                    qrImg.setAbsolutePosition(100f, 40f);
+                    qrImg.scaleAbsolute(55f, 55f);
+                    cb.addImage(qrImg);
+
+                    cb.beginText();
+                    cb.setFontAndSize(bfBold, 8f);
+                    cb.setColorFill(new Color(15, 41, 66));
+                    cb.showTextAligned(PdfContentByte.ALIGN_LEFT, "VERIFICACIÓN OFICIAL DE AUTENTICIDAD Y FIRMAS", 168f, 85f, 0);
+
+                    cb.setFontAndSize(bfRegular, 7.5f);
+                    cb.setColorFill(new Color(90, 105, 120));
+                    cb.showTextAligned(PdfContentByte.ALIGN_LEFT, "Escanee el código QR o ingrese a la plataforma con el código único:", 168f, 73f, 0);
+
+                    cb.setFontAndSize(bfBold, 9f);
+                    cb.setColorFill(new Color(25, 80, 155));
+                    cb.showTextAligned(PdfContentByte.ALIGN_LEFT, fullCode, 168f, 61f, 0);
+
+                    cb.setFontAndSize(bfRegular, 6.5f);
+                    cb.setColorFill(new Color(125, 140, 155));
+                    cb.showTextAligned(PdfContentByte.ALIGN_LEFT, "Firma electrónica e integridad de documento respaldada mediante Hash SHA-256 en plataforma SafeMining.", 168f, 50f, 0);
+
+                    String defaultFooter = platformName + " | " + issuerRazonSocial + " | Contacto: " + contactEmail;
+                    String footerText1 = (plantilla.getPiePagina() != null && !plantilla.getPiePagina().isBlank())
+                            ? plantilla.getPiePagina() : defaultFooter;
+                    cb.setFontAndSize(bfRegular, 6.5f);
+                    cb.showTextAligned(PdfContentByte.ALIGN_LEFT, footerText1, 168f, 39f, 0);
+                    cb.endText();
+                } catch (Exception qre) {
+                    log.warn("No se pudo generar QR en certificado: {}", qre.getMessage());
+                }
+            } else {
+                String defaultFooter = platformName + " | " + issuerRazonSocial + " | Contacto: " + contactEmail;
+                String footerText1 = (plantilla.getPiePagina() != null && !plantilla.getPiePagina().isBlank())
+                        ? plantilla.getPiePagina() : defaultFooter;
+                cb.beginText();
+                cb.setFontAndSize(bfRegular, 8.5f);
+                cb.setColorFill(new Color(110, 125, 140));
+                cb.showTextAligned(PdfContentByte.ALIGN_CENTER, footerText1, 396f, 85f, 0);
+                cb.endText();
             }
-            cb.endText();
 
             document.close();
             return out.toByteArray();

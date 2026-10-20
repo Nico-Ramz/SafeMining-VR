@@ -22,5 +22,6 @@ public class ExamenRendirResponseDTO {
     private Integer maxIntentos;
     private Float notaMinima;
     private LocalDateTime fechaInicio;
+    private Boolean preguntasSecuenciales;
     private List<PreguntaRendirDTO> preguntas;
 }

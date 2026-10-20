@@ -41,6 +41,12 @@ public class ProgramaCreateRequestDTO {
     private Boolean notificarAlAsignar = true;
 
     @Builder.Default
+    private Boolean rendicionSecuencial = true;
+
+    @Builder.Default
+    private Boolean permitirReintentarAprobados = true;
+
+    @Builder.Default
     private String politicaRevision = "AL_FINALIZAR_INTENTOS";
 
     // Acción directa: guardar como borrador o activar

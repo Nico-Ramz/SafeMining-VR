@@ -14,6 +14,5 @@ public class RespuestaItemDTO {
     @NotNull(message = "El id de pregunta es obligatorio")
     private Long idPregunta;
 
-    @NotNull(message = "El id de la opción seleccionada es obligatorio")
     private Long idOpcionSeleccionada;
 }

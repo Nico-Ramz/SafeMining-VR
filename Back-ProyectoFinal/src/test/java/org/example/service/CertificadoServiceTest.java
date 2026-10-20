@@ -44,6 +44,9 @@ class CertificadoServiceTest {
     @Mock
     private Authentication authentication;
 
+    @Mock
+    private org.example.security.service.GlobalConfigService globalConfigService;
+
     @InjectMocks
     private CertificadoService certificadoService;
 

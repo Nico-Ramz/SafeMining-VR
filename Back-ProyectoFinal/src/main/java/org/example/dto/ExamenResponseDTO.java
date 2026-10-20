@@ -29,5 +29,8 @@ public class ExamenResponseDTO {
     private String nombreEmpresa;
     private Boolean hasAttempts;
     private Boolean canEdit;
+    private Integer cantidadPreguntas;
+    private List<Long> preguntasFijasIds;
+    private java.util.Map<Long, Float> ponderaciones;
     private List<PreguntaResponseDTO> preguntasDetalle;
 }

@@ -54,6 +54,9 @@ public class Examen implements SingleTenant {
     @Builder.Default
     private Boolean ordenAleatorio = false;
 
+    @Column(name = "cantidad_preguntas")
+    private Integer cantidadPreguntas;
+
     @Column(name = "fecha_baja_examen")
     private LocalDateTime fechaBajaExamen;
 

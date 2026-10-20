@@ -26,6 +26,8 @@ public class ProgramaUpdateRequestDTO {
 
     private Boolean asignarTodos;
     private Boolean notificarAlAsignar;
+    private Boolean rendicionSecuencial;
+    private Boolean permitirReintentarAprobados;
     private String politicaRevision;
     private Boolean activar;
 }

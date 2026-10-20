@@ -30,6 +30,7 @@ public class PlantillaCertificadoDTO {
     private Boolean mostrarFecha;
     private Boolean mostrarCodigoValidacion;
     private Boolean esPersonalizada;
+    private Long empresaId;
     private String nombreEmpresa;
     private LocalDateTime fechaActualizacion;
 }

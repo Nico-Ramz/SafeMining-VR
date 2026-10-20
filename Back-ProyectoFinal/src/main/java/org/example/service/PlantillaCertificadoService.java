@@ -63,7 +63,7 @@ public class PlantillaCertificadoService {
         if (targets != null && !targets.isEmpty()) {
             return empresaRealRepository.findById(targets.get(0)).orElse(null);
         }
-        return empresaRealRepository.findAll().stream().findFirst().orElse(null);
+        return null;
     }
 
     @Transactional(readOnly = true)
@@ -74,6 +74,7 @@ public class PlantillaCertificadoService {
             if (opt.isPresent()) {
                 PlantillaCertificadoDTO dto = mapEmpresaToDTO(opt.get());
                 dto.setEsPersonalizada(true);
+                dto.setEmpresaId(empresa.getIdEmpresa());
                 dto.setNombreEmpresa(empresa.getRazonSocialEmpresa());
                 return dto;
             }
@@ -84,6 +85,7 @@ public class PlantillaCertificadoService {
         baseDto.setId(null);
         baseDto.setEsPersonalizada(false);
         if (empresa != null) {
+            baseDto.setEmpresaId(empresa.getIdEmpresa());
             baseDto.setNombreEmpresa(empresa.getRazonSocialEmpresa());
         }
         return baseDto;
@@ -112,6 +114,8 @@ public class PlantillaCertificadoService {
 
         PlantillaCertificadoDTO result = mapEmpresaToDTO(guardada);
         result.setEsPersonalizada(true);
+        result.setEmpresaId(empresa.getIdEmpresa());
+        result.setNombreEmpresa(empresa.getRazonSocialEmpresa());
         return result;
     }
 
@@ -127,6 +131,10 @@ public class PlantillaCertificadoService {
         PlantillaCertificadoDTO baseDto = getPlantillaBase();
         baseDto.setId(null);
         baseDto.setEsPersonalizada(false);
+        if (empresa != null) {
+            baseDto.setEmpresaId(empresa.getIdEmpresa());
+            baseDto.setNombreEmpresa(empresa.getRazonSocialEmpresa());
+        }
         return baseDto;
     }
 
@@ -138,10 +146,12 @@ public class PlantillaCertificadoService {
             if (opt.isPresent()) {
                 PlantillaCertificadoDTO dto = mapEmpresaToDTO(opt.get());
                 dto.setEsPersonalizada(true);
+                dto.setEmpresaId(empresaId);
                 empOpt.ifPresent(e -> dto.setNombreEmpresa(e.getRazonSocialEmpresa()));
                 return dto;
             } else if (empOpt.isPresent()) {
                 PlantillaCertificadoDTO baseDto = getPlantillaBase();
+                baseDto.setEmpresaId(empresaId);
                 baseDto.setNombreEmpresa(empOpt.get().getRazonSocialEmpresa());
                 return baseDto;
             }
@@ -245,6 +255,7 @@ public class PlantillaCertificadoService {
                 .mostrarFecha(e.getMostrarFecha())
                 .mostrarCodigoValidacion(e.getMostrarCodigoValidacion())
                 .esPersonalizada(true)
+                .empresaId(e.getEmpresa() != null ? e.getEmpresa().getIdEmpresa() : null)
                 .nombreEmpresa(e.getEmpresa() != null ? e.getEmpresa().getRazonSocialEmpresa() : null)
                 .fechaActualizacion(e.getFechaActualizacion())
                 .build();

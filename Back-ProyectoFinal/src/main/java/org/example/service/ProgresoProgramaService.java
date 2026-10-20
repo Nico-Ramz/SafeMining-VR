@@ -60,6 +60,7 @@ public class ProgresoProgramaService {
         int totalObligatorios = 0;
         int obligatoriosAprobados = 0;
         boolean algunObligatorioAgotado = false;
+        List<String> actividadesAgotadas = new ArrayList<>();
         int totalIntentosRealizados = 0;
 
         List<Float> notasExamenesObligatorios = new ArrayList<>();
@@ -119,7 +120,11 @@ public class ProgresoProgramaService {
                     if (aprobado) {
                         if (oblig) obligatoriosAprobados++;
                     } else if (nroIntentos >= maxIntentos) {
-                        if (oblig) algunObligatorioAgotado = true;
+                        if (oblig) {
+                            algunObligatorioAgotado = true;
+                            String nomEx = pe.getExamen().getNombreExamen() != null ? pe.getExamen().getNombreExamen().trim() : "Examen Teórico";
+                            actividadesAgotadas.add("Examen: " + nomEx);
+                        }
                     }
                 }
             }
@@ -174,7 +179,11 @@ public class ProgresoProgramaService {
                     if (aprobado) {
                         if (oblig) obligatoriosAprobados++;
                     } else if (nroIntentos >= maxIntentos) {
-                        if (oblig) algunObligatorioAgotado = true;
+                        if (oblig) {
+                            algunObligatorioAgotado = true;
+                            String nomSim = pc.getCapacitacion().getNombreCapacitacion() != null ? pc.getCapacitacion().getNombreCapacitacion().trim() : "Simulación VR";
+                            actividadesAgotadas.add("Simulación: " + nomSim);
+                        }
                     }
                 }
             }
@@ -243,13 +252,21 @@ public class ProgresoProgramaService {
                     log.error("Error al emitir archivo físico inmutable de certificado para CP #{}", cp.getIdCapacitadoPrograma(), e);
                 }
 
+                String fechaHoy = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
+                String fechaLimiteProg = p.getFechaFinEstimadaPrograma() != null
+                        ? p.getFechaFinEstimadaPrograma().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                        : (p.getFechaCierrePrograma() != null ? p.getFechaCierrePrograma().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) : "Sin fecha límite");
+
                 if (empEmail != null && !empEmail.isBlank()) {
                     String nomEmpresa = p.getEmpresa() != null ? p.getEmpresa().getRazonSocialEmpresa() : "SafeMining VR";
                     Map<String, String> vars = Map.of(
                             "nombreEmpleado", empNombre,
                             "nombrePrograma", p.getNombrePrograma(),
                             "empresa", nomEmpresa,
-                            "notaFinal", String.valueOf(notaFinal)
+                            "notaFinal", String.valueOf(notaFinal),
+                            "fechaAprobacion", fechaHoy,
+                            "fechaFin", fechaLimiteProg,
+                            "fechaLimite", fechaLimiteProg
                     );
                     emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.PROGRAMA_APROBADO, p.getEmpresa(), empEmail, vars);
                 }
@@ -264,6 +281,11 @@ public class ProgresoProgramaService {
                 if (empNombre.isEmpty() && cp.getCapacitado() != null && cp.getCapacitado().getUsuario() != null) {
                     empNombre = cp.getCapacitado().getUsuario().getUsername();
                 }
+                String fechaHoy = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
+                String fechaLimiteProg = p.getFechaFinEstimadaPrograma() != null
+                        ? p.getFechaFinEstimadaPrograma().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                        : (p.getFechaCierrePrograma() != null ? p.getFechaCierrePrograma().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) : "Sin fecha límite");
+
                 for (CoordinadorPrograma coordP : p.getCoordinadorProgramas()) {
                     if (coordP.getFechaBajaCP() == null && coordP.getCoordinador() != null && coordP.getCoordinador().getUsuario() != null && coordP.getCoordinador().getUsuario().getEmail() != null) {
                         String nomCoord = coordP.getCoordinador().getNombreCoordinador() != null ? coordP.getCoordinador().getNombreCoordinador() : "Coordinador";
@@ -273,7 +295,10 @@ public class ProgresoProgramaService {
                                 "nombreCoordinador", nomCoord,
                                 "nombrePrograma", p.getNombrePrograma(),
                                 "empresa", nomEmpresa,
-                                "notaFinal", String.valueOf(notaFinal)
+                                "notaFinal", String.valueOf(notaFinal),
+                                "fechaAprobacion", fechaHoy,
+                                "fechaFin", fechaLimiteProg,
+                                "fechaLimite", fechaLimiteProg
                         );
                         emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.PROGRAMA_FINALIZADO_COORDINADOR, p.getEmpresa(), coordP.getCoordinador().getUsuario().getEmail(), vars);
                     }
@@ -283,6 +308,13 @@ public class ProgresoProgramaService {
             EstadoCapacitadoPrograma estadoReprobado = getOrCreateEstadoCapacitadoPrograma("REPROBADO", "Reprobado");
             cp.setEstadoCapacitadoPrograma(estadoReprobado);
             if (cp.getFechaFinCapacitadoP() == null) cp.setFechaFinCapacitadoP(LocalDateTime.now());
+
+            String detalleFallo = actividadesAgotadas.isEmpty() ? "Módulos obligatorios del programa" : String.join(", ", actividadesAgotadas);
+            String fechaHoy = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
+            String fechaLimiteProg = p.getFechaFinEstimadaPrograma() != null
+                    ? p.getFechaFinEstimadaPrograma().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                    : (p.getFechaCierrePrograma() != null ? p.getFechaCierrePrograma().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) : "No establecida");
+
             if (cp.getCapacitado() != null && cp.getCapacitado().getUsuario() != null) {
                 String empEmail = cp.getCapacitado().getUsuario().getEmail();
                 String empNom = cp.getCapacitado().getNombreCapacitado() != null ? cp.getCapacitado().getNombreCapacitado().trim() : "";
@@ -297,7 +329,7 @@ public class ProgresoProgramaService {
 
                 Notificaciones notif = Notificaciones.builder()
                         .tituloN("Programa de Capacitación Reprobado")
-                        .descripcionN("Has agotado los intentos máximos permitidos en el programa '" + p.getNombrePrograma() + "'. Consulta con tu coordinador para más información.")
+                        .descripcionN("Has agotado los intentos máximos permitidos en: " + detalleFallo + " del programa '" + p.getNombrePrograma() + "'. Consulta con tu coordinador para más información.")
                         .fechaNotificacion(LocalDateTime.now())
                         .usuario(cp.getCapacitado().getUsuario())
                         .programa(p)
@@ -308,7 +340,11 @@ public class ProgresoProgramaService {
                     Map<String, String> vars = Map.of(
                             "nombreEmpleado", empNombre,
                             "nombrePrograma", p.getNombrePrograma(),
-                            "empresa", nomEmpresa
+                            "empresa", nomEmpresa,
+                            "actividadFallida", detalleFallo,
+                            "fechaReprobacion", fechaHoy,
+                            "fechaLimite", fechaLimiteProg,
+                            "fechaFin", fechaLimiteProg
                     );
                     emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.PROGRAMA_REPROBADO, p.getEmpresa(), empEmail, vars);
                 }
@@ -324,16 +360,31 @@ public class ProgresoProgramaService {
                     empNombre = cp.getCapacitado().getUsuario().getUsername();
                 }
                 for (CoordinadorPrograma coordP : p.getCoordinadorProgramas()) {
-                    if (coordP.getFechaBajaCP() == null && coordP.getCoordinador() != null && coordP.getCoordinador().getUsuario() != null && coordP.getCoordinador().getUsuario().getEmail() != null) {
-                        String nomCoord = coordP.getCoordinador().getNombreCoordinador() != null ? coordP.getCoordinador().getNombreCoordinador() : "Coordinador";
-                        String nomEmpresa = p.getEmpresa() != null ? p.getEmpresa().getRazonSocialEmpresa() : "SafeMining VR";
-                        Map<String, String> vars = Map.of(
-                                "nombreEmpleado", empNombre,
-                                "nombreCoordinador", nomCoord,
-                                "nombrePrograma", p.getNombrePrograma(),
-                                "empresa", nomEmpresa
-                        );
-                        emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.PROGRAMA_REPROBADO_COORDINADOR, p.getEmpresa(), coordP.getCoordinador().getUsuario().getEmail(), vars);
+                    if (coordP.getFechaBajaCP() == null && coordP.getCoordinador() != null && coordP.getCoordinador().getUsuario() != null) {
+                        Notificaciones notifCoord = Notificaciones.builder()
+                                .tituloN("Empleado sin intentos: " + p.getNombrePrograma())
+                                .descripcionN("El alumno " + empNombre + " ha agotado los intentos permitidos en: " + detalleFallo + " del programa '" + p.getNombrePrograma() + "'.")
+                                .fechaNotificacion(LocalDateTime.now())
+                                .usuario(coordP.getCoordinador().getUsuario())
+                                .programa(p)
+                                .build();
+                        notificacionesRepository.save(notifCoord);
+
+                        if (coordP.getCoordinador().getUsuario().getEmail() != null) {
+                            String nomCoord = coordP.getCoordinador().getNombreCoordinador() != null ? coordP.getCoordinador().getNombreCoordinador() : "Coordinador";
+                            String nomEmpresa = p.getEmpresa() != null ? p.getEmpresa().getRazonSocialEmpresa() : "SafeMining VR";
+                            Map<String, String> vars = Map.of(
+                                    "nombreEmpleado", empNombre,
+                                    "nombreCoordinador", nomCoord,
+                                    "nombrePrograma", p.getNombrePrograma(),
+                                    "empresa", nomEmpresa,
+                                    "actividadFallida", detalleFallo,
+                                    "fechaReprobacion", fechaHoy,
+                                    "fechaLimite", fechaLimiteProg,
+                                    "fechaFin", fechaLimiteProg
+                            );
+                            emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.PROGRAMA_REPROBADO_COORDINADOR, p.getEmpresa(), coordP.getCoordinador().getUsuario().getEmail(), vars);
+                        }
                     }
                 }
             }
@@ -468,6 +519,7 @@ public class ProgresoProgramaService {
                                 .fechaCompletado(simAprobada && ultimaFechaSim != null ? ultimaFechaSim.format(DATE_FORMATTER) : (simAprobada && cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : null))
                                 .itemId(pc.getCapacitacion().getIdCapacitacion())
                                 .programaExamenId(null)
+                                .programaCapacitacionId(pc.getIdProgramaCapacitacion())
                                 .revisionHabilitada(false)
                                 .politicaRevision(null)
                                 .build());
@@ -929,6 +981,8 @@ public class ProgresoProgramaService {
         boolean previousItemCompleted = true;
         int totalObligatorios = 0;
         int obligatoriosAprobados = 0;
+        boolean aplicarSecuencia = p.getRendicionSecuencial() == null || Boolean.TRUE.equals(p.getRendicionSecuencial());
+        boolean permitirReintentar = p.getPermitirReintentarAprobados() == null || Boolean.TRUE.equals(p.getPermitirReintentarAprobados());
 
         for (EmpleadoItemDetalleDTO item : rawItems) {
             boolean isLocked = false;
@@ -937,7 +991,7 @@ public class ProgresoProgramaService {
             if (isProgramClosed && !"aprobado".equalsIgnoreCase(item.getStatus())) {
                 isLocked = true;
                 lockReason = "El programa ha sido cerrado por la administración.";
-            } else if (!previousItemCompleted && !esCompletado) {
+            } else if (aplicarSecuencia && !previousItemCompleted && !esCompletado) {
                 isLocked = true;
                 lockReason = "Completa el módulo anterior primero";
             }
@@ -999,6 +1053,8 @@ public class ProgresoProgramaService {
                 .finalScore(cp.getNotaFinalCapacitadoP())
                 .examScore(cp.getNotaExamen())
                 .simulationScore(cp.getNotaSimulacion())
+                .rendicionSecuencial(aplicarSecuencia)
+                .permitirReintentarAprobados(permitirReintentar)
                 .items(finalItems)
                 .content(finalItems)
                 .build();

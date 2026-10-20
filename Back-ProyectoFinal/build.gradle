@@ -36,9 +36,11 @@ dependencies {
     runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.11.5'
     runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.11.5'
 
-    // Exportación (CSV y PDF)
+    // Exportación (CSV y PDF) y Códigos QR
     implementation 'com.opencsv:opencsv:5.9'
     implementation 'com.github.librepdf:openpdf:1.3.39'
+    implementation 'com.google.zxing:core:3.5.3'
+    implementation 'com.google.zxing:javase:3.5.3'
 
     // Driver Base de Datos (PostgreSQL)
     runtimeOnly 'org.postgresql:postgresql'

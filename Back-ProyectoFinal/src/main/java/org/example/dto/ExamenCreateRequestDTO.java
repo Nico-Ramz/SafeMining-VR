@@ -41,6 +41,12 @@ public class ExamenCreateRequestDTO {
     @Builder.Default
     private Boolean ordenAleatorio = false;
 
+    private Integer cantidadPreguntas;
+
+    private List<Long> preguntasFijasIds;
+
+    private java.util.Map<Long, Float> ponderaciones;
+
     @NotEmpty(message = "Debe seleccionar al menos 1 pregunta para el examen")
     private List<Long> preguntasIds;
 }

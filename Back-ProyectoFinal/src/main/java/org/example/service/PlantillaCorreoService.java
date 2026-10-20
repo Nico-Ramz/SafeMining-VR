@@ -36,10 +36,21 @@ public class PlantillaCorreoService {
     public void initDefaultTemplates() {
         try {
             for (TipoCorreo tipo : TipoCorreo.values()) {
-                if (baseRepository.findByTipoCorreo(tipo).isEmpty()) {
-                    PlantillaCorreoBase base = crearPlantillaBasePorDefecto(tipo);
-                    baseRepository.save(base);
+                Optional<PlantillaCorreoBase> opt = baseRepository.findByTipoCorreo(tipo);
+                PlantillaCorreoBase nuevoDefault = crearPlantillaBasePorDefecto(tipo);
+                if (opt.isEmpty()) {
+                    baseRepository.save(nuevoDefault);
                     log.info("Plantilla base por defecto creada para tipo: {}", tipo);
+                } else {
+                    PlantillaCorreoBase existente = opt.get();
+                    existente.setVariablesDisponibles(nuevoDefault.getVariablesDisponibles());
+                    if (!existente.getCuerpoHtml().contains("{{fecha") && !existente.getCuerpoHtml().contains("{{actividad")) {
+                        existente.setCuerpoHtml(nuevoDefault.getCuerpoHtml());
+                        existente.setAsunto(nuevoDefault.getAsunto());
+                        existente.setTituloEncabezado(nuevoDefault.getTituloEncabezado());
+                        existente.setFechaActualizacion(LocalDateTime.now());
+                    }
+                    baseRepository.save(existente);
                 }
             }
         } catch (Exception e) {
@@ -230,7 +241,7 @@ public class PlantillaCorreoService {
         if (targets != null && !targets.isEmpty()) {
             return empresaRepositoryGeneral.findById(targets.get(0)).orElse(null);
         }
-        return empresaRepositoryGeneral.findAll().stream().findFirst().orElse(null);
+        return null;
     }
 
     private PlantillaCorreoDTO mapBaseToDTO(PlantillaCorreoBase b) {
@@ -271,33 +282,36 @@ public class PlantillaCorreoService {
             case ASIGNACION_EMPLEADO -> PlantillaCorreoBase.builder()
                     .tipoCorreo(TipoCorreo.ASIGNACION_EMPLEADO)
                     .nombreDescriptivo("Asignación de Programa a Empleado")
-                    .descripcion("Notificación enviada al empleado cuando es asignado o matriculado en un nuevo programa de capacitación.")
+                    .descripcion("Notificación enviada al empleado cuando es asignado a un nuevo programa de capacitación.")
                     .asunto("Nuevo Programa Asignado: {{nombrePrograma}}")
                     .tituloEncabezado("Has sido asignado a un nuevo programa de capacitación")
                     .cuerpoHtml("<p>Hola <strong>{{nombreEmpleado}}</strong>,</p>\n" +
-                            "<p>Se te ha asignado el programa de capacitación <strong>{{nombrePrograma}}</strong> en la plataforma <strong>{{empresa}}</strong>.</p>\n" +
+                            "<p>Se te ha asignado el programa de capacitación <strong>{{nombrePrograma}}</strong> en la plataforma de <strong>{{empresa}}</strong>.</p>\n" +
                             "<ul>\n" +
-                            "  <li><strong>Simulaciones VR:</strong> {{simulacionesCount}}</li>\n" +
-                            "  <li><strong>Evaluaciones Teóricas:</strong> {{examenesCount}}</li>\n" +
+                            "  <li><strong>Fecha de Inicio:</strong> {{fechaInicio}}</li>\n" +
                             "  <li><strong>Fecha Límite Estimada:</strong> {{fechaLimite}}</li>\n" +
+                            "  <li><strong>Simulaciones VR Requeridas:</strong> {{simulacionesCount}}</li>\n" +
+                            "  <li><strong>Evaluaciones Teóricas:</strong> {{examenesCount}}</li>\n" +
                             "</ul>\n" +
-                            "<p>Ingresa a la plataforma para iniciar tus actividades de formación y entrenamiento.</p>")
-                    .variablesDisponibles("{{nombreEmpleado}}, {{nombrePrograma}}, {{empresa}}, {{simulacionesCount}}, {{examenesCount}}, {{fechaLimite}}")
+                            "<p>Ingresa a la plataforma para iniciar tus actividades de formación antes de la fecha límite.</p>")
+                    .variablesDisponibles("{{nombreEmpleado}}, {{nombrePrograma}}, {{empresa}}, {{simulacionesCount}}, {{examenesCount}}, {{fechaInicio}}, {{fechaFin}}, {{fechaLimite}}, {{descripcionPrograma}}, {{plataforma}}")
                     .fechaActualizacion(now)
                     .build();
 
             case ASIGNACION_COORDINADOR -> PlantillaCorreoBase.builder()
                     .tipoCorreo(TipoCorreo.ASIGNACION_COORDINADOR)
                     .nombreDescriptivo("Asignación de Coordinador Responsable")
-                    .descripcion("Notificación enviada al coordinador cuando se le asigna la supervisión y firma de un programa.")
+                    .descripcion("Notificación enviada al coordinador cuando se le asigna la supervisión de un programa.")
                     .asunto("Asignación a Programa: {{nombrePrograma}}")
                     .tituloEncabezado("Asignación como Coordinador Responsable")
                     .cuerpoHtml("<p>Hola <strong>{{nombreCoordinador}}</strong>,</p>\n" +
                             "<p>Has sido asignado como coordinador responsable del programa de capacitación <strong>{{nombrePrograma}}</strong> en <strong>{{empresa}}</strong>.</p>\n" +
-                            "<p><strong>Fecha de Inicio:</strong> {{fechaInicio}}<br/>\n" +
-                            "<strong>Fecha Fin Estimada:</strong> {{fechaFin}}</p>\n" +
-                            "<p>Puedes acceder a la plataforma para gestionar asignaciones, revisar contenidos y monitorear el progreso de los participantes.</p>")
-                    .variablesDisponibles("{{nombreCoordinador}}, {{nombrePrograma}}, {{empresa}}, {{fechaInicio}}, {{fechaFin}}")
+                            "<ul>\n" +
+                            "  <li><strong>Fecha de Inicio:</strong> {{fechaInicio}}</li>\n" +
+                            "  <li><strong>Fecha Fin Estimada:</strong> {{fechaFin}}</li>\n" +
+                            "</ul>\n" +
+                            "<p>Puedes acceder a la plataforma para supervisar el avance de los participantes y gestionar las evaluaciones.</p>")
+                    .variablesDisponibles("{{nombreCoordinador}}, {{nombrePrograma}}, {{empresa}}, {{fechaInicio}}, {{fechaFin}}, {{fechaLimite}}, {{descripcionPrograma}}, {{plataforma}}")
                     .fechaActualizacion(now)
                     .build();
 
@@ -309,61 +323,81 @@ public class PlantillaCorreoService {
                     .tituloEncabezado("¡Programa de Capacitación Aprobado con Éxito!")
                     .cuerpoHtml("<p>Hola <strong>{{nombreEmpleado}}</strong>,</p>\n" +
                             "<p>¡Felicitaciones! Has completado y aprobado satisfactoriamente todos los módulos del programa <strong>{{nombrePrograma}}</strong> en <strong>{{empresa}}</strong>.</p>\n" +
-                            "<p>Tu calificación final es de <strong>{{notaFinal}}/100</strong>.</p>\n" +
-                            "<p>Tu <strong>Certificado Oficial</strong> se encuentra disponible para su descarga en la sección <em>Mis Certificados</em>.</p>")
-                    .variablesDisponibles("{{nombreEmpleado}}, {{nombrePrograma}}, {{empresa}}, {{notaFinal}}")
+                            "<ul>\n" +
+                            "  <li><strong>Calificación Final:</strong> {{notaFinal}}/100</li>\n" +
+                            "  <li><strong>Fecha de Aprobación:</strong> {{fechaAprobacion}}</li>\n" +
+                            "</ul>\n" +
+                            "<p>Tu <strong>Certificado Oficial</strong> se encuentra generado y disponible para su descarga en la sección <em>Mis Certificados</em>.</p>")
+                    .variablesDisponibles("{{nombreEmpleado}}, {{nombrePrograma}}, {{empresa}}, {{notaFinal}}, {{fechaAprobacion}}, {{fechaFin}}, {{plataforma}}")
                     .fechaActualizacion(now)
                     .build();
 
             case PROGRAMA_FINALIZADO_COORDINADOR -> PlantillaCorreoBase.builder()
                     .tipoCorreo(TipoCorreo.PROGRAMA_FINALIZADO_COORDINADOR)
                     .nombreDescriptivo("Aviso de Aprobación al Coordinador")
-                    .descripcion("Notificación enviada al coordinador cuando un alumno completa y aprueba el programa a su cargo.")
+                    .descripcion("Notificación enviada al coordinador cuando un participante aprueba el programa a su cargo.")
                     .asunto("Empleado Completó Programa: {{nombrePrograma}}")
                     .tituloEncabezado("Finalización de Programa de Capacitación")
                     .cuerpoHtml("<p>Hola <strong>{{nombreCoordinador}}</strong>,</p>\n" +
-                            "<p>El empleado <strong>{{nombreEmpleado}}</strong> ha completado exitosamente el programa <strong>{{nombrePrograma}}</strong> con calificación final de <strong>{{notaFinal}}/100</strong>.</p>\n" +
-                            "<p>El certificado oficial ha sido emitido con tu acreditación digital registrada.</p>")
-                    .variablesDisponibles("{{nombreEmpleado}}, {{nombreCoordinador}}, {{nombrePrograma}}, {{empresa}}, {{notaFinal}}")
+                            "<p>El participante <strong>{{nombreEmpleado}}</strong> ha completado exitosamente el programa <strong>{{nombrePrograma}}</strong> en <strong>{{empresa}}</strong>.</p>\n" +
+                            "<ul>\n" +
+                            "  <li><strong>Calificación Obtenida:</strong> {{notaFinal}}/100</li>\n" +
+                            "  <li><strong>Fecha de Finalización:</strong> {{fechaAprobacion}}</li>\n" +
+                            "</ul>\n" +
+                            "<p>El certificado oficial ha sido emitido con tu acreditación digital registrada en el sistema.</p>")
+                    .variablesDisponibles("{{nombreEmpleado}}, {{nombreCoordinador}}, {{nombrePrograma}}, {{empresa}}, {{notaFinal}}, {{fechaAprobacion}}, {{plataforma}}")
                     .fechaActualizacion(now)
                     .build();
 
             case PROGRAMA_REPROBADO -> PlantillaCorreoBase.builder()
                     .tipoCorreo(TipoCorreo.PROGRAMA_REPROBADO)
                     .nombreDescriptivo("Reprobación de Programa por Intentos Agotados")
-                    .descripcion("Aviso enviado al empleado cuando consume todos los intentos permitidos sin alcanzar la aprobación.")
+                    .descripcion("Aviso enviado al empleado cuando consume todos los intentos permitidos en una evaluación obligatoria.")
                     .asunto("Programa No Aprobado: {{nombrePrograma}}")
                     .tituloEncabezado("Programa Reprobado por Intentos Agotados")
                     .cuerpoHtml("<p>Hola <strong>{{nombreEmpleado}}</strong>,</p>\n" +
-                            "<p>Has agotado los intentos máximos disponibles en el programa <strong>{{nombrePrograma}}</strong> en <strong>{{empresa}}</strong>.</p>\n" +
-                            "<p>Puedes comunicarte con tu coordinador de faena para solicitar la habilitación de intentos adicionales.</p>")
-                    .variablesDisponibles("{{nombreEmpleado}}, {{nombrePrograma}}, {{empresa}}")
+                            "<p>Te informamos que se han agotado los intentos máximos permitidos en el programa <strong>{{nombrePrograma}}</strong> en <strong>{{empresa}}</strong>.</p>\n" +
+                            "<ul>\n" +
+                            "  <li><strong>Módulo / Examen Afectado:</strong> {{actividadFallida}}</li>\n" +
+                            "  <li><strong>Fecha de Registro:</strong> {{fechaReprobacion}}</li>\n" +
+                            "</ul>\n" +
+                            "<p>Comunícate con tu coordinador si requieres la habilitación de nuevos intentos para completar el programa.</p>")
+                    .variablesDisponibles("{{nombreEmpleado}}, {{nombrePrograma}}, {{empresa}}, {{actividadFallida}}, {{fechaReprobacion}}, {{fechaLimite}}, {{fechaFin}}, {{plataforma}}")
                     .fechaActualizacion(now)
                     .build();
 
             case PROGRAMA_REPROBADO_COORDINADOR -> PlantillaCorreoBase.builder()
                     .tipoCorreo(TipoCorreo.PROGRAMA_REPROBADO_COORDINADOR)
                     .nombreDescriptivo("Aviso de Reprobación al Coordinador")
-                    .descripcion("Aviso enviado al coordinador cuando un participante bajo su supervisión agota sus intentos.")
+                    .descripcion("Aviso enviado al coordinador cuando un alumno agota sus intentos en una actividad obligatoria.")
                     .asunto("Empleado Reprobó Programa: {{nombrePrograma}}")
-                    .tituloEncabezado("Programa Reprobado por Intentos Agotados")
+                    .tituloEncabezado("Participante Reprobó por Intentos Agotados")
                     .cuerpoHtml("<p>Hola <strong>{{nombreCoordinador}}</strong>,</p>\n" +
-                            "<p>El empleado <strong>{{nombreEmpleado}}</strong> ha agotado los intentos en el programa <strong>{{nombrePrograma}}</strong> sin alcanzar la aprobación de los módulos obligatorios.</p>\n" +
-                            "<p>Puedes revisar su desempeño y habilitarle nuevos intentos desde el panel de seguimiento si corresponde.</p>")
-                    .variablesDisponibles("{{nombreEmpleado}}, {{nombreCoordinador}}, {{nombrePrograma}}, {{empresa}}")
+                            "<p>El participante <strong>{{nombreEmpleado}}</strong> ha agotado los intentos permitidos en el programa <strong>{{nombrePrograma}}</strong> en <strong>{{empresa}}</strong> sin alcanzar la nota mínima.</p>\n" +
+                            "<ul>\n" +
+                            "  <li><strong>Módulo / Examen No Aprobado:</strong> {{actividadFallida}}</li>\n" +
+                            "  <li><strong>Fecha:</strong> {{fechaReprobacion}}</li>\n" +
+                            "</ul>\n" +
+                            "<p>Puedes revisar el detalle de sus evaluaciones y habilitarle nuevos intentos desde el panel de seguimiento de alumnos si corresponde.</p>")
+                    .variablesDisponibles("{{nombreEmpleado}}, {{nombreCoordinador}}, {{nombrePrograma}}, {{empresa}}, {{actividadFallida}}, {{fechaReprobacion}}, {{fechaLimite}}, {{plataforma}}")
                     .fechaActualizacion(now)
                     .build();
 
             case INTENTOS_HABILITADOS -> PlantillaCorreoBase.builder()
                     .tipoCorreo(TipoCorreo.INTENTOS_HABILITADOS)
                     .nombreDescriptivo("Habilitación de Intentos Adicionales")
-                    .descripcion("Notificación enviada al empleado cuando se le conceden nuevos intentos para reintentar el programa.")
+                    .descripcion("Notificación enviada al empleado cuando se le conceden nuevos intentos para reintentar actividades.")
                     .asunto("Intentos Adicionales Habilitados: {{nombrePrograma}}")
                     .tituloEncabezado("Nuevos Intentos Habilitados")
                     .cuerpoHtml("<p>Hola <strong>{{nombreEmpleado}}</strong>,</p>\n" +
-                            "<p>El coordinador ha habilitado intentos adicionales en el programa <strong>{{nombrePrograma}}</strong> en <strong>{{empresa}}</strong> para que puedas volver a rendir y aprobar las actividades.</p>\n" +
-                            "<p>Ingresa a la plataforma para reanudar tus módulos y evaluaciones pendientes.</p>")
-                    .variablesDisponibles("{{nombreEmpleado}}, {{nombrePrograma}}, {{empresa}}")
+                            "<p>Tu coordinador ha habilitado nuevos intentos en el programa <strong>{{nombrePrograma}}</strong> en <strong>{{empresa}}</strong> para que puedas volver a rendir y aprobar las actividades pendientes.</p>\n" +
+                            "<ul>\n" +
+                            "  <li><strong>Actividades / Exámenes Habilitados:</strong> {{actividadesHabilitadas}}</li>\n" +
+                            "  <li><strong>Fecha Límite para Rendir:</strong> {{fechaLimite}}</li>\n" +
+                            "  <li><strong>Fecha de Habilitación:</strong> {{fechaHabilitacion}}</li>\n" +
+                            "</ul>\n" +
+                            "<p>Ingresa a la plataforma para reanudar tus actividades formativas antes del cierre del programa.</p>")
+                    .variablesDisponibles("{{nombreEmpleado}}, {{nombrePrograma}}, {{empresa}}, {{actividadesHabilitadas}}, {{actividadFallida}}, {{fechaLimite}}, {{fechaFin}}, {{fechaHabilitacion}}, {{plataforma}}")
                     .fechaActualizacion(now)
                     .build();
 
@@ -374,9 +408,9 @@ public class PlantillaCorreoService {
                     .asunto("Asignación Revocada: {{nombrePrograma}}")
                     .tituloEncabezado("Asignación de Capacitación Revocada")
                     .cuerpoHtml("<p>Hola <strong>{{nombreEmpleado}}</strong>,</p>\n" +
-                            "<p>Tu asignación al programa de capacitación <strong>{{nombrePrograma}}</strong> en <strong>{{empresa}}</strong> ha sido revocada por la administración.</p>\n" +
-                            "<p>Para cualquier duda o aclaración, consulta con tu coordinador de área.</p>")
-                    .variablesDisponibles("{{nombreEmpleado}}, {{nombrePrograma}}, {{empresa}}")
+                            "<p>Tu asignación al programa de capacitación <strong>{{nombrePrograma}}</strong> en <strong>{{empresa}}</strong> ha sido revocada con fecha <strong>{{fechaRevocacion}}</strong>.</p>\n" +
+                            "<p>Para cualquier duda o aclaración sobre tu plan de capacitación, consulta con tu coordinador de área o departamento de recursos humanos.</p>")
+                    .variablesDisponibles("{{nombreEmpleado}}, {{nombrePrograma}}, {{empresa}}, {{fechaRevocacion}}, {{plataforma}}")
                     .fechaActualizacion(now)
                     .build();
 
@@ -391,7 +425,7 @@ public class PlantillaCorreoService {
                             "  <span style=\"font-size: 36px; font-weight: 900; letter-spacing: 12px; color: #F97316; display: block; margin-left: 12px;\">{{codigo}}</span>\n" +
                             "</div>\n" +
                             "<p style=\"font-size: 13px; color: #D4183D; font-weight: 600; text-align: center;\">⏳ Este código expirará en {{minutosExpiracion}} minutos.</p>")
-                    .variablesDisponibles("{{codigo}}, {{minutosExpiracion}}, {{empresa}}, {{plataforma}}")
+                    .variablesDisponibles("{{codigo}}, {{minutosExpiracion}}, {{empresa}}, {{plataforma}}, {{correoContacto}}, {{fechaActual}}")
                     .fechaActualizacion(now)
                     .build();
         };

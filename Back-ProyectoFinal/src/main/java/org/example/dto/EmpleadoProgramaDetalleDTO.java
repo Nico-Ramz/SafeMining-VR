@@ -30,6 +30,8 @@ public class EmpleadoProgramaDetalleDTO {
     private Float finalScore;
     private Float examScore;
     private Float simulationScore;
+    private Boolean rendicionSecuencial;
+    private Boolean permitirReintentarAprobados;
     
     @Builder.Default
     private List<EmpleadoItemDetalleDTO> content = new ArrayList<>();

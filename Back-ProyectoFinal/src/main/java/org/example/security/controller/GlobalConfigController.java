@@ -15,29 +15,37 @@ import org.springframework.web.bind.annotation.*;
 public class GlobalConfigController {
 
     private final GlobalConfigService globalConfigService;
+    private final org.example.security.service.EmailService emailService;
 
     @GetMapping
     public ResponseEntity<GlobalConfigDto> getConfig() {
-        GlobalConfig config = globalConfigService.getGlobalConfig();
-        GlobalConfigDto dto = new GlobalConfigDto();
-        dto.setId(config.getId());
-        dto.setJwtDurationMinutes(config.getJwtDurationMinutes());
-        dto.setMaxLoginAttempts(config.getMaxLoginAttempts());
-        dto.setLockDurationMinutes(config.getLockDurationMinutes());
-        return ResponseEntity.ok(dto);
+        return ResponseEntity.ok(globalConfigService.toDto(globalConfigService.getGlobalConfig()));
     }
 
     @PutMapping
     public ResponseEntity<GlobalConfigDto> updateConfig(@RequestBody GlobalConfigDto dto) {
-        if (dto.getJwtDurationMinutes() == null || dto.getJwtDurationMinutes() <= 0) {
+        if (dto.getJwtDurationMinutes() != null && dto.getJwtDurationMinutes() <= 0) {
             return ResponseEntity.badRequest().build();
         }
-        if (dto.getMaxLoginAttempts() == null || dto.getMaxLoginAttempts() <= 0) {
+        if (dto.getMaxLoginAttempts() != null && dto.getMaxLoginAttempts() <= 0) {
             return ResponseEntity.badRequest().build();
         }
-        if (dto.getLockDurationMinutes() == null || dto.getLockDurationMinutes() <= 0) {
+        if (dto.getLockDurationMinutes() != null && dto.getLockDurationMinutes() <= 0) {
             return ResponseEntity.badRequest().build();
         }
         return ResponseEntity.ok(globalConfigService.updateConfig(dto));
+    }
+
+    @PostMapping("/test-email")
+    public ResponseEntity<?> testEmailConfig(@RequestBody(required = false) java.util.Map<String, String> body) {
+        String testTarget = body != null ? body.get("email") : null;
+        String senderEmail = body != null ? body.get("senderEmail") : null;
+        String mailPassword = body != null ? body.get("mailPassword") : null;
+        try {
+            emailService.sendTestEmail(testTarget, senderEmail, mailPassword);
+            return ResponseEntity.ok(java.util.Map.of("message", "Correo de prueba enviado exitosamente."));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(java.util.Map.of("error", e.getMessage() != null ? e.getMessage() : "Error al conectar o enviar con el servidor SMTP."));
+        }
     }
 }

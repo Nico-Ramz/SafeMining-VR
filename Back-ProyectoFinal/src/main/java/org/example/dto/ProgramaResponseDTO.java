@@ -32,6 +32,8 @@ public class ProgramaResponseDTO {
 
     private Boolean asignarTodos;
     private Boolean notificarAlAsignar;
+    private Boolean rendicionSecuencial;
+    private Boolean permitirReintentarAprobados;
     private String politicaRevision;
 
     private Boolean hasAttempts;

@@ -18,5 +18,7 @@ public class PreguntaResponseDTO {
     private int opcionesCount;
     private int usedIn;
     private boolean hasAttempts;
+    private Boolean esFija;
+    private Float ponderacion;
     private List<OpcionPreguntaDTO> opciones;
 }

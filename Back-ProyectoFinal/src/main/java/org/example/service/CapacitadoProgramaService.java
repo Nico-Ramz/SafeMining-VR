@@ -222,13 +222,18 @@ public class CapacitadoProgramaService {
 
                 if (c.getUsuario().getEmail() != null && !c.getUsuario().getEmail().isBlank()) {
                     String empNombre = programa.getEmpresa() != null ? programa.getEmpresa().getRazonSocialEmpresa() : "SafeMining VR";
+                    String fInicio = programa.getFechaInicioPrograma() != null ? programa.getFechaInicioPrograma().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) : "Inmediata";
+                    String fFin = programa.getFechaFinEstimadaPrograma() != null ? programa.getFechaFinEstimadaPrograma().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) : (endStr != null ? endStr : "Sin fecha límite");
                     Map<String, String> vars = Map.of(
                             "nombreEmpleado", nombreEmp.trim(),
                             "nombrePrograma", programa.getNombrePrograma(),
+                            "descripcionPrograma", programa.getDescripcionPrograma() != null ? programa.getDescripcionPrograma() : "",
                             "empresa", empNombre,
                             "simulacionesCount", String.valueOf(simCount),
                             "examenesCount", String.valueOf(examCount),
-                            "fechaLimite", endStr
+                            "fechaInicio", fInicio,
+                            "fechaFin", fFin,
+                            "fechaLimite", fFin
                     );
                     emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.ASIGNACION_EMPLEADO, programa.getEmpresa(), c.getUsuario().getEmail(), vars);
                 }
@@ -337,7 +342,8 @@ public class CapacitadoProgramaService {
                 Map<String, String> vars = Map.of(
                         "nombreEmpleado", nomCap,
                         "nombrePrograma", progName,
-                        "empresa", nomEmp
+                        "empresa", nomEmp,
+                        "fechaRevocacion", now.format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
                 );
                 emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.ASIGNACION_REVOCADA, emp, cp.getCapacitado().getUsuario().getEmail(), vars);
             }
@@ -357,44 +363,113 @@ public class CapacitadoProgramaService {
 
     @Transactional
     public AsignacionProgramaResponseDTO habilitarIntentosAdicionales(Long idPrograma, Long idCapacitado, Authentication authentication) {
+        return habilitarIntentosAdicionales(idPrograma, idCapacitado, null, null, null, null, authentication);
+    }
+
+    @Transactional
+    public AsignacionProgramaResponseDTO habilitarIntentosAdicionales(
+            Long idPrograma,
+            Long idCapacitado,
+            Long idExamen,
+            Long idCapacitacion,
+            Long programaExamenId,
+            Long programaCapacitacionId,
+            Authentication authentication) {
         AppUser currentUser = getCurrentUser(authentication);
         CapacitadoPrograma cp = capacitadoProgramaRepository
                 .findByProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(idPrograma, idCapacitado)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Asignación no encontrada para el empleado especificado."));
 
         LocalDateTime now = LocalDateTime.now();
-        cp.setEstadoCapacitadoPrograma(getOrCreateEstadoCapacitadoPrograma("EN_PROGRESO", "En progreso"));
-        cp.setFechaFinCapacitadoP(null);
-        capacitadoProgramaRepository.save(cp);
-
         Programa p = cp.getPrograma();
+        List<String> actividadesHabilitadasList = new ArrayList<>();
+
         if (p != null) {
-            List<ProgramaCapacitacion> pcs = programaCapacitacionRepository.findByProgramaIdProgramaAndFechaBajaPCIsNullOrderByOrdenPCAsc(idPrograma);
-            for (ProgramaCapacitacion pc : pcs) {
-                List<IntentoCapacitacionCapacitado> intentosSim = new ArrayList<>(intentoCapacitacionCapacitadoRepository.findByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNullOrderByNroDeIntentoDesc(pc.getIdProgramaCapacitacion(), idCapacitado));
-                boolean yaAprobado = intentosSim.stream().anyMatch(i -> i.getEstadoIntentoCapacitacionCapacitado() != null && "APROBADO".equalsIgnoreCase(i.getEstadoIntentoCapacitacionCapacitado().getCodigoEstadoIntentoCC()));
-                if (!yaAprobado) {
-                    for (IntentoCapacitacionCapacitado icc : intentosSim) {
-                        icc.setFechaBajaIntentoCC(now);
-                        intentoCapacitacionCapacitadoRepository.save(icc);
+            boolean isExamenSpecific = (programaExamenId != null || idExamen != null);
+            boolean isSimSpecific = (programaCapacitacionId != null || idCapacitacion != null);
+
+            if (isExamenSpecific) {
+                List<ProgramaExamen> pes = programaExamenRepository.findByProgramaIdProgramaAndFechaBajaPEIsNullOrderByOrdenProgramaExamenAsc(idPrograma);
+                for (ProgramaExamen pe : pes) {
+                    boolean match = (programaExamenId != null && pe.getIdProgramaExamen().equals(programaExamenId)) ||
+                                    (idExamen != null && pe.getExamen() != null && pe.getExamen().getIdExamen().equals(idExamen));
+                    if (match) {
+                        List<IntentoExamenCapacitado> intentosEx = new ArrayList<>(intentoExamenCapacitadoRepository.findByProgramaExamenIdProgramaExamenAndCapacitadoIdCapacitadoAndFechaBajaIECIsNullOrderByNumeroIntentoExamenDesc(pe.getIdProgramaExamen(), idCapacitado));
+                        if (pe.getExamen() != null && pe.getExamen().getNombreExamen() != null) {
+                            actividadesHabilitadasList.add("Examen: " + pe.getExamen().getNombreExamen().trim());
+                        }
+                        for (IntentoExamenCapacitado iec : intentosEx) {
+                            iec.setFechaBajaIEC(now);
+                            intentoExamenCapacitadoRepository.save(iec);
+                        }
+                        break;
+                    }
+                }
+            } else if (isSimSpecific) {
+                List<ProgramaCapacitacion> pcs = programaCapacitacionRepository.findByProgramaIdProgramaAndFechaBajaPCIsNullOrderByOrdenPCAsc(idPrograma);
+                for (ProgramaCapacitacion pc : pcs) {
+                    boolean match = (programaCapacitacionId != null && pc.getIdProgramaCapacitacion().equals(programaCapacitacionId)) ||
+                                    (idCapacitacion != null && pc.getCapacitacion() != null && pc.getCapacitacion().getIdCapacitacion().equals(idCapacitacion));
+                    if (match) {
+                        List<IntentoCapacitacionCapacitado> intentosSim = new ArrayList<>(intentoCapacitacionCapacitadoRepository.findByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNullOrderByNroDeIntentoDesc(pc.getIdProgramaCapacitacion(), idCapacitado));
+                        if (pc.getCapacitacion() != null && pc.getCapacitacion().getNombreCapacitacion() != null) {
+                            actividadesHabilitadasList.add("Simulación: " + pc.getCapacitacion().getNombreCapacitacion().trim());
+                        }
+                        for (IntentoCapacitacionCapacitado icc : intentosSim) {
+                            icc.setFechaBajaIntentoCC(now);
+                            intentoCapacitacionCapacitadoRepository.save(icc);
+                        }
+                        break;
+                    }
+                }
+            } else {
+                // Fallback: habilita todos los módulos y exámenes que aún no estén aprobados
+                List<ProgramaCapacitacion> pcs = programaCapacitacionRepository.findByProgramaIdProgramaAndFechaBajaPCIsNullOrderByOrdenPCAsc(idPrograma);
+                for (ProgramaCapacitacion pc : pcs) {
+                    List<IntentoCapacitacionCapacitado> intentosSim = new ArrayList<>(intentoCapacitacionCapacitadoRepository.findByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNullOrderByNroDeIntentoDesc(pc.getIdProgramaCapacitacion(), idCapacitado));
+                    boolean yaAprobado = intentosSim.stream().anyMatch(i -> i.getEstadoIntentoCapacitacionCapacitado() != null && "APROBADO".equalsIgnoreCase(i.getEstadoIntentoCapacitacionCapacitado().getCodigoEstadoIntentoCC()));
+                    if (!yaAprobado) {
+                        if (pc.getCapacitacion() != null && pc.getCapacitacion().getNombreCapacitacion() != null) {
+                            actividadesHabilitadasList.add("Simulación: " + pc.getCapacitacion().getNombreCapacitacion().trim());
+                        }
+                        for (IntentoCapacitacionCapacitado icc : intentosSim) {
+                            icc.setFechaBajaIntentoCC(now);
+                            intentoCapacitacionCapacitadoRepository.save(icc);
+                        }
+                    }
+                }
+                List<ProgramaExamen> pes = programaExamenRepository.findByProgramaIdProgramaAndFechaBajaPEIsNullOrderByOrdenProgramaExamenAsc(idPrograma);
+                for (ProgramaExamen pe : pes) {
+                    List<IntentoExamenCapacitado> intentosEx = new ArrayList<>(intentoExamenCapacitadoRepository.findByProgramaExamenIdProgramaExamenAndCapacitadoIdCapacitadoAndFechaBajaIECIsNullOrderByNumeroIntentoExamenDesc(pe.getIdProgramaExamen(), idCapacitado));
+                    boolean yaAprobado = intentosEx.stream().anyMatch(i -> i.getEstadoIntentoExamen() != null && "APROBADO".equalsIgnoreCase(i.getEstadoIntentoExamen().getCodigoEstadoIntentoExamen()));
+                    if (!yaAprobado) {
+                        if (pe.getExamen() != null && pe.getExamen().getNombreExamen() != null) {
+                            actividadesHabilitadasList.add("Examen: " + pe.getExamen().getNombreExamen().trim());
+                        }
+                        for (IntentoExamenCapacitado iec : intentosEx) {
+                            iec.setFechaBajaIEC(now);
+                            intentoExamenCapacitadoRepository.save(iec);
+                        }
                     }
                 }
             }
-            List<ProgramaExamen> pes = programaExamenRepository.findByProgramaIdProgramaAndFechaBajaPEIsNullOrderByOrdenProgramaExamenAsc(idPrograma);
-            for (ProgramaExamen pe : pes) {
-                List<IntentoExamenCapacitado> intentosEx = new ArrayList<>(intentoExamenCapacitadoRepository.findByProgramaExamenIdProgramaExamenAndCapacitadoIdCapacitadoAndFechaBajaIECIsNullOrderByNumeroIntentoExamenDesc(pe.getIdProgramaExamen(), idCapacitado));
-                boolean yaAprobado = intentosEx.stream().anyMatch(i -> i.getEstadoIntentoExamen() != null && "APROBADO".equalsIgnoreCase(i.getEstadoIntentoExamen().getCodigoEstadoIntentoExamen()));
-                if (!yaAprobado) {
-                    for (IntentoExamenCapacitado iec : intentosEx) {
-                        iec.setFechaBajaIEC(now);
-                        intentoExamenCapacitadoRepository.save(iec);
-                    }
-                }
-            }
+
+            cp.setEstadoCapacitadoPrograma(getOrCreateEstadoCapacitadoPrograma("EN_PROGRESO", "En progreso"));
+            cp.setFechaFinCapacitadoP(null);
+            capacitadoProgramaRepository.save(cp);
+
+            String actHabilitadas = actividadesHabilitadasList.isEmpty()
+                    ? "Módulos y evaluaciones del programa"
+                    : String.join(", ", actividadesHabilitadasList);
+            String fechaLimiteHabilitada = p.getFechaFinEstimadaPrograma() != null
+                    ? p.getFechaFinEstimadaPrograma().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                    : (p.getFechaCierrePrograma() != null ? p.getFechaCierrePrograma().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) : "Sin fecha límite definida");
+            String fechaHabilitacionStr = now.format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
+
             if (cp.getCapacitado() != null && cp.getCapacitado().getUsuario() != null) {
                 Notificaciones notif = Notificaciones.builder()
                         .tituloN("Intentos Adicionales Habilitados: " + p.getNombrePrograma())
-                        .descripcionN("El coordinador ha habilitado intentos adicionales para que puedas volver a rendir y aprobar las actividades del programa.")
+                        .descripcionN("El coordinador ha habilitado intentos adicionales para: " + actHabilitadas + ". Plazo para rendir hasta: " + fechaLimiteHabilitada)
                         .fechaNotificacion(now)
                         .usuario(cp.getCapacitado().getUsuario())
                         .programa(p)
@@ -407,16 +482,26 @@ public class CapacitadoProgramaService {
                     Map<String, String> vars = Map.of(
                             "nombreEmpleado", nomCap,
                             "nombrePrograma", p.getNombrePrograma(),
-                            "empresa", nomEmp
+                            "empresa", nomEmp,
+                            "actividadesHabilitadas", actHabilitadas,
+                            "actividadFallida", actHabilitadas,
+                            "fechaLimite", fechaLimiteHabilitada,
+                            "fechaFin", fechaLimiteHabilitada,
+                            "fechaHabilitacion", fechaHabilitacionStr
                     );
                     emailService.sendTemplatedEmail(org.example.enums.TipoCorreo.INTENTOS_HABILITADOS, emp, cp.getCapacitado().getUsuario().getEmail(), vars);
                 }
             }
         }
         progresoProgramaService.evaluarYActualizarProgresoPrograma(idPrograma, idCapacitado);
-        log.info("Usuario '{}' habilitó intentos adicionales en programa #{} para capacitado #{}", currentUser.getUsername(), idPrograma, idCapacitado);
+        log.info("Usuario '{}' habilitó intentos adicionales ({}) en programa #{} para capacitado #{}",
+                currentUser.getUsername(), actividadesHabilitadasList, idPrograma, idCapacitado);
+        String mensajeOk = actividadesHabilitadasList.isEmpty()
+                ? "Intentos adicionales habilitados exitosamente. El empleado puede reintentar la actividad."
+                : "Intentos adicionales habilitados para: " + String.join(", ", actividadesHabilitadasList);
+
         return AsignacionProgramaResponseDTO.builder()
-                .mensaje("Intentos adicionales habilitados exitosamente. El empleado puede reintentar las actividades.")
+                .mensaje(mensajeOk)
                 .asignadosCount(1)
                 .build();
     }

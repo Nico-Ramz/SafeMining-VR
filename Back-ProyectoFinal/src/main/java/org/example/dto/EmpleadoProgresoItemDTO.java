@@ -17,6 +17,7 @@ public class EmpleadoProgresoItemDTO {
     private String fechaCompletado;
     private Long itemId;
     private Long programaExamenId;
+    private Long programaCapacitacionId;
     private Boolean revisionHabilitada;
     private String politicaRevision;
 }

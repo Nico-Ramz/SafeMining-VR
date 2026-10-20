@@ -49,7 +49,7 @@ public class SecurityConfig {
                       // Rutas públicas de Swagger, Autenticación y Error
                       .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
                       .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
-                      .requestMatchers("/api/v1/auth/**").permitAll()
+                      .requestMatchers("/api/v1/auth/**", "/api/v1/public/**").permitAll()
                       .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

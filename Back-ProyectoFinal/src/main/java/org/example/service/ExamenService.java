@@ -71,9 +71,26 @@ public class ExamenService {
                 .activoExamen(true)
                 .tiempoLimiteExamen(dto.getTiempoLimiteExamen())
                 .ordenAleatorio(Boolean.TRUE.equals(dto.getOrdenAleatorio()))
+                .cantidadPreguntas(dto.getCantidadPreguntas())
                 .versionExamen(1)
                 .examenPreguntas(new ArrayList<>())
                 .build();
+
+        Set<Long> fijasSet = dto.getPreguntasFijasIds() != null
+                ? new HashSet<>(dto.getPreguntasFijasIds())
+                : Collections.emptySet();
+
+        boolean scaleFrom10 = false;
+        if (dto.getPonderaciones() != null && !dto.getPonderaciones().isEmpty()) {
+            float sum = 0.0f;
+            for (Long pid : dto.getPreguntasIds()) {
+                Float val = dto.getPonderaciones().get(pid);
+                if (val != null) sum += val;
+            }
+            if (Math.abs(sum - 10.0f) <= 0.2f) {
+                scaleFrom10 = true;
+            }
+        }
 
         float defaultPonderacion = 100.0f / dto.getPreguntasIds().size();
 
@@ -81,11 +98,18 @@ public class ExamenService {
             Long preguntaId = dto.getPreguntasIds().get(i);
             Pregunta pregunta = preguntaMap.get(preguntaId);
 
+            Float customPond = dto.getPonderaciones() != null ? dto.getPonderaciones().get(preguntaId) : null;
+            float ponderacion = defaultPonderacion;
+            if (customPond != null && customPond > 0) {
+                ponderacion = scaleFrom10 ? (customPond * 10.0f) : customPond;
+            }
+
             ExamenPregunta examenPregunta = ExamenPregunta.builder()
                     .examen(examen)
                     .pregunta(pregunta)
                     .ordenExamenPregunta(i + 1)
-                    .ponderacionExamenPregunta(defaultPonderacion)
+                    .ponderacionExamenPregunta(ponderacion)
+                    .esFija(fijasSet.contains(preguntaId))
                     .fechaInicioExamenPregunta(LocalDateTime.now())
                     .build();
 
@@ -116,6 +140,7 @@ public class ExamenService {
         examen.setCategoriaExamen(dto.resolveCategoria());
         examen.setTiempoLimiteExamen(dto.getTiempoLimiteExamen());
         examen.setOrdenAleatorio(Boolean.TRUE.equals(dto.getOrdenAleatorio()));
+        examen.setCantidadPreguntas(dto.getCantidadPreguntas());
 
         List<Pregunta> preguntas = preguntaRepository.findAllByIdPreguntaInAndFechaBajaPreguntaIsNull(dto.getPreguntasIds());
         if (preguntas.isEmpty() || preguntas.size() != dto.getPreguntasIds().size()) {
@@ -127,17 +152,40 @@ public class ExamenService {
 
         examen.getExamenPreguntas().clear();
 
+        Set<Long> fijasSet = dto.getPreguntasFijasIds() != null
+                ? new HashSet<>(dto.getPreguntasFijasIds())
+                : Collections.emptySet();
+
+        boolean scaleFrom10Update = false;
+        if (dto.getPonderaciones() != null && !dto.getPonderaciones().isEmpty()) {
+            float sum = 0.0f;
+            for (Long pid : dto.getPreguntasIds()) {
+                Float val = dto.getPonderaciones().get(pid);
+                if (val != null) sum += val;
+            }
+            if (Math.abs(sum - 10.0f) <= 0.2f) {
+                scaleFrom10Update = true;
+            }
+        }
+
         float defaultPonderacion = 100.0f / dto.getPreguntasIds().size();
 
         for (int i = 0; i < dto.getPreguntasIds().size(); i++) {
             Long preguntaId = dto.getPreguntasIds().get(i);
             Pregunta pregunta = preguntaMap.get(preguntaId);
 
+            Float customPond = dto.getPonderaciones() != null ? dto.getPonderaciones().get(preguntaId) : null;
+            float ponderacion = defaultPonderacion;
+            if (customPond != null && customPond > 0) {
+                ponderacion = scaleFrom10Update ? (customPond * 10.0f) : customPond;
+            }
+
             ExamenPregunta examenPregunta = ExamenPregunta.builder()
                     .examen(examen)
                     .pregunta(pregunta)
                     .ordenExamenPregunta(i + 1)
-                    .ponderacionExamenPregunta(defaultPonderacion)
+                    .ponderacionExamenPregunta(ponderacion)
+                    .esFija(fijasSet.contains(preguntaId))
                     .fechaInicioExamenPregunta(LocalDateTime.now())
                     .build();
 
@@ -186,6 +234,7 @@ public class ExamenService {
                 .activoExamen(true)
                 .tiempoLimiteExamen(origen.getTiempoLimiteExamen())
                 .ordenAleatorio(origen.getOrdenAleatorio())
+                .cantidadPreguntas(origen.getCantidadPreguntas())
                 .versionExamen(1)
                 .empresa(origen.getEmpresa())
                 .examenPreguntas(new ArrayList<>())
@@ -202,6 +251,7 @@ public class ExamenService {
                             .pregunta(epOrigen.getPregunta())
                             .ordenExamenPregunta(epOrigen.getOrdenExamenPregunta())
                             .ponderacionExamenPregunta(epOrigen.getPonderacionExamenPregunta())
+                            .esFija(epOrigen.getEsFija())
                             .fechaInicioExamenPregunta(now)
                             .build();
                     clon.getExamenPreguntas().add(epClon);
@@ -295,7 +345,10 @@ public class ExamenService {
                 ? intentoRepository.existsByProgramaExamenIdProgramaExamenAndCapacitadoIdCapacitadoAndEstadoIntentoExamenCodigoEstadoIntentoExamenAndFechaBajaIECIsNull(pe.getIdProgramaExamen(), capacitado.getIdCapacitado(), "APROBADO")
                 : intentoRepository.existsByExamenIdExamenAndCapacitadoIdCapacitadoAndEstadoIntentoExamenCodigoEstadoIntentoExamenAndFechaBajaIECIsNull(idExamen, capacitado.getIdCapacitado(), "APROBADO");
 
-        if (yaAprobado) {
+        Programa prog = pe != null ? pe.getPrograma() : null;
+        boolean permitirReintentar = prog == null || prog.getPermitirReintentarAprobados() == null || Boolean.TRUE.equals(prog.getPermitirReintentarAprobados());
+
+        if (yaAprobado && !permitirReintentar) {
             throw new IllegalStateException("Ya has aprobado este examen para el programa correspondiente.");
         }
 
@@ -353,10 +406,66 @@ public class ExamenService {
             throw new IllegalStateException("El examen no contiene preguntas activas disponibles para rendir.");
         }
 
-        float ponderacionDefecto = 100.0f / epList.size();
+        List<ExamenPregunta> selectedEpList;
 
-        for (int i = 0; i < epList.size(); i++) {
-            ExamenPregunta ep = epList.get(i);
+        // Si el intento ya tenía preguntas asignadas (ej. al reanudar EN_CURSO), recuperarlas en el orden asignado
+        if (intento.getPreguntasSeleccionadasIds() != null && !intento.getPreguntasSeleccionadasIds().isBlank()) {
+            List<Long> assignedIds = Arrays.stream(intento.getPreguntasSeleccionadasIds().split(","))
+                    .filter(s -> !s.isBlank())
+                    .map(Long::valueOf)
+                    .collect(Collectors.toList());
+            Map<Long, ExamenPregunta> epMap = epList.stream()
+                    .collect(Collectors.toMap(ep -> ep.getPregunta().getIdPregunta(), ep -> ep, (e1, e2) -> e1));
+            selectedEpList = assignedIds.stream()
+                    .filter(epMap::containsKey)
+                    .map(epMap::get)
+                    .collect(Collectors.toList());
+        } else {
+            // Nuevo muestreo de preguntas para este intento
+            Integer targetCount = examen.getCantidadPreguntas();
+            if (targetCount != null && targetCount > 0 && targetCount < epList.size()) {
+                List<ExamenPregunta> fixed = epList.stream()
+                        .filter(ep -> Boolean.TRUE.equals(ep.getEsFija()))
+                        .collect(Collectors.toList());
+                List<ExamenPregunta> pool = epList.stream()
+                        .filter(ep -> !Boolean.TRUE.equals(ep.getEsFija()))
+                        .collect(Collectors.toList());
+                Collections.shuffle(pool);
+
+                int remainingToPick = Math.max(0, targetCount - fixed.size());
+                selectedEpList = new ArrayList<>(fixed);
+                selectedEpList.addAll(pool.subList(0, Math.min(remainingToPick, pool.size())));
+            } else {
+                selectedEpList = new ArrayList<>(epList);
+            }
+
+            // Ordenamiento: si es orden aleatorio, barajamos las preguntas seleccionadas
+            if (Boolean.TRUE.equals(examen.getOrdenAleatorio())) {
+                Collections.shuffle(selectedEpList);
+            } else {
+                selectedEpList.sort(Comparator.comparingInt(ep -> ep.getOrdenExamenPregunta() != null ? ep.getOrdenExamenPregunta() : 0));
+            }
+
+            // Guardar IDs asignados a este intento en la base de datos para garantizar consistencia
+            String assignedIdsStr = selectedEpList.stream()
+                    .map(ep -> ep.getPregunta().getIdPregunta().toString())
+                    .collect(Collectors.joining(","));
+            intento.setPreguntasSeleccionadasIds(assignedIdsStr);
+            intento = intentoRepository.save(intento);
+        }
+
+        float ponderacionDefecto = 100.0f / (selectedEpList.isEmpty() ? 1 : selectedEpList.size());
+        float sumSelectedPonderacion = 0.0f;
+        for (ExamenPregunta ep : selectedEpList) {
+            float p = ep.getPonderacionExamenPregunta() != null && ep.getPonderacionExamenPregunta() > 0
+                    ? ep.getPonderacionExamenPregunta()
+                    : ponderacionDefecto;
+            sumSelectedPonderacion += p;
+        }
+        if (sumSelectedPonderacion <= 0) sumSelectedPonderacion = 100.0f;
+
+        for (int i = 0; i < selectedEpList.size(); i++) {
+            ExamenPregunta ep = selectedEpList.get(i);
             Pregunta p = ep.getPregunta();
 
             List<OpcionRendirDTO> opcionesDTO = p.getOpciones().stream()
@@ -374,22 +483,21 @@ public class ExamenService {
                 Collections.shuffle(opcionesDTO);
             }
 
+            float customP = ep.getPonderacionExamenPregunta() != null && ep.getPonderacionExamenPregunta() > 0
+                    ? (ep.getPonderacionExamenPregunta() / sumSelectedPonderacion) * 100.0f
+                    : ponderacionDefecto;
+
             preguntasRendir.add(PreguntaRendirDTO.builder()
                     .idPregunta(p.getIdPregunta())
                     .enunciadoPregunta(p.getEnunciadoPregunta())
                     .categoria(p.getCategoria())
-                    .orden(ep.getOrdenExamenPregunta() != null ? ep.getOrdenExamenPregunta() : (i + 1))
-                    .ponderacion(ep.getPonderacionExamenPregunta() != null ? ep.getPonderacionExamenPregunta() : ponderacionDefecto)
+                    .orden(i + 1)
+                    .ponderacion(Math.round(customP * 10.0f) / 10.0f)
                     .opciones(opcionesDTO)
                     .build());
         }
 
-        // Si ordenAleatorio está habilitado en EXAMEN, mezclar orden de preguntas en el backend (CA8)
-        if (Boolean.TRUE.equals(examen.getOrdenAleatorio())) {
-            Collections.shuffle(preguntasRendir);
-        } else {
-            preguntasRendir.sort(Comparator.comparingInt(p -> p.getOrden() != null ? p.getOrden() : 0));
-        }
+        boolean preguntasSecuenciales = pe != null && Boolean.TRUE.equals(pe.getPreguntasSecuenciales());
 
         return ExamenRendirResponseDTO.builder()
                 .idIntento(intento.getIdIntentoExamen())
@@ -402,6 +510,7 @@ public class ExamenService {
                 .notaMinima(notaMinima)
                 .fechaInicio(intento.getFechaInicioIEC())
                 .preguntas(preguntasRendir)
+                .preguntasSecuenciales(preguntasSecuenciales)
                 .build();
     }
 
@@ -428,10 +537,32 @@ public class ExamenService {
                 .filter(ep -> ep.getFechaBajaExamenPregunta() == null && ep.getPregunta() != null && ep.getPregunta().getFechaBajaPregunta() == null)
                 .collect(Collectors.toList());
 
+        if (intento.getPreguntasSeleccionadasIds() != null && !intento.getPreguntasSeleccionadasIds().isBlank()) {
+            List<Long> assignedIds = Arrays.stream(intento.getPreguntasSeleccionadasIds().split(","))
+                    .filter(s -> !s.isBlank())
+                    .map(Long::valueOf)
+                    .collect(Collectors.toList());
+            Map<Long, ExamenPregunta> epMap = examenPreguntas.stream()
+                    .collect(Collectors.toMap(ep -> ep.getPregunta().getIdPregunta(), ep -> ep, (e1, e2) -> e1));
+            examenPreguntas = assignedIds.stream()
+                    .filter(epMap::containsKey)
+                    .map(epMap::get)
+                    .collect(Collectors.toList());
+        }
+
         Map<Long, RespuestaItemDTO> respuestaMap = request.getRespuestas().stream()
                 .collect(Collectors.toMap(RespuestaItemDTO::getIdPregunta, r -> r, (r1, r2) -> r1));
 
-        float defaultPonderacion = 100.0f / examenPreguntas.size();
+        float defaultPonderacion = 100.0f / (examenPreguntas.isEmpty() ? 1 : examenPreguntas.size());
+        float totalAttemptPonderacion = 0.0f;
+        for (ExamenPregunta ep : examenPreguntas) {
+            float p = ep.getPonderacionExamenPregunta() != null && ep.getPonderacionExamenPregunta() > 0
+                    ? ep.getPonderacionExamenPregunta()
+                    : defaultPonderacion;
+            totalAttemptPonderacion += p;
+        }
+        if (totalAttemptPonderacion <= 0) totalAttemptPonderacion = 100.0f;
+
         float puntajeObtenido = 0.0f;
         int preguntasTotales = examenPreguntas.size();
         int preguntasAcertadas = 0;
@@ -460,7 +591,9 @@ public class ExamenService {
             if (esCorrecta) {
                 preguntasAcertadas++;
             }
-            float ponderacion = ep.getPonderacionExamenPregunta() != null ? ep.getPonderacionExamenPregunta() : defaultPonderacion;
+            float ponderacion = ep.getPonderacionExamenPregunta() != null && ep.getPonderacionExamenPregunta() > 0
+                    ? (ep.getPonderacionExamenPregunta() / totalAttemptPonderacion) * 100.0f
+                    : defaultPonderacion;
             float puntosPregunta = esCorrecta ? ponderacion : 0.0f;
             puntajeObtenido += puntosPregunta;
 
@@ -546,7 +679,9 @@ public class ExamenService {
         boolean progCerrado = intento.getProgramaExamen() != null && intento.getProgramaExamen().getPrograma() != null
                 && intento.getProgramaExamen().getPrograma().getEstadoPrograma() != null
                 && "CERRADO".equalsIgnoreCase(intento.getProgramaExamen().getPrograma().getEstadoPrograma().getCodigoEstadoPrograma());
-        boolean puedeReintentar = !aprobado && intentosRestantes > 0 && !progCerrado;
+        Programa prog = intento.getProgramaExamen() != null ? intento.getProgramaExamen().getPrograma() : null;
+        boolean permitirReintentar = prog == null || prog.getPermitirReintentarAprobados() == null || Boolean.TRUE.equals(prog.getPermitirReintentarAprobados());
+        boolean puedeReintentar = (permitirReintentar || !aprobado) && intentosRestantes > 0 && !progCerrado;
 
         // Determinar política de revisión de respuestas correctas
         boolean revisionHabilitada = Boolean.TRUE.equals(intento.getRevisionHabilitada());
@@ -598,6 +733,19 @@ public class ExamenService {
                 .filter(ep -> ep.getFechaBajaExamenPregunta() == null && ep.getPregunta() != null && ep.getPregunta().getFechaBajaPregunta() == null)
                 .collect(Collectors.toList());
 
+        if (intento.getPreguntasSeleccionadasIds() != null && !intento.getPreguntasSeleccionadasIds().isBlank()) {
+            List<Long> assignedIds = Arrays.stream(intento.getPreguntasSeleccionadasIds().split(","))
+                    .filter(s -> !s.isBlank())
+                    .map(Long::valueOf)
+                    .collect(Collectors.toList());
+            Map<Long, ExamenPregunta> epMap = examenPreguntas.stream()
+                    .collect(Collectors.toMap(ep -> ep.getPregunta().getIdPregunta(), ep -> ep, (e1, e2) -> e1));
+            examenPreguntas = assignedIds.stream()
+                    .filter(epMap::containsKey)
+                    .map(epMap::get)
+                    .collect(Collectors.toList());
+        }
+
         float puntajeObtenido = intento.getResultadoIntentoExamen() != null && intento.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen() != null
                 ? intento.getResultadoIntentoExamen().getPuntajeResultadoIntentoExamen()
                 : 0.0f;
@@ -619,7 +767,9 @@ public class ExamenService {
         boolean progCerrado = intento.getProgramaExamen() != null && intento.getProgramaExamen().getPrograma() != null
                 && intento.getProgramaExamen().getPrograma().getEstadoPrograma() != null
                 && "CERRADO".equalsIgnoreCase(intento.getProgramaExamen().getPrograma().getEstadoPrograma().getCodigoEstadoPrograma());
-        boolean puedeReintentar = !aprobado && intentosRestantes > 0 && !progCerrado;
+        Programa prog = intento.getProgramaExamen() != null ? intento.getProgramaExamen().getPrograma() : null;
+        boolean permitirReintentar = prog == null || prog.getPermitirReintentarAprobados() == null || Boolean.TRUE.equals(prog.getPermitirReintentarAprobados());
+        boolean puedeReintentar = (permitirReintentar || !aprobado) && intentosRestantes > 0 && !progCerrado;
 
         // Determinar política de revisión de respuestas correctas
         boolean revisionHabilitada = forzarRevisionCompleta || Boolean.TRUE.equals(intento.getRevisionHabilitada());
@@ -642,6 +792,15 @@ public class ExamenService {
         }
 
         float defaultPonderacion = 100.0f / (examenPreguntas.isEmpty() ? 1 : examenPreguntas.size());
+        float totalAttemptPonderacion = 0.0f;
+        for (ExamenPregunta ep : examenPreguntas) {
+            float p = ep.getPonderacionExamenPregunta() != null && ep.getPonderacionExamenPregunta() > 0
+                    ? ep.getPonderacionExamenPregunta()
+                    : defaultPonderacion;
+            totalAttemptPonderacion += p;
+        }
+        if (totalAttemptPonderacion <= 0) totalAttemptPonderacion = 100.0f;
+
         int preguntasTotales = examenPreguntas.size();
         int preguntasAcertadas = 0;
         List<DesglosePreguntaResultadoDTO> desglose = new ArrayList<>();
@@ -664,7 +823,9 @@ public class ExamenService {
             if (esCorrecta) {
                 preguntasAcertadas++;
             }
-            float ponderacion = ep.getPonderacionExamenPregunta() != null ? ep.getPonderacionExamenPregunta() : defaultPonderacion;
+            float ponderacion = ep.getPonderacionExamenPregunta() != null && ep.getPonderacionExamenPregunta() > 0
+                    ? (ep.getPonderacionExamenPregunta() / totalAttemptPonderacion) * 100.0f
+                    : defaultPonderacion;
             float puntosPregunta = esCorrecta ? ponderacion : 0.0f;
 
             if (puedeVerRespuestasCorrectas) {
@@ -825,14 +986,26 @@ public class ExamenService {
         String estado = determineEstado(examen, preguntasCount, usedIn);
 
         List<PreguntaResponseDTO> preguntasDetalle = new ArrayList<>();
+        List<Long> preguntasFijasIds = new ArrayList<>();
+        Map<Long, Float> ponderacionesMap = new HashMap<>();
+
         if (examen.getExamenPreguntas() != null) {
             Map<Long, PreguntaResponseDTO> uniquePreguntas = new java.util.LinkedHashMap<>();
             examen.getExamenPreguntas().stream()
                     .filter(ep -> ep.getFechaBajaExamenPregunta() == null && ep.getPregunta() != null && ep.getPregunta().getFechaBajaPregunta() == null)
                     .sorted(Comparator.comparingInt(ep -> ep.getOrdenExamenPregunta() != null ? ep.getOrdenExamenPregunta() : 0))
                     .forEach(ep -> {
+                        if (Boolean.TRUE.equals(ep.getEsFija())) {
+                            preguntasFijasIds.add(ep.getPregunta().getIdPregunta());
+                        }
+                        if (ep.getPonderacionExamenPregunta() != null) {
+                            ponderacionesMap.put(ep.getPregunta().getIdPregunta(), ep.getPonderacionExamenPregunta());
+                        }
                         if (!uniquePreguntas.containsKey(ep.getPregunta().getIdPregunta())) {
-                            uniquePreguntas.put(ep.getPregunta().getIdPregunta(), preguntaService.mapToDTO(ep.getPregunta()));
+                            PreguntaResponseDTO pd = preguntaService.mapToDTO(ep.getPregunta());
+                            pd.setEsFija(Boolean.TRUE.equals(ep.getEsFija()));
+                            pd.setPonderacion(ep.getPonderacionExamenPregunta());
+                            uniquePreguntas.put(ep.getPregunta().getIdPregunta(), pd);
                         }
                     });
             preguntasDetalle = new ArrayList<>(uniquePreguntas.values());
@@ -850,6 +1023,9 @@ public class ExamenService {
                 .activoExamen(Boolean.TRUE.equals(examen.getActivoExamen()))
                 .tiempoLimiteExamen(examen.getTiempoLimiteExamen())
                 .preguntas(preguntasCount)
+                .cantidadPreguntas(examen.getCantidadPreguntas())
+                .preguntasFijasIds(preguntasFijasIds)
+                .ponderaciones(ponderacionesMap)
                 .intentosMax(maxIntentos)
                 .usedIn(usedIn)
                 .estado(estado)
@@ -875,6 +1051,37 @@ public class ExamenService {
         }
         if (dto.getPreguntasIds() == null || dto.getPreguntasIds().isEmpty()) {
             throw new IllegalArgumentException("Debe seleccionar al menos 1 pregunta para el examen.");
+        }
+        if (dto.getCantidadPreguntas() != null) {
+            if (dto.getCantidadPreguntas() <= 0) {
+                throw new IllegalArgumentException("La cantidad de preguntas por intento debe ser mayor a 0.");
+            }
+            if (dto.getCantidadPreguntas() > dto.getPreguntasIds().size()) {
+                throw new IllegalArgumentException("La cantidad de preguntas por intento (" + dto.getCantidadPreguntas() +
+                        ") no puede superar el total de preguntas seleccionadas (" + dto.getPreguntasIds().size() + ").");
+            }
+            if (dto.getPreguntasFijasIds() != null && dto.getPreguntasFijasIds().size() > dto.getCantidadPreguntas()) {
+                throw new IllegalArgumentException("La cantidad de preguntas fijas (" + dto.getPreguntasFijasIds().size() +
+                        ") no puede superar la cantidad de preguntas a evaluar por intento (" + dto.getCantidadPreguntas() + ").");
+            }
+        }
+        if (dto.getPonderaciones() != null && !dto.getPonderaciones().isEmpty()) {
+            float sum = 0.0f;
+            for (Long pid : dto.getPreguntasIds()) {
+                Float val = dto.getPonderaciones().get(pid);
+                if (val == null || val <= 0) {
+                    throw new IllegalArgumentException("Cada pregunta debe tener un valor o ponderación mayor a 0.");
+                }
+                sum += val;
+            }
+            boolean esDiez = Math.abs(sum - 10.0f) <= 0.2f;
+            boolean esCien = Math.abs(sum - 100.0f) <= 0.5f;
+
+            if (dto.getCantidadPreguntas() == null || dto.getCantidadPreguntas() >= dto.getPreguntasIds().size()) {
+                if (!esDiez && !esCien) {
+                    throw new IllegalArgumentException("La sumatoria de los valores de las preguntas debe ser igual a 10 o a 100 puntos. Actualmente suma: " + (Math.round(sum * 100.0f) / 100.0f) + " pts.");
+                }
+            }
         }
     }
 
