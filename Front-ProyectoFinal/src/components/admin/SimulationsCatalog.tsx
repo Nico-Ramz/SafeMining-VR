@@ -346,12 +346,12 @@ export function SimulationsCatalog() {
                             >
                               Ver detalle
                             </button>
-                            {(isAdmin || basePath === "company") && (
+                            {isAdmin && (
                               <button
                                 onClick={() => {
                                   setOpenMenu(null);
                                   navigate(
-                                    `/${basePath}/simulations/${sim.id}/edit`,
+                                    `/admin/simulations/${sim.id}/edit`,
                                   );
                                 }}
                                 className="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"

@@ -91,7 +91,6 @@ export const RUTAS_SISTEMA: AppRoute[] = [
     { path: '/company/programs/:id/progress', component: EmployeeProgress, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/simulations', component: SimulationsCatalog, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/simulations/:id/view', component: SimulationView, isProtected: true, roles: ['ROLE_COMPANY'] },
-    { path: '/company/simulations/:id/edit', component: SimulationDetail, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/exams', component: ExamManagement, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/exams/new', component: ExamCreate, isProtected: true, roles: ['ROLE_COMPANY'] },
     { path: '/company/exams/:id/edit', component: ExamCreate, isProtected: true, roles: ['ROLE_COMPANY'] },

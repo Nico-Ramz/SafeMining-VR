@@ -36,6 +36,13 @@ export function SimulationDetail() {
   const isAdmin = basePath === "admin";
   const isNew = !id || id === "new" || id === "undefined";
 
+  useEffect(() => {
+    if (!isAdmin) {
+      notify.error("Acceso denegado: únicamente el administrador de sistemas puede modificar la simulación.");
+      navigate(`/${basePath}/simulations`, { replace: true });
+    }
+  }, [isAdmin, basePath, navigate]);
+
   const [form, setForm] = useState({
     name: "",
     description: "",
@@ -250,18 +257,14 @@ export function SimulationDetail() {
             onClick: () => navigate(`/${basePath}/simulations`),
           },
           {
-            label: form.name ? `${isAdmin ? "Configurar" : "Editar"} — ${form.name}` : "Configuración de Simulación",
+            label: form.name ? `Configurar — ${form.name}` : "Configuración de Simulación",
           },
         ]}
       />
 
       <PageHeader
-        title={form.name ? `${isAdmin ? "Configuración" : "Pesos y Umbrales"}: ${form.name}` : "Configuración de Simulación"}
-        subtitle={
-          isAdmin
-            ? "Ajusta los pesos, umbrales mínimos de evaluación y la visibilidad de empresas asignadas."
-            : "Personaliza los pesos ponderados y umbrales mínimos de evaluación para tu empresa."
-        }
+        title={form.name ? `Configuración: ${form.name}` : "Configuración de Simulación"}
+        subtitle="Ajusta los pesos, umbrales mínimos de evaluación y la visibilidad de empresas asignadas."
         actions={
           <>
             <OutlinedBtn onClick={() => navigate(`/${basePath}/simulations`)}>

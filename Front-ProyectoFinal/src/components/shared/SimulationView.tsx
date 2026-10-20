@@ -129,9 +129,9 @@ export function SimulationView() {
               <ExternalLink size={15} />
               <span>Repositorio VR</span>
             </a>
-            {(isAdmin || basePath === "company") && (
+            {isAdmin && (
               <PrimaryBtn
-                onClick={() => navigate(`/${basePath}/simulations/${id}/edit`)}
+                onClick={() => navigate(`/admin/simulations/${id}/edit`)}
               >
                 Editar
               </PrimaryBtn>
