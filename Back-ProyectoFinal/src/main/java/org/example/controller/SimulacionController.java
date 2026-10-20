@@ -31,7 +31,7 @@ public class SimulacionController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'COMPANY', 'COORDINATOR') or @securityAccessService.hasAccess(authentication)")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<SimulacionDetalleDTO> crearSimulacion(
             @RequestBody SimulacionCreacionDTO dto,
             Authentication authentication
@@ -61,7 +61,7 @@ public class SimulacionController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'COMPANY', 'COORDINATOR') or @securityAccessService.hasAccess(authentication)")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<SimulacionDetalleDTO> actualizarSimulacion(
             @PathVariable Long id,
             @RequestBody SimulacionCreacionDTO dto,

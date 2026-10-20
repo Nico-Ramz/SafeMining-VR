@@ -178,7 +178,7 @@ public class DataInitializer implements CommandLineRunner {
             Arrays.asList(compPanel, compUsuarios, compSimulaciones, compProgramas, compExamenes, compAuditoria, compReportes, compConfig, adminRoles, profile, help),
             allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/empresa") || 
                                              e.getPath().startsWith("/api/v1/programas") || 
-                                             e.getPath().startsWith("/api/v1/simulaciones") || 
+                                             (e.getPath().startsWith("/api/v1/simulaciones") && "GET".equalsIgnoreCase(e.getMetodo())) || 
                                              e.getPath().startsWith("/api/v1/examenes") || 
                                              e.getPath().startsWith("/api/v1/programa-examen") || 
                                              e.getPath().startsWith("/api/v1/preguntas") || 
@@ -198,7 +198,7 @@ public class DataInitializer implements CommandLineRunner {
             Arrays.asList(coordPanel, coordProgramas, coordEmpleados, coordExamenes, coordReportes, profile, help),
             allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/coordinator") || 
                                              e.getPath().startsWith("/api/v1/programas") || 
-                                             e.getPath().startsWith("/api/v1/simulaciones") || 
+                                             (e.getPath().startsWith("/api/v1/simulaciones") && "GET".equalsIgnoreCase(e.getMetodo())) || 
                                              e.getPath().startsWith("/api/v1/examenes") || 
                                              e.getPath().startsWith("/api/v1/programa-examen") || 
                                              e.getPath().startsWith("/api/v1/preguntas") || 
@@ -216,7 +216,7 @@ public class DataInitializer implements CommandLineRunner {
             Arrays.asList(userEntrenamiento, userCertificados, profile, help),
             allEndpoints.stream().filter(e -> e.getPath().startsWith("/api/v1/employee") || 
                                              e.getPath().startsWith("/api/v1/programas") || 
-                                             e.getPath().startsWith("/api/v1/simulaciones") || 
+                                             (e.getPath().startsWith("/api/v1/simulaciones") && "GET".equalsIgnoreCase(e.getMetodo())) || 
                                              e.getPath().startsWith("/api/v1/result") || 
                                              e.getPath().startsWith("/api/v1/examenes") || 
                                              e.getPath().startsWith("/api/v1/auth") || 

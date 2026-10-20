@@ -533,40 +533,71 @@ public class SimulacionEjecucionService {
             intento = intentoRepository.save(intento);
         }
 
-        // 5. Mapear niveles recibidos (epp, limpieza, loto) a Objetivos/Métricas de forma segura
-        float eppScore = nivelesDTO.getEpp() != null ? Math.max(0.0f, Math.min(100.0f, nivelesDTO.getEpp())) : 0.0f;
-        float limpScore = nivelesDTO.getLimpieza() != null ? Math.max(0.0f, Math.min(100.0f, nivelesDTO.getLimpieza())) : 0.0f;
-        float lotoScore = nivelesDTO.getLoto() != null ? Math.max(0.0f, Math.min(100.0f, nivelesDTO.getLoto())) : 0.0f;
-
+        // 5. Mapear y validar dinámicamente los niveles recibidos contra los objetivos de esta simulación
         List<ObjetivoRendirDTO> objetivosDef = obtenerObjetivosRendir(capacitacion, pc);
-        List<MetricaResultadoDTO> metricasCalculadas = new ArrayList<>();
+        Map<String, Float> scoresEnviados = nivelesDTO.getScoresEnviados();
+
+        Set<String> clavesEsperadas = new LinkedHashSet<>();
+        Map<String, ObjetivoRendirDTO> mapClaveAObj = new LinkedHashMap<>();
 
         for (ObjetivoRendirDTO obj : objetivosDef) {
-            String cod = (obj.getCodObjCapacitacion() != null ? obj.getCodObjCapacitacion().toUpperCase() : "");
-            String enunciado = (obj.getEnunciadoOC() != null ? obj.getEnunciadoOC().toLowerCase() : "");
+            String clave = resolverClaveObjetivo(obj);
+            clavesEsperadas.add(clave);
+            mapClaveAObj.put(clave, obj);
+        }
 
-            float scoreNivel;
-            String nivelNombre;
-            if (cod.contains("EPP") || enunciado.contains("epp")) {
-                scoreNivel = eppScore;
-                nivelNombre = "EPP";
-            } else if (cod.contains("LIMPIEZA") || enunciado.contains("limpieza") || enunciado.contains("gas") || enunciado.contains("respira")) {
-                scoreNivel = limpScore;
-                nivelNombre = "Limpieza";
-            } else if (cod.contains("LOTO") || enunciado.contains("loto") || enunciado.contains("bloqueo") || enunciado.contains("energía")) {
-                scoreNivel = lotoScore;
-                nivelNombre = "LOTO";
-            } else {
-                // Si hay otro objetivo adicional, ponderar el promedio de los tres
-                scoreNivel = (eppScore + limpScore + lotoScore) / 3.0f;
-                nivelNombre = "Nivel General";
+        List<Map<String, String>> erroresValidacion = new ArrayList<>();
+
+        // A) Validar que cada nivel requerido por la simulación haya sido enviado
+        for (Map.Entry<String, ObjetivoRendirDTO> entry : mapClaveAObj.entrySet()) {
+            String clave = entry.getKey();
+            ObjetivoRendirDTO obj = entry.getValue();
+            if (!scoresEnviados.containsKey(clave) || scoresEnviados.get(clave) == null) {
+                Map<String, String> err = new HashMap<>();
+                err.put("campo", clave);
+                err.put("mensaje", "El score para el nivel '" + obj.getEnunciadoOC() + "' (" + clave + ") es requerido");
+                erroresValidacion.add(err);
             }
+        }
+
+        // B) Validar que no se hayan enviado scores/campos no reconocidos para esta simulación
+        for (String claveEnviada : scoresEnviados.keySet()) {
+            if (!clavesEsperadas.contains(claveEnviada)) {
+                Map<String, String> err = new HashMap<>();
+                err.put("campo", claveEnviada);
+                err.put("mensaje", "Score o campo '" + claveEnviada + "' no reconocido para la simulación '" + capacitacion.getNombreCapacitacion() + "'");
+                erroresValidacion.add(err);
+            }
+        }
+
+        // C) Validar que los scores estén en el rango [0, 100]
+        for (Map.Entry<String, Float> entry : scoresEnviados.entrySet()) {
+            Float val = entry.getValue();
+            if (val != null && (val < 0.0f || val > 100.0f)) {
+                Map<String, String> err = new HashMap<>();
+                err.put("campo", entry.getKey());
+                err.put("mensaje", "El score de " + entry.getKey() + " debe estar entre 0 y 100");
+                erroresValidacion.add(err);
+            }
+        }
+
+        if (!erroresValidacion.isEmpty()) {
+            log.warn("VR Reception Validation Error para idVr '{}': {}", cleanIdVr, erroresValidacion);
+            throw new org.example.exception.SimulacionValidationException(erroresValidacion);
+        }
+
+        // 6. Construir métricas calculadas con los scores validados
+        List<MetricaResultadoDTO> metricasCalculadas = new ArrayList<>();
+        for (ObjetivoRendirDTO obj : objetivosDef) {
+            String clave = resolverClaveObjetivo(obj);
+            Float scoreVal = scoresEnviados.get(clave);
+            float scoreNivel = scoreVal != null ? Math.max(0.0f, Math.min(100.0f, scoreVal)) : 0.0f;
 
             metricasCalculadas.add(MetricaResultadoDTO.builder()
                     .idObjetivoCapacitacion(obj.getIdObjetivoCapacitacion())
                     .puntajeObtenido(scoreNivel)
                     .completado(scoreNivel >= (obj.getUmbralObjetivo() != null ? obj.getUmbralObjetivo() : 75.0f))
-                    .observaciones("Nivel VR evaluado por casco (" + nivelNombre + "): " + scoreNivel + " pts")
+                    .observaciones("Nivel VR evaluado por casco (" + obj.getEnunciadoOC() + "): " + scoreNivel + " pts")
                     .build());
         }
 
@@ -668,6 +699,24 @@ public class SimulacionEjecucionService {
     // =========================================================================
     // HELPER METHODS
     // =========================================================================
+
+    private String resolverClaveObjetivo(ObjetivoRendirDTO obj) {
+        if (obj == null) return "nivel";
+        String cod = obj.getCodObjCapacitacion() != null ? obj.getCodObjCapacitacion().trim().toLowerCase() : "";
+        if (!cod.isEmpty() && !cod.toUpperCase().startsWith("OBJ-")) {
+            return cod;
+        }
+        String enunciado = obj.getEnunciadoOC() != null ? obj.getEnunciadoOC().trim().toLowerCase() : "";
+        if (enunciado.contains("epp")) return "epp";
+        if (enunciado.contains("limpieza") || enunciado.contains("gas") || enunciado.contains("respira")) return "limpieza";
+        if (enunciado.equalsIgnoreCase("loto") || enunciado.startsWith("procedimiento de bloqueo loto")) return "loto";
+        if (enunciado.equalsIgnoreCase("lotoo")) return "lotoo";
+
+        // Si no coincide con ninguno estándar, extraer la primera palabra alfanumérica o el texto limpio
+        String limpio = enunciado.replaceAll("[^a-zA-Z0-9_]", " ").trim();
+        String[] parts = limpio.split("\\s+");
+        return parts.length > 0 && !parts[0].isEmpty() ? parts[0].toLowerCase() : "nivel";
+    }
 
     private List<ObjetivoRendirDTO> obtenerObjetivosRendir(Capacitacion capacitacion, ProgramaCapacitacion pc) {
         List<ObjetivoRendirDTO> objetivos = new ArrayList<>();

@@ -9,6 +9,7 @@ import org.example.entity.*;
 import org.example.repository.*;
 import org.example.security.entity.AppUser;
 import org.example.security.repository.UserRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +35,15 @@ public class SimulacionService {
     @Transactional
     public SimulacionDetalleDTO crearSimulacion(SimulacionCreacionDTO dto, String username) {
         log.info("Creando nueva simulación VR por usuario: {}", username);
+
+        if (username != null && !"GITHUB_SYNC".equalsIgnoreCase(username)) {
+            AppUser usuarioCheck = userRepository.findByUsername(username).orElse(null);
+            boolean isAdmin = usuarioCheck != null && usuarioCheck.getRoles() != null && usuarioCheck.getRoles().stream()
+                    .anyMatch(r -> "ROLE_ADMIN".equalsIgnoreCase(r.getName()));
+            if (!isAdmin) {
+                throw new AccessDeniedException("Acceso denegado: únicamente el administrador de sistemas puede crear o modificar simulaciones");
+            }
+        }
 
         // CA4: Validaciones de campos obligatorios en español
         if (dto.getNombre() == null || dto.getNombre().trim().isEmpty()) {
@@ -100,8 +110,12 @@ public class SimulacionService {
         int orden = 1;
         if (dto.getMetricas() != null) {
             for (SimulacionCreacionDTO.MetricaEvaluacionDTO m : dto.getMetricas()) {
+                String codObj = (m.getCodObj() != null && !m.getCodObj().trim().isEmpty())
+                        ? m.getCodObj().trim().toLowerCase()
+                        : "OBJ-" + orden;
+
                 ObjetivosCapacitacion objetivo = ObjetivosCapacitacion.builder()
-                        .codObjCapacitacion("OBJ-" + orden)
+                        .codObjCapacitacion(codObj)
                         .enunciadoOC(m.getName() != null && !m.getName().trim().isEmpty() ? m.getName().trim() : "Métrica " + orden)
                         .descripcionOC(m.getDescription() != null ? m.getDescription().trim() : "")
                         .pesoObjetivoDefault(m.getWeight() != null ? m.getWeight() : 0.0f)
@@ -147,6 +161,15 @@ public class SimulacionService {
     @Transactional
     public SimulacionDetalleDTO actualizarSimulacion(Long id, SimulacionCreacionDTO dto, String username) {
         log.info("Actualizando simulación VR ID: {} por usuario: {}", id, username);
+
+        if (username != null && !"GITHUB_SYNC".equalsIgnoreCase(username)) {
+            AppUser usuarioCheck = userRepository.findByUsername(username).orElse(null);
+            boolean isAdmin = usuarioCheck != null && usuarioCheck.getRoles() != null && usuarioCheck.getRoles().stream()
+                    .anyMatch(r -> "ROLE_ADMIN".equalsIgnoreCase(r.getName()));
+            if (!isAdmin) {
+                throw new AccessDeniedException("Acceso denegado: únicamente el administrador de sistemas puede crear o modificar simulaciones");
+            }
+        }
 
         Capacitacion original = capacitacionRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Simulación no encontrada con ID: " + id));
@@ -284,8 +307,12 @@ public class SimulacionService {
         int orden = 1;
         if (dto.getMetricas() != null) {
             for (SimulacionCreacionDTO.MetricaEvaluacionDTO m : dto.getMetricas()) {
+                String codObj = (m.getCodObj() != null && !m.getCodObj().trim().isEmpty())
+                        ? m.getCodObj().trim().toLowerCase()
+                        : "OBJ-" + orden;
+
                 ObjetivosCapacitacion objetivo = ObjetivosCapacitacion.builder()
-                        .codObjCapacitacion("OBJ-" + orden)
+                        .codObjCapacitacion(codObj)
                         .enunciadoOC(m.getName() != null && !m.getName().trim().isEmpty() ? m.getName().trim() : "Métrica " + orden)
                         .descripcionOC(m.getDescription() != null ? m.getDescription().trim() : "")
                         .pesoObjetivoDefault(m.getWeight() != null ? m.getWeight() : 0.0f)
