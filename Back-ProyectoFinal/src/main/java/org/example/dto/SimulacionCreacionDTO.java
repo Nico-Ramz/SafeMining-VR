@@ -21,6 +21,8 @@ public class SimulacionCreacionDTO {
     private String version;
     private String idEscenaUnity;
     private String urlAssetBundle;
+    private String repoVrUrl;
+    private Boolean implemented;
     private Boolean status; // Simulación activa
 
     @Builder.Default
@@ -35,6 +37,7 @@ public class SimulacionCreacionDTO {
     @Builder
     public static class MetricaEvaluacionDTO {
         private Long id;
+        private String codObj;
         private String name;
         private String description;
         private Float weight;

@@ -20,4 +20,6 @@ public class SimulacionResumenDTO {
     private String duration;
     private String version;
     private String status;
+    private String repoVrUrl;
+    private Boolean implemented;
 }

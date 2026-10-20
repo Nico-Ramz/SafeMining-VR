@@ -68,7 +68,7 @@ public class SimulacionService {
 
         // 1. Crear y persistir CAPACITACION
         Capacitacion capacitacion = Capacitacion.builder()
-                .codCapacitacion("SIM-" + System.currentTimeMillis() % 100000)
+                .codCapacitacion(dto.getIdEscenaUnity() != null && !dto.getIdEscenaUnity().trim().isEmpty() ? dto.getIdEscenaUnity().trim() : ("SIM-" + System.currentTimeMillis() % 100000))
                 .nombreCapacitacion(dto.getNombre().trim())
                 .descripcionCapacitacion(dto.getDescripcion().trim())
                 .dificultadCapacitacion(dto.getDificultad() != null ? dto.getDificultad() : "Intermedio")
@@ -76,6 +76,8 @@ public class SimulacionService {
                 .versionTexto(dto.getVersion() != null && !dto.getVersion().trim().isEmpty() ? dto.getVersion().trim() : "1.0")
                 .versionActualCapacitacion(1)
                 .umbralAprobacionCapacitacion(75.0f)
+                .repoVrUrl(dto.getRepoVrUrl() != null && !dto.getRepoVrUrl().trim().isEmpty() ? dto.getRepoVrUrl().trim() : "https://github.com/AguExposito/SafeMiningVR")
+                .esJugableVr(dto.getImplemented() != null ? dto.getImplemented() : true)
                 .fechaAltaCapacitacion(ahora)
                 .fechaBajaCapacitacion(dto.getStatus() != null && !dto.getStatus() ? ahora : null)
                 .build();
@@ -253,6 +255,8 @@ public class SimulacionService {
                 .versionActualCapacitacion(nuevaVersionInt)
                 .versionTexto(nuevaVersionTexto)
                 .umbralAprobacionCapacitacion(original.getUmbralAprobacionCapacitacion() != null ? original.getUmbralAprobacionCapacitacion() : 75.0f)
+                .repoVrUrl(dto.getRepoVrUrl() != null && !dto.getRepoVrUrl().trim().isEmpty() ? dto.getRepoVrUrl().trim() : (original.getRepoVrUrl() != null ? original.getRepoVrUrl() : "https://github.com/AguExposito/SafeMiningVR"))
+                .esJugableVr(dto.getImplemented() != null ? dto.getImplemented() : (original.getEsJugableVr() != null ? original.getEsJugableVr() : true))
                 .fechaAltaCapacitacion(ahora)
                 .fechaBajaCapacitacion(dto.getStatus() != null && !dto.getStatus() ? ahora : null)
                 .build();
@@ -596,6 +600,8 @@ public class SimulacionService {
                             .duration(durationStr)
                             .version(versionStr)
                             .status(status)
+                            .repoVrUrl(c.getRepoVrUrl() != null ? c.getRepoVrUrl() : "https://github.com/AguExposito/SafeMiningVR")
+                            .implemented(c.getEsJugableVr() != null ? c.getEsJugableVr() : true)
                             .build();
                 })
                 .collect(Collectors.toList());
@@ -681,6 +687,8 @@ public class SimulacionService {
                 .version(versionDisplay)
                 .sceneId(sceneId)
                 .assetUrl(assetUrl)
+                .repoVrUrl(c.getRepoVrUrl() != null ? c.getRepoVrUrl() : "https://github.com/AguExposito/SafeMiningVR")
+                .implemented(c.getEsJugableVr() != null ? c.getEsJugableVr() : true)
                 .status(c.getFechaBajaCapacitacion() == null)
                 .metrics(metricas)
                 .selectedCompanyIds(companyIds)

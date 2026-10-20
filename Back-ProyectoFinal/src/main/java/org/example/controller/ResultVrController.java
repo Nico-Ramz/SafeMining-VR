@@ -2,6 +2,7 @@ package org.example.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.example.dto.SimulacionResultadoResponseDTO;
 import org.example.dto.SimulacionVrNivelesSubmitDTO;
 import org.example.service.SimulacionEjecucionService;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @CrossOrigin(origins = "*")
 @PreAuthorize("@securityAccessService.hasAccess(authentication)")
+@Slf4j
 public class ResultVrController {
 
     private final SimulacionEjecucionService simulacionEjecucionService;
@@ -25,7 +27,15 @@ public class ResultVrController {
             @Valid @RequestBody SimulacionVrNivelesSubmitDTO dto,
             Authentication authentication
     ) {
+        log.info("VR Reception: Recibiendo score de visor para simulación '{}' (Usuario: {}) - EPP: {}, Limpieza: {}, LOTO: {}, Duración: {}s",
+                idVr, authentication != null ? authentication.getName() : "anónimo",
+                dto.getEpp(), dto.getLimpieza(), dto.getLoto(), dto.getDuracionTotal());
+
         SimulacionResultadoResponseDTO resultado = simulacionEjecucionService.procesarResultadoVr(idVr, dto, authentication);
+
+        log.info("VR Reception: Score procesado con éxito para simulación '{}' - Intento #{}, Nota Final: {}, Estado: {}",
+                idVr, resultado.getIdIntentoCapacitacion(), resultado.getPuntajeObtenido(), resultado.getEstado());
+
         return ResponseEntity.ok(resultado);
     }
 }

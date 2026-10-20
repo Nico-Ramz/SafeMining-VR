@@ -50,6 +50,14 @@ public class Capacitacion {
     @Builder.Default
     private Float umbralAprobacionCapacitacion = 75.0f;
 
+    @Column(name = "repo_vr_url")
+    @Builder.Default
+    private String repoVrUrl = "https://github.com/AguExposito/SafeMiningVR";
+
+    @Column(name = "es_jugable_vr")
+    @Builder.Default
+    private Boolean esJugableVr = true;
+
     @Column(name = "fecha_alta_capacitacion")
     private LocalDateTime fechaAltaCapacitacion;
 

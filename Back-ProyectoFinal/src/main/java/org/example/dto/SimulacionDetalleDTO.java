@@ -22,6 +22,8 @@ public class SimulacionDetalleDTO {
     private String version;
     private String sceneId;
     private String assetUrl;
+    private String repoVrUrl;
+    private Boolean implemented;
     private Boolean status;
 
     @Builder.Default

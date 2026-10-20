@@ -5,6 +5,7 @@ import org.example.dto.SimulacionCreacionDTO;
 import org.example.dto.SimulacionDetalleDTO;
 import org.example.dto.SimulacionResumenDTO;
 import org.example.service.SimulacionService;
+import org.example.service.SimulacionSyncService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -12,6 +13,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/simulaciones")
@@ -19,6 +21,14 @@ import java.util.List;
 public class SimulacionController {
 
     private final SimulacionService simulacionService;
+    private final SimulacionSyncService simulacionSyncService;
+
+    @PostMapping("/sync")
+    @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
+    public ResponseEntity<Map<String, Object>> sincronizarCatalogoVR() {
+        Map<String, Object> resultado = simulacionSyncService.sincronizarCatalogoDesdeGitHub();
+        return ResponseEntity.ok(resultado);
+    }
 
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'COMPANY', 'COORDINATOR') or @securityAccessService.hasAccess(authentication)")

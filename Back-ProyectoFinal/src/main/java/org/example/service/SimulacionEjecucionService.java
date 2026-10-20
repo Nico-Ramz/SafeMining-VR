@@ -404,41 +404,50 @@ public class SimulacionEjecucionService {
 
     @Transactional
     public SimulacionResultadoResponseDTO procesarResultadoVr(String idVr, SimulacionVrNivelesSubmitDTO nivelesDTO, Authentication authentication) {
+        if (idVr == null || idVr.trim().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El identificador de simulación VR (idVr) es requerido.");
+        }
+        String cleanIdVr = idVr.trim();
+
         Capacitado capacitado = obtenerCapacitadoActual(authentication);
 
         // 1. Resolver la capacitación a la que corresponde este Id_VR
         Capacitacion capacitacion = null;
         try {
-            Long numericId = Long.parseLong(idVr.trim());
+            Long numericId = Long.parseLong(cleanIdVr);
             capacitacion = capacitacionRepository.findByIdCapacitacionAndFechaBajaCapacitacionIsNull(numericId).orElse(null);
         } catch (NumberFormatException ignored) {
         }
 
         if (capacitacion == null) {
-            capacitacion = capacitacionRepository.findByCodCapacitacionIgnoreCaseAndFechaBajaCapacitacionIsNull(idVr.trim()).orElse(null);
+            capacitacion = capacitacionRepository.findByCodCapacitacionIgnoreCaseAndFechaBajaCapacitacionIsNull(cleanIdVr).orElse(null);
         }
 
         if (capacitacion == null) {
             // Buscar por ID de Escena Unity (entornoVR.escenaUnity)
-            EntornoVR entorno = entornoVRRepository.findByEscenaUnityIgnoreCaseAndFechaBajaIsNull(idVr.trim()).orElse(null);
+            EntornoVR entorno = entornoVRRepository.findByEscenaUnityIgnoreCaseAndFechaBajaIsNull(cleanIdVr).orElse(null);
             if (entorno != null && entorno.getCapacitacion() != null) {
                 capacitacion = entorno.getCapacitacion();
             }
         }
 
         if (capacitacion == null) {
-            // Si el Id_VR no coincidió con id, código o escena unity, buscar si coincide con la simulación que tiene módulos EPP/LOTO o primera activa
-            List<Capacitacion> activas = capacitacionRepository.findByFechaBajaCapacitacionIsNull();
-            capacitacion = activas.stream()
-                    .filter(c -> "loto_simulacion".equalsIgnoreCase(c.getCodCapacitacion()) ||
-                            "SIM-003".equalsIgnoreCase(c.getCodCapacitacion()) ||
-                            (c.getNombreCapacitacion() != null && c.getNombreCapacitacion().toLowerCase().contains("loto")))
-                    .findFirst()
-                    .orElse(!activas.isEmpty() ? activas.get(0) : null);
+            // Si el Id_VR contiene "loto", resolver contra loto_simulation, loto_simulacion o SIM-003
+            if (cleanIdVr.toLowerCase().contains("loto")) {
+                List<Capacitacion> activas = capacitacionRepository.findByFechaBajaCapacitacionIsNull();
+                capacitacion = activas.stream()
+                        .filter(c -> "loto_simulacion".equalsIgnoreCase(c.getCodCapacitacion()) ||
+                                "loto_simulation".equalsIgnoreCase(c.getCodCapacitacion()) ||
+                                "SIM-003".equalsIgnoreCase(c.getCodCapacitacion()) ||
+                                (c.getNombreCapacitacion() != null && c.getNombreCapacitacion().toLowerCase().contains("loto")))
+                        .findFirst()
+                        .orElse(null);
+            }
         }
 
         if (capacitacion == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No se encontró la simulación VR asociada a Id_VR: " + idVr);
+            log.warn("Recepción VR: No se encontró simulación para idVr '{}'", cleanIdVr);
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No se encontró ninguna simulación VR activa con el identificador: '" + cleanIdVr + "'");
         }
 
         Long idCapacitacion = capacitacion.getIdCapacitacion();
@@ -473,13 +482,16 @@ public class SimulacionEjecucionService {
             if (pc.getUmbralCapacitacion() != null) umbralAprobacion = pc.getUmbralCapacitacion();
         }
 
-        // 3. Verificar si ya fue aprobado
+        // 3. Verificar si ya fue aprobado y si el programa permite reintentar aprobados
         boolean yaAprobado = pc != null
                 ? intentoRepository.existsByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndEstadoIntentoCapacitacionCapacitadoCodigoEstadoIntentoCCAndFechaBajaIntentoCCIsNull(pc.getIdProgramaCapacitacion(), capacitado.getIdCapacitado(), "APROBADO")
                 : intentoRepository.existsByCapacitacionIdCapacitacionAndCapacitadoIdCapacitadoAndEstadoIntentoCapacitacionCapacitadoCodigoEstadoIntentoCCAndFechaBajaIntentoCCIsNull(idCapacitacion, capacitado.getIdCapacitado(), "APROBADO");
 
-        if (yaAprobado) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ya has aprobado esta simulación para el programa correspondiente.");
+        Programa prog = pc != null ? pc.getPrograma() : null;
+        boolean permitirReintentar = prog == null || prog.getPermitirReintentarAprobados() == null || Boolean.TRUE.equals(prog.getPermitirReintentarAprobados());
+
+        if (yaAprobado && !permitirReintentar) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ya has aprobado esta simulación para el programa correspondiente y no admite reintentos.");
         }
 
         // 4. Contar intentos previos o recuperar intento EN_CURSO
@@ -521,7 +533,11 @@ public class SimulacionEjecucionService {
             intento = intentoRepository.save(intento);
         }
 
-        // 5. Mapear niveles recibidos (epp, limpieza, loto) a Objetivos/Métricas
+        // 5. Mapear niveles recibidos (epp, limpieza, loto) a Objetivos/Métricas de forma segura
+        float eppScore = nivelesDTO.getEpp() != null ? Math.max(0.0f, Math.min(100.0f, nivelesDTO.getEpp())) : 0.0f;
+        float limpScore = nivelesDTO.getLimpieza() != null ? Math.max(0.0f, Math.min(100.0f, nivelesDTO.getLimpieza())) : 0.0f;
+        float lotoScore = nivelesDTO.getLoto() != null ? Math.max(0.0f, Math.min(100.0f, nivelesDTO.getLoto())) : 0.0f;
+
         List<ObjetivoRendirDTO> objetivosDef = obtenerObjetivosRendir(capacitacion, pc);
         List<MetricaResultadoDTO> metricasCalculadas = new ArrayList<>();
 
@@ -532,17 +548,17 @@ public class SimulacionEjecucionService {
             float scoreNivel;
             String nivelNombre;
             if (cod.contains("EPP") || enunciado.contains("epp")) {
-                scoreNivel = nivelesDTO.getEpp() != null ? nivelesDTO.getEpp() : 0.0f;
+                scoreNivel = eppScore;
                 nivelNombre = "EPP";
             } else if (cod.contains("LIMPIEZA") || enunciado.contains("limpieza") || enunciado.contains("gas") || enunciado.contains("respira")) {
-                scoreNivel = nivelesDTO.getLimpieza() != null ? nivelesDTO.getLimpieza() : 0.0f;
+                scoreNivel = limpScore;
                 nivelNombre = "Limpieza";
             } else if (cod.contains("LOTO") || enunciado.contains("loto") || enunciado.contains("bloqueo") || enunciado.contains("energía")) {
-                scoreNivel = nivelesDTO.getLoto() != null ? nivelesDTO.getLoto() : 0.0f;
+                scoreNivel = lotoScore;
                 nivelNombre = "LOTO";
             } else {
                 // Si hay otro objetivo adicional, ponderar el promedio de los tres
-                scoreNivel = (nivelesDTO.getEpp() + nivelesDTO.getLimpieza() + nivelesDTO.getLoto()) / 3.0f;
+                scoreNivel = (eppScore + limpScore + lotoScore) / 3.0f;
                 nivelNombre = "Nivel General";
             }
 
