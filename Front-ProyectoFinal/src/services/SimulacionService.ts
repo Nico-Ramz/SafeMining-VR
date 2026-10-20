@@ -29,6 +29,8 @@ export interface ISimulacionResumen {
   duration: string;
   version: string;
   status: string;
+  repoVrUrl?: string;
+  implemented?: boolean;
 }
 
 export interface ISimulacionDetalle {
@@ -41,9 +43,19 @@ export interface ISimulacionDetalle {
   version: string;
   sceneId: string;
   assetUrl?: string;
+  repoVrUrl?: string;
+  implemented?: boolean;
   status: boolean;
   metrics: IMetricaEvaluacion[];
   selectedCompanyIds: number[];
+}
+
+export interface ISincronizacionResultado {
+  total: number;
+  nuevas: number;
+  actualizadas: number;
+  sinCambios: number;
+  message: string;
 }
 
 export const SimulacionService = {
@@ -61,5 +73,9 @@ export const SimulacionService = {
 
   update: async (id: number | string, data: ISimulacionCreacion): Promise<ISimulacionDetalle> => {
     return apiService.put<ISimulacionDetalle>(`/simulaciones/${id}`, data);
+  },
+
+  sincronizarCatalogo: async (): Promise<ISincronizacionResultado> => {
+    return apiService.post<ISincronizacionResultado>('/simulaciones/sync', {});
   },
 };

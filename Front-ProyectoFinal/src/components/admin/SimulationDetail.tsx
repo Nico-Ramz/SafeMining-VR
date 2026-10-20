@@ -32,6 +32,8 @@ interface ICompanyOption {
 export function SimulationDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const basePath = window.location.pathname.split("/")[1] || "admin";
+  const isAdmin = basePath === "admin";
   const isNew = !id || id === "new" || id === "undefined";
 
   const [form, setForm] = useState({
@@ -224,20 +226,11 @@ export function SimulationDetail() {
         await SimulacionService.update(id, payload);
       }
 
-      const companyMsg =
-        selectedCompanies.length > 0
-          ? `Asignada a ${selectedCompanies.length} empresas.`
-          : "No asignada a ninguna empresa.";
-
-      notify.success(
-        isNew
-          ? `Simulación creada exitosamente. ${companyMsg}`
-          : `Nueva versión de simulación guardada y publicada exitosamente. Se actualizó en los programas activos y se preservó el historial de intentos previos.`
-      );
+      notify.success("Pesos de evaluación guardados exitosamente.");
 
       setTimeout(() => {
-        navigate("/admin/simulations");
-      }, 2000);
+        navigate(`/${basePath}/simulations`);
+      }, 1500);
     } catch (err: any) {
       console.error("Error al guardar simulación:", err);
       notify.error(err, "Error al guardar la simulación");
@@ -246,7 +239,7 @@ export function SimulationDetail() {
     }
   };
 
-  const hasUnsavedChanges = Boolean(form.name || form.description || form.sceneId);
+  const hasUnsavedChanges = false;
 
   return (
     <div>
@@ -254,101 +247,86 @@ export function SimulationDetail() {
         items={[
           {
             label: "Simulaciones",
-            onClick: () => {
-              if (hasUnsavedChanges) {
-                if (confirm("¿Estás seguro de que deseas salir? Se perderán los cambios no guardados.")) {
-                  navigate("/admin/simulations");
-                }
-              } else {
-                navigate("/admin/simulations");
-              }
-            },
+            onClick: () => navigate(`/${basePath}/simulations`),
           },
           {
-            label: isNew
-              ? "Nueva Simulación"
-              : form.name || "Detalle de Simulación",
+            label: form.name ? `${isAdmin ? "Configurar" : "Editar"} — ${form.name}` : "Configuración de Simulación",
           },
         ]}
       />
 
       <PageHeader
-        title={
-          isNew
-            ? form.name || "Nueva Simulación"
-            : form.name || "Detalle de Simulación"
+        title={form.name ? `${isAdmin ? "Configuración" : "Pesos y Umbrales"}: ${form.name}` : "Configuración de Simulación"}
+        subtitle={
+          isAdmin
+            ? "Ajusta los pesos, umbrales mínimos de evaluación y la visibilidad de empresas asignadas."
+            : "Personaliza los pesos ponderados y umbrales mínimos de evaluación para tu empresa."
         }
         actions={
           <>
-            <OutlinedBtn
-              onClick={() => {
-                if (hasUnsavedChanges) {
-                  if (confirm("¿Estás seguro de que deseas cancelar?")) {
-                    navigate("/admin/simulations");
-                  }
-                } else {
-                  navigate("/admin/simulations");
-                }
-              }}
-            >
+            <OutlinedBtn onClick={() => navigate(`/${basePath}/simulations`)}>
               Cancelar
             </OutlinedBtn>
             <PrimaryBtn onClick={handleSave} disabled={isSubmitting}>
-              {isSubmitting ? "Guardando..." : "Guardar Simulación"}
+              {isSubmitting ? "Guardando..." : "Guardar Cambios"}
             </PrimaryBtn>
           </>
         }
       />
 
       <div className="space-y-6 pb-20">
+        {/* Banner Informativo SafeMiningVR */}
+        <div className="p-4 rounded-xl border border-blue-500/20 bg-blue-500/10 flex items-start gap-3 text-sm text-blue-700 dark:text-blue-300">
+          <AlertCircle className="shrink-0 mt-0.5 text-blue-600 dark:text-blue-400" size={18} />
+          <div>
+            <strong className="block font-semibold">Catálogo gobernado por SafeMiningVR</strong>
+            <p className="text-xs mt-0.5 text-blue-600/90 dark:text-blue-300/90">
+              El nombre, escena Unity y módulos estructurales provienen del repositorio de simulación. En esta pantalla puedes ajustar los <strong>Pesos (%)</strong> y los <strong>Umbrales Mínimos (%)</strong> de cada nivel{isAdmin ? ", así como la visibilidad en las empresas asignadas." : "."}
+            </p>
+          </div>
+        </div>
+
         {/* Información Básica */}
         <Card>
           <SectionLabel>Información Básica</SectionLabel>
-          <div className="grid grid-cols-2 gap-5">
+          <div className="grid grid-cols-2 gap-5 mt-2">
             <InputField
               label="Nombre de la Simulación"
               value={form.name}
-              onChange={(v) => setForm((p) => ({ ...p, name: v }))}
-              placeholder="Ej. Evacuación de Incendios en Mina"
-              required
-              error={errors.name}
-              className="col-span-2"
+              readOnly
+              className="col-span-2 opacity-80 cursor-not-allowed"
             />
             <div className="col-span-2">
               <label
                 className="block text-sm font-medium mb-1"
                 style={{ color: colors.textPrimary }}
               >
-                Descripción <span className="text-red-500 ml-1">*</span>
+                Descripción
               </label>
               <textarea
                 value={form.description}
-                onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
+                readOnly
                 rows={3}
-                placeholder="Describe el propósito y objetivos de esta simulación VR..."
-                className="w-full px-3 py-2.5 rounded-lg border text-sm outline-none resize-none transition-all"
+                className="w-full px-3 py-2.5 rounded-lg border text-sm outline-none resize-none transition-all opacity-80 cursor-not-allowed bg-muted/20"
                 style={{
-                  borderColor: errors.description ? colors.error : colors.border,
-                  backgroundColor: "var(--input-background, transparent)",
+                  borderColor: colors.border,
                   color: colors.textPrimary,
                 }}
               />
-              {errors.description && <p className="text-xs text-red-500 mt-1">{errors.description}</p>}
             </div>
 
-            <SelectField
+            <InputField
               label="Dificultad"
               value={form.difficulty}
-              onChange={(v) => setForm((p) => ({ ...p, difficulty: v }))}
-              options={["Básico", "Intermedio", "Avanzado"].map((v) => ({ label: v, value: v }))}
+              readOnly
+              className="opacity-80 cursor-not-allowed"
             />
             <InputField
               label="Duración (minutos)"
               type="number"
               value={form.duration}
-              onChange={(v) => setForm((p) => ({ ...p, duration: v }))}
-              required
-              error={errors.duration}
+              readOnly
+              className="opacity-80 cursor-not-allowed"
             />
             <div>
               <label
@@ -369,27 +347,15 @@ export function SimulationDetail() {
                   v{form.version ? form.version.replace(/^[vV]/, "") : "1.0"}
                 </span>
                 <span className="text-xs text-slate-500 font-normal">
-                  {isNew ? "(Versión inicial)" : "(Versión actual publicada)"}
+                  (Versión actual SafeMiningVR)
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
-                ℹ️ <strong>Versionado automático:</strong> Cambios mayores (escena o métricas agregadas/removidas) incrementan a +1.0. Cambios menores (textos o pesos) incrementan +0.1. Los empleados que ya rindieron conservan sus resultados intactos.
-              </p>
             </div>
             <InputField
               label="ID de Escena Unity"
               value={form.sceneId}
-              onChange={(v) => setForm((p) => ({ ...p, sceneId: v }))}
-              placeholder="unity_scene_id"
-              required
-              error={errors.sceneId}
-            />
-          </div>
-          <div className="mt-5">
-            <Toggle
-              label="Simulación activa"
-              checked={form.status}
-              onChange={(v) => setForm((p) => ({ ...p, status: v }))}
+              readOnly
+              className="opacity-80 cursor-not-allowed"
             />
           </div>
         </Card>
@@ -400,7 +366,7 @@ export function SimulationDetail() {
             <div>
               <SectionLabel>Niveles de Evaluación</SectionLabel>
               <p className="text-xs -mt-2" style={{ color: colors.textSecondary }}>
-                Define los niveles ponderados de la simulación. La suma de los pesos debe ser exactamente 100%.
+                Personaliza los pesos ponderados de cada nivel. La suma de los pesos debe ser exactamente 100%.
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -414,16 +380,13 @@ export function SimulationDetail() {
                 <Percent size={13} />
                 Total: {totalWeight}% {weightOk ? "(Correcto)" : "(Debe ser 100%)"}
               </span>
-              <OutlinedBtn onClick={addMetric}>
-                <Plus size={14} className="mr-1" /> Agregar Nivel
-              </OutlinedBtn>
             </div>
           </div>
 
           {metrics.length === 0 ? (
             <div className="text-center py-6 border border-dashed rounded-xl" style={{ borderColor: colors.border }}>
               <p className="text-sm" style={{ color: colors.textSecondary }}>
-                No hay niveles configurados. Haz clic en "Agregar Nivel" para definir los criterios de evaluación.
+                No hay niveles configurados en la simulación.
               </p>
             </div>
           ) : (
@@ -442,12 +405,10 @@ export function SimulationDetail() {
                       <input
                         type="text"
                         value={metric.name}
-                        placeholder="Ej. Tiempo de respuesta"
-                        onChange={(e) => updateMetric(metric.id, "name", e.target.value)}
-                        className="w-full px-3 py-1.5 rounded-lg border text-sm outline-none"
+                        readOnly
+                        className="w-full px-3 py-1.5 rounded-lg border text-sm outline-none opacity-80 cursor-not-allowed bg-muted/20"
                         style={{
                           borderColor: colors.border,
-                          backgroundColor: "var(--input-background, transparent)",
                           color: colors.textPrimary,
                         }}
                       />
@@ -459,19 +420,17 @@ export function SimulationDetail() {
                       <input
                         type="text"
                         value={metric.description}
-                        placeholder="Criterio de evaluación..."
-                        onChange={(e) => updateMetric(metric.id, "description", e.target.value)}
-                        className="w-full px-3 py-1.5 rounded-lg border text-sm outline-none"
+                        readOnly
+                        className="w-full px-3 py-1.5 rounded-lg border text-sm outline-none opacity-80 cursor-not-allowed bg-muted/20"
                         style={{
                           borderColor: colors.border,
-                          backgroundColor: "var(--input-background, transparent)",
                           color: colors.textPrimary,
                         }}
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium mb-1" style={{ color: colors.textSecondary }}>
-                        Peso (%)
+                      <label className="block text-xs font-semibold mb-1 text-blue-600 dark:text-blue-400">
+                        Peso editable (%)
                       </label>
                       <input
                         type="number"
@@ -479,16 +438,15 @@ export function SimulationDetail() {
                         max="100"
                         value={metric.weight}
                         onChange={(e) => updateMetric(metric.id, "weight", e.target.value)}
-                        className="w-full px-3 py-1.5 rounded-lg border text-sm outline-none"
+                        className="w-full px-3 py-1.5 rounded-lg border-2 border-blue-500/50 text-sm outline-none font-bold focus:border-blue-600"
                         style={{
-                          borderColor: colors.border,
                           backgroundColor: "var(--input-background, transparent)",
                           color: colors.textPrimary,
                         }}
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium mb-1" style={{ color: colors.textSecondary }}>
+                      <label className="block text-xs font-semibold mb-1 text-emerald-600 dark:text-emerald-400">
                         Umbral Mín. (%)
                       </label>
                       <input
@@ -497,56 +455,49 @@ export function SimulationDetail() {
                         max="100"
                         value={metric.threshold}
                         onChange={(e) => updateMetric(metric.id, "threshold", e.target.value)}
-                        className="w-full px-3 py-1.5 rounded-lg border text-sm outline-none"
+                        className="w-full px-3 py-1.5 rounded-lg border-2 border-emerald-500/50 text-sm outline-none font-bold focus:border-emerald-600"
                         style={{
-                          borderColor: colors.border,
                           backgroundColor: "var(--input-background, transparent)",
                           color: colors.textPrimary,
                         }}
                       />
                     </div>
                   </div>
-                  <button
-                    onClick={() => removeMetric(metric.id)}
-                    className="p-2 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors self-end md:self-center"
-                    title="Eliminar métrica"
-                  >
-                    <Trash2 size={16} />
-                  </button>
                 </div>
               ))}
             </div>
           )}
         </Card>
 
-        {/* Asignación a Empresas (CA10, CA11, CA12, CA13) */}
-        <Card>
-          <div className="flex items-center justify-between mb-4">
-            <SectionLabel>Asignación a Empresas</SectionLabel>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={selectAll}
-                className="text-xs font-semibold px-2 py-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-                style={{ color: colors.primary }}
-              >
-                Seleccionar todas
-              </button>
-              <span className="text-gray-300 dark:text-gray-600">|</span>
-              <button
-                onClick={deselectAll}
-                className="text-xs font-semibold px-2 py-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-                style={{ color: colors.textSecondary }}
-              >
-                Desmarcar todas
-              </button>
+        {/* Asignación a Empresas (Solo Administrador) */}
+        {isAdmin && (
+          <Card>
+            <div className="flex items-center justify-between mb-4">
+              <SectionLabel>Asignación a Empresas</SectionLabel>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={selectAll}
+                  className="text-xs font-semibold px-2 py-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                  style={{ color: colors.primary }}
+                >
+                  Seleccionar todas
+                </button>
+                <span className="text-gray-300 dark:text-gray-600">|</span>
+                <button
+                  onClick={deselectAll}
+                  className="text-xs font-semibold px-2 py-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                  style={{ color: colors.textSecondary }}
+                >
+                  Desmarcar todas
+                </button>
+              </div>
             </div>
-          </div>
 
-          {companies.length === 0 ? (
-            <p className="text-sm py-4" style={{ color: colors.textSecondary }}>
-              No hay empresas registradas en el sistema.
-            </p>
-          ) : (
+            {companies.length === 0 ? (
+              <p className="text-sm py-4" style={{ color: colors.textSecondary }}>
+                No hay empresas registradas en el sistema.
+              </p>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
               {companies.map((company) => {
                 const isSelected = selectedCompanies.includes(company.id);
@@ -603,6 +554,7 @@ export function SimulationDetail() {
             </p>
           </div>
         </Card>
+        )}
       </div>
     </div>
   );
