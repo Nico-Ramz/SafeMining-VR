@@ -41,7 +41,11 @@ export const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const data = await GlobalConfigService.getPublicBranding();
       if (data && data.nombrePlataforma) {
         setBranding(data);
-        localStorage.setItem("platform_branding", JSON.stringify(data));
+        try {
+          localStorage.setItem("platform_branding", JSON.stringify(data));
+        } catch (storageErr) {
+          console.warn("No se pudo cachear platform_branding en localStorage (posible límite de cuota)", storageErr);
+        }
       }
     } catch (err) {
       // Si falla o la red no responde, mantiene el cache o fallback por defecto
@@ -58,7 +62,11 @@ export const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const updateBrandingState = useCallback((updated: Partial<PublicBrandingDto>) => {
     setBranding((prev) => {
       const next = { ...prev, ...updated };
-      localStorage.setItem("platform_branding", JSON.stringify(next));
+      try {
+        localStorage.setItem("platform_branding", JSON.stringify(next));
+      } catch (storageErr) {
+        console.warn("No se pudo cachear platform_branding en localStorage", storageErr);
+      }
       return next;
     });
   }, []);

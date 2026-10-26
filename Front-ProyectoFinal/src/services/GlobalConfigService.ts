@@ -28,7 +28,7 @@ export const GlobalConfigService = {
     return apiService.put<GlobalConfigDto>('/admin/global-config', data);
   },
   getPublicBranding: async (): Promise<PublicBrandingDto> => {
-    return apiService.get<PublicBrandingDto>('/public/branding');
+    return apiService.get<PublicBrandingDto>(`/public/branding?t=${Date.now()}`, false);
   },
   testEmail: async (params: { email?: string; senderEmail?: string; mailPassword?: string }): Promise<{ message: string }> => {
     return apiService.post<{ message: string }>('/admin/global-config/test-email', params);

@@ -197,6 +197,11 @@ export function GlobalConfig() {
     });
   };
 
+  const isGeneralDirty =
+    generalForm.nombrePlataforma !== savedGeneralSnapshot.nombrePlataforma ||
+    generalForm.razonSocialEmisor !== savedGeneralSnapshot.razonSocialEmisor ||
+    generalForm.logoUrl !== savedGeneralSnapshot.logoUrl;
+
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -219,9 +224,11 @@ export function GlobalConfig() {
         logoUrl: base64
       }));
       addToLogoHistory(base64, file.name);
-      notify.success("Logotipo cargado y guardado en tu galería");
+      setIsGeneralUnlocked(true);
+      notify.success("Logotipo cargado en vista previa. Haz clic en 'Guardar Ajustes Institucionales' para aplicar los cambios.");
     };
     reader.readAsDataURL(file);
+    e.target.value = "";
   };
 
   const handleRemoveLogo = () => {
@@ -229,7 +236,8 @@ export function GlobalConfig() {
       ...prev,
       logoUrl: ""
     }));
-    notify.info("Se ha quitado el logotipo (usando emblema predeterminado)");
+    setIsGeneralUnlocked(true);
+    notify.info("Se seleccionó el emblema oficial predeterminado. Haz clic en 'Guardar Ajustes Institucionales' para aplicar el cambio.");
   };
 
   const handleSelectHistoricalLogo = (url: string) => {
@@ -237,7 +245,8 @@ export function GlobalConfig() {
       ...prev,
       logoUrl: url
     }));
-    notify.success("Logotipo recuperado de la galería");
+    setIsGeneralUnlocked(true);
+    notify.info("Logotipo seleccionado de la galería. Haz clic en 'Guardar Ajustes Institucionales' para aplicar los cambios.");
   };
 
   const handleDeleteHistoricalLogo = (id: string, e: React.MouseEvent) => {
@@ -300,14 +309,13 @@ export function GlobalConfig() {
         logoUrl: updated.logoUrl || ""
       });
 
-      // Actualizar branding global
+      // Actualizar branding global de inmediato con los datos confirmados del servidor
       updateBrandingState({
-        nombrePlataforma: updated.nombrePlataforma,
-        razonSocialEmisor: updated.razonSocialEmisor,
-        correoContacto: updated.correoContacto,
-        logoUrl: updated.logoUrl
+        nombrePlataforma: updated.nombrePlataforma || generalForm.nombrePlataforma,
+        razonSocialEmisor: updated.razonSocialEmisor || generalForm.razonSocialEmisor,
+        correoContacto: updated.correoContacto || generalForm.correoContacto,
+        logoUrl: updated.logoUrl !== undefined ? updated.logoUrl : generalForm.logoUrl
       });
-      await refreshBranding();
 
       setIsGeneralUnlocked(false);
       notify.success("Datos institucionales guardados correctamente. Modo protegido activado.");
@@ -644,13 +652,21 @@ export function GlobalConfig() {
                         </div>
                         <div className="flex-1 text-center sm:text-left">
                           <div className="flex items-center justify-center sm:justify-start gap-2">
-                            <p className="text-xs font-bold text-gray-900 dark:text-white">Logotipo Personalizado Activo</p>
-                            <span className="text-[10px] bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 font-semibold px-2 py-0.5 rounded-full">
-                              En uso
-                            </span>
+                            <p className="text-xs font-bold text-gray-900 dark:text-white">Logotipo Personalizado</p>
+                            {generalForm.logoUrl !== savedGeneralSnapshot.logoUrl ? (
+                              <span className="text-[10px] bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 font-semibold px-2 py-0.5 rounded-full flex items-center gap-1">
+                                <AlertTriangle className="w-3 h-3" /> Pendiente de guardar
+                              </span>
+                            ) : (
+                              <span className="text-[10px] bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 font-semibold px-2 py-0.5 rounded-full">
+                                En uso en el sistema
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                            Se proyectará en la barra lateral, correos electrónicos y certificados emitidos.
+                            {generalForm.logoUrl !== savedGeneralSnapshot.logoUrl
+                              ? "Cambio precargado en vista previa. Debes guardar los ajustes para aplicarlo en todo el sistema."
+                              : "Se proyecta en la barra lateral, correos electrónicos y certificados emitidos."}
                           </p>
                         </div>
                         <div className="flex gap-2 shrink-0">
@@ -687,9 +703,15 @@ export function GlobalConfig() {
                               <p className="text-xs font-bold text-gray-900 dark:text-white">
                                 Emblema Oficial Predeterminado (SafeMining VR)
                               </p>
-                              <span className="text-[10px] bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300 font-semibold px-2 py-0.5 rounded-full">
-                                Activo por defecto
-                              </span>
+                              {generalForm.logoUrl !== savedGeneralSnapshot.logoUrl ? (
+                                <span className="text-[10px] bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 font-semibold px-2 py-0.5 rounded-full flex items-center gap-1">
+                                  <AlertTriangle className="w-3 h-3" /> Pendiente de guardar
+                                </span>
+                              ) : (
+                                <span className="text-[10px] bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300 font-semibold px-2 py-0.5 rounded-full">
+                                  Activo por defecto
+                                </span>
+                              )}
                             </div>
                             <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                               Es la identidad nativa del sistema con el icono minero. Nunca se perderá.
@@ -749,7 +771,8 @@ export function GlobalConfig() {
                           </span>
                           {!generalForm.logoUrl ? (
                             <span className="mt-1 inline-flex items-center gap-0.5 text-[10px] font-bold text-blue-600 dark:text-blue-400">
-                              <Check className="w-3 h-3" /> En uso
+                              <Check className="w-3 h-3" />
+                              {savedGeneralSnapshot.logoUrl === "" ? "En uso" : "Seleccionado"}
                             </span>
                           ) : (
                             <span className="mt-1 text-[10px] text-gray-500 group-hover:text-blue-600 dark:group-hover:text-blue-400 font-medium">
@@ -761,6 +784,7 @@ export function GlobalConfig() {
                         {/* Logos del Historial */}
                         {logoHistory.map((item) => {
                           const isCurrent = generalForm.logoUrl === item.url;
+                          const isSavedInSystem = savedGeneralSnapshot.logoUrl === item.url;
                           return (
                             <div
                               key={item.id}
@@ -782,8 +806,10 @@ export function GlobalConfig() {
                               </span>
 
                               {isCurrent ? (
-                                <span className="mt-1 inline-flex items-center gap-0.5 text-[10px] font-bold text-blue-600 dark:text-blue-400">
-                                  <Check className="w-3 h-3" /> En uso
+                                <span className={`mt-1 inline-flex items-center gap-0.5 text-[10px] font-bold ${
+                                  isSavedInSystem ? "text-blue-600 dark:text-blue-400" : "text-amber-600 dark:text-amber-400"
+                                }`}>
+                                  <Check className="w-3 h-3" /> {isSavedInSystem ? "En uso" : "Seleccionado"}
                                 </span>
                               ) : (
                                 <span className="mt-1 text-[10px] text-gray-500 group-hover:text-blue-600 dark:group-hover:text-blue-400 font-medium">
@@ -825,9 +851,9 @@ export function GlobalConfig() {
                       </div>
                     ) : (
                       <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-                        <span className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1.5 font-medium">
+                        <span className={`text-xs flex items-center gap-1.5 font-medium ${isGeneralDirty ? "text-amber-600 dark:text-amber-400 font-semibold" : "text-gray-500 dark:text-gray-400"}`}>
                           <AlertTriangle className="w-3.5 h-3.5" />
-                          Modo edición habilitado
+                          {isGeneralDirty ? "Tienes cambios pendientes sin guardar" : "Modo edición habilitado"}
                         </span>
                         <div className="flex items-center gap-2.5">
                           <button
@@ -841,7 +867,9 @@ export function GlobalConfig() {
                           <button
                             type="submit"
                             disabled={savingGeneral}
-                            className="inline-flex items-center gap-2 px-5 py-2 border border-transparent text-xs font-semibold rounded-lg shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 transition-colors cursor-pointer"
+                            className={`inline-flex items-center gap-2 px-5 py-2 border border-transparent text-xs font-semibold rounded-lg shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 transition-all cursor-pointer ${
+                              isGeneralDirty ? "ring-2 ring-blue-500 ring-offset-2 shadow-md font-bold" : ""
+                            }`}
                           >
                             <Save className="w-3.5 h-3.5" />
                             {savingGeneral ? "Guardando..." : "Guardar Ajustes Institucionales"}
