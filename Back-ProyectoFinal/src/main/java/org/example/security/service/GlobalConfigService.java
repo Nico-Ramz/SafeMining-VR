@@ -1,20 +1,27 @@
 package org.example.security.service;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.example.security.dto.GlobalConfigDto;
 import org.example.security.entity.GlobalConfig;
 import org.example.security.repository.GlobalConfigRepository;
 import org.example.security.dto.PublicBrandingDto;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class GlobalConfigService {
 
     private final GlobalConfigRepository globalConfigRepository;
+
+    @Autowired(required = false)
+    private CacheManager cacheManager;
 
     @Transactional
     @Cacheable(value = "globalConfig")
@@ -34,6 +41,7 @@ public class GlobalConfigService {
                         return globalConfigRepository.saveAndFlush(defaultConfig);
                     });
         } catch (Exception e) {
+            log.error("Error al recuperar la configuracion global desde la base de datos: {}", e.getMessage(), e);
             return GlobalConfig.builder()
                     .jwtDurationMinutes(1440)
                     .maxLoginAttempts(5)
@@ -105,6 +113,15 @@ public class GlobalConfigService {
         }
         
         GlobalConfig saved = globalConfigRepository.saveAndFlush(config);
+        
+        if (cacheManager != null && cacheManager.getCache("globalConfig") != null) {
+            try {
+                cacheManager.getCache("globalConfig").clear();
+            } catch (Exception e) {
+                log.warn("No se pudo limpiar la cache globalConfig explicitamente: {}", e.getMessage());
+            }
+        }
+
         return toDto(saved);
     }
 }

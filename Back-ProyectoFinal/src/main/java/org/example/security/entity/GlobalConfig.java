@@ -1,7 +1,6 @@
 package org.example.security.entity;
 
 import jakarta.persistence.*;
-import org.example.entity.BaseTenantEntity;
 import org.hibernate.envers.Audited;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -15,7 +14,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class GlobalConfig extends BaseTenantEntity {
+public class GlobalConfig {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -41,8 +41,11 @@ public class GlobalConfigController {
         String testTarget = body != null ? body.get("email") : null;
         String senderEmail = body != null ? body.get("senderEmail") : null;
         String mailPassword = body != null ? body.get("mailPassword") : null;
+        String platformName = body != null ? (body.get("nombrePlataforma") != null ? body.get("nombrePlataforma") : body.get("platformName")) : null;
+        String issuerName = body != null ? (body.get("razonSocialEmisor") != null ? body.get("razonSocialEmisor") : body.get("issuerName")) : null;
+        String logoUrl = body != null ? body.get("logoUrl") : null;
         try {
-            emailService.sendTestEmail(testTarget, senderEmail, mailPassword);
+            emailService.sendTestEmail(testTarget, senderEmail, mailPassword, platformName, issuerName, logoUrl);
             return ResponseEntity.ok(java.util.Map.of("message", "Correo de prueba enviado exitosamente."));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(java.util.Map.of("error", e.getMessage() != null ? e.getMessage() : "Error al conectar o enviar con el servidor SMTP."));

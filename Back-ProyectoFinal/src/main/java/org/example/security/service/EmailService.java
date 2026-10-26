@@ -84,11 +84,14 @@ public class EmailService {
         if (logoUrl != null && !logoUrl.isBlank()) {
             return "<div style=\"margin-bottom: 15px;\"><img src=\"" + logoUrl + "\" alt=\"" + platformName + "\" style=\"max-height: 52px; max-width: 200px; object-fit: contain; border-radius: 8px;\" /></div>";
         }
+        String initial = (platformName != null && !platformName.isBlank()) 
+                ? (platformName.trim().length() >= 2 ? platformName.trim().substring(0, 2).toUpperCase() : platformName.trim().substring(0, 1).toUpperCase())
+                : "VR";
         return """
-            <div style="display: inline-flex; align-items: center; justify-content: center; background-color: #F97316; width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 8px 16px rgba(249,115,22,0.3); margin-bottom: 15px;">
-                <span style="font-size: 28px; color: white;">⛏</span>
+            <div style="display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%); width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 8px 16px rgba(37,99,235,0.3); margin-bottom: 15px;">
+                <span style="font-size: 22px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.5px;">%s</span>
             </div>
-            """;
+            """.formatted(initial);
     }
 
     private JavaMailSender getEffectiveMailSender(GlobalConfig cfg) {
@@ -341,10 +344,15 @@ public class EmailService {
     // MÉTODO 4: Envío de prueba para verificar configuración SMTP
     // ----------------------------------------------------
     public void sendTestEmail(String targetEmail) {
-        sendTestEmail(targetEmail, null, null);
+        sendTestEmail(targetEmail, null, null, null, null, null);
     }
 
     public void sendTestEmail(String targetEmail, String overrideSenderEmail, String overridePassword) {
+        sendTestEmail(targetEmail, overrideSenderEmail, overridePassword, null, null, null);
+    }
+
+    public void sendTestEmail(String targetEmail, String overrideSenderEmail, String overridePassword,
+                              String overridePlatformName, String overrideIssuerName, String overrideLogoUrl) {
         GlobalConfig cfg = null;
         String platformName = "SafeMining VR";
         String issuerName = "SafeMining Corp.";
@@ -361,6 +369,16 @@ public class EmailService {
                     logoUrl = cfg.getLogoUrl();
                 }
             } catch (Exception ignored) {}
+        }
+
+        if (overridePlatformName != null && !overridePlatformName.isBlank()) {
+            platformName = overridePlatformName.trim();
+        }
+        if (overrideIssuerName != null && !overrideIssuerName.isBlank()) {
+            issuerName = overrideIssuerName.trim();
+        }
+        if (overrideLogoUrl != null) {
+            logoUrl = overrideLogoUrl.trim().isEmpty() ? null : overrideLogoUrl.trim();
         }
 
         String effectiveSender = (overrideSenderEmail != null && !overrideSenderEmail.isBlank())

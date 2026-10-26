@@ -327,7 +327,11 @@ public class PlantillaCorreoService {
                             "  <li><strong>Calificación Final:</strong> {{notaFinal}}/100</li>\n" +
                             "  <li><strong>Fecha de Aprobación:</strong> {{fechaAprobacion}}</li>\n" +
                             "</ul>\n" +
-                            "<p>Tu <strong>Certificado Oficial</strong> se encuentra generado y disponible para su descarga en la sección <em>Mis Certificados</em>.</p>")
+                            "<p>Tu <strong>Certificado Oficial</strong> se encuentra generado y disponible para su descarga en la sección <em>Mis Certificados</em>.</p>\n" +
+                            "<div style=\"background-color: #F0FDF4; border-left: 4px solid #16A34A; padding: 14px 16px; margin: 20px 0; border-radius: 8px;\">\n" +
+                            "  <p style=\"color: #166534; margin: 0; font-weight: 700; font-size: 13px;\">🛡️ Consejo de validez y conservación:</p>\n" +
+                            "  <p style=\"color: #14532D; margin: 6px 0 0 0; font-size: 12px; line-height: 1.5;\">Descarga y conserva tu <strong>archivo PDF original</strong> para mantener la certificación criptográfica de integridad (Hash SHA-256). Si necesitas compartir tu diploma como imagen, captura de pantalla o impreso en papel, cualquier empleador o institución puede verificar su autenticidad escaneando el <strong>Código QR</strong> o consultando el código oficial impreso en el documento.</p>\n" +
+                            "</div>")
                     .variablesDisponibles("{{nombreEmpleado}}, {{nombrePrograma}}, {{empresa}}, {{notaFinal}}, {{fechaAprobacion}}, {{fechaFin}}, {{plataforma}}")
                     .fechaActualizacion(now)
                     .build();
