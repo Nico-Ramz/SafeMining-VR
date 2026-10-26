@@ -30,7 +30,14 @@ export const GlobalConfigService = {
   getPublicBranding: async (): Promise<PublicBrandingDto> => {
     return apiService.get<PublicBrandingDto>(`/public/branding?t=${Date.now()}`, false);
   },
-  testEmail: async (params: { email?: string; senderEmail?: string; mailPassword?: string }): Promise<{ message: string }> => {
+  testEmail: async (params: {
+    email?: string;
+    senderEmail?: string;
+    mailPassword?: string;
+    nombrePlataforma?: string;
+    razonSocialEmisor?: string;
+    logoUrl?: string;
+  }): Promise<{ message: string }> => {
     return apiService.post<{ message: string }>('/admin/global-config/test-email', params);
   }
 };

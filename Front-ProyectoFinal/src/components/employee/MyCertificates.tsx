@@ -159,8 +159,24 @@ export function MyCertificates() {
           subtitle="Completa y aprueba todos los elementos obligatorios de un programa de entrenamiento para obtener tu primer certificado de logro."
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {certificates.map((cert) => {
+        <div className="space-y-5">
+          {/* Banner Informativo sobre validez y verificación */}
+          <div className="p-4 rounded-xl border border-blue-200 bg-blue-50/70 dark:bg-blue-950/20 dark:border-blue-900/50 flex items-start gap-3.5 shadow-xs">
+            <div className="p-2 rounded-lg bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300 shrink-0 mt-0.5">
+              <ShieldCheck size={18} />
+            </div>
+            <div className="text-xs leading-relaxed text-blue-950 dark:text-blue-200">
+              <p className="font-semibold text-sm text-blue-900 dark:text-blue-100 mb-0.5">
+                Validez oficial y verificación de tus certificados
+              </p>
+              <p className="text-blue-800/90 dark:text-blue-300/90">
+                Para mantener la certificación criptográfica de integridad (Hash SHA-256), guarda y presenta siempre el <strong>archivo PDF original</strong> descargado. Si necesitas compartir tu diploma mediante <strong>captura de pantalla, imagen o copia impresa</strong>, cualquier persona o empleador puede autenticarlo al instante escaneando el <strong>Código QR</strong> o ingresando el código único en nuestro portal público de validación.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {certificates.map((cert) => {
             const isDownloading = downloadingId === cert.idCapacitadoPrograma;
             return (
               <div
@@ -289,6 +305,7 @@ export function MyCertificates() {
               </div>
             );
           })}
+          </div>
         </div>
       )}
     </div>

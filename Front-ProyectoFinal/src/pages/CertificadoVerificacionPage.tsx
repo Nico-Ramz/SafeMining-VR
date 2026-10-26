@@ -269,6 +269,17 @@ export function CertificadoVerificacionPage() {
                 </label>
               </div>
 
+              {/* Aviso explicativo para capturas o impresiones */}
+              <div className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-900 text-xs leading-relaxed">
+                <AlertCircle size={16} className="text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold">¿Tienes una captura de pantalla, imagen o copia en papel?</span>
+                  <p className="mt-0.5 text-amber-800">
+                    El cotejo de archivo requiere el archivo PDF original emitido. Si posees una captura o fotografía, su estructura de bytes cambia; utiliza la pestaña <strong>"Buscar por Código"</strong> o escanea el <strong>Código QR</strong> del certificado para autenticarlo directamente con la base de datos oficial.
+                  </p>
+                </div>
+              </div>
+
               <div className="flex justify-end">
                 <button
                   onClick={handleValidarArchivo}

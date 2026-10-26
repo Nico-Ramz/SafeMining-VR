@@ -405,7 +405,10 @@ export function GlobalConfig() {
       const res = await GlobalConfigService.testEmail({
         email: target,
         senderEmail: generalForm.correoContacto.trim(),
-        mailPassword: generalForm.mailPassword.trim() ? generalForm.mailPassword.trim() : undefined
+        mailPassword: generalForm.mailPassword.trim() ? generalForm.mailPassword.trim() : undefined,
+        nombrePlataforma: generalForm.nombrePlataforma.trim() || undefined,
+        razonSocialEmisor: generalForm.razonSocialEmisor.trim() || undefined,
+        logoUrl: generalForm.logoUrl || undefined
       });
       notify.success(res.message || "¡Conexión y envío exitoso! Ya puedes guardar los cambios.");
       setTestEmailModalOpen(false);
