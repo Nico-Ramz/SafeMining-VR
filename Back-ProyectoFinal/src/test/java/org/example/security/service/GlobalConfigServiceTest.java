@@ -76,7 +76,7 @@ class GlobalConfigServiceTest {
     @DisplayName("updateConfig actualiza tanto ajustes de seguridad como datos institucionales")
     void updateConfig_actualizaCorrectamente() {
         when(globalConfigRepository.findAll()).thenReturn(List.of(sampleConfig));
-        when(globalConfigRepository.save(any(GlobalConfig.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(globalConfigRepository.saveAndFlush(any(GlobalConfig.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         GlobalConfigDto updateDto = new GlobalConfigDto();
         updateDto.setNombrePlataforma("GeoTraining VR");
@@ -94,6 +94,6 @@ class GlobalConfigServiceTest {
         assertThat(result.getCorreoContacto()).isEqualTo("soporte@geomining.com");
         assertThat(result.getLogoUrl()).isEqualTo("data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==");
         assertThat(result.getJwtDurationMinutes()).isEqualTo(720);
-        verify(globalConfigRepository).save(any(GlobalConfig.class));
+        verify(globalConfigRepository).saveAndFlush(any(GlobalConfig.class));
     }
 }

@@ -20,8 +20,8 @@ public class GlobalConfigService {
     @Cacheable(value = "globalConfig")
     public GlobalConfig getGlobalConfig() {
         try {
-            return globalConfigRepository.findAll().stream()
-                    .findFirst()
+            return globalConfigRepository.findTopByOrderByIdAsc()
+                    .or(() -> globalConfigRepository.findAll().stream().findFirst())
                     .orElseGet(() -> {
                         GlobalConfig defaultConfig = GlobalConfig.builder()
                                 .jwtDurationMinutes(1440)
@@ -31,7 +31,7 @@ public class GlobalConfigService {
                                 .razonSocialEmisor("SafeMining Corp.")
                                 .correoContacto("admin@safemining.com")
                                 .build();
-                        return globalConfigRepository.save(defaultConfig);
+                        return globalConfigRepository.saveAndFlush(defaultConfig);
                     });
         } catch (Exception e) {
             return GlobalConfig.builder()
@@ -104,7 +104,7 @@ public class GlobalConfigService {
             config.setLogoUrl(dto.getLogoUrl().trim());
         }
         
-        GlobalConfig saved = globalConfigRepository.save(config);
+        GlobalConfig saved = globalConfigRepository.saveAndFlush(config);
         return toDto(saved);
     }
 }

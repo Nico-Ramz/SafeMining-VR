@@ -3,6 +3,7 @@ package org.example.security.controller;
 import lombok.RequiredArgsConstructor;
 import org.example.security.dto.PublicBrandingDto;
 import org.example.security.service.GlobalConfigService;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,6 +18,8 @@ public class PublicBrandingController {
 
     @GetMapping
     public ResponseEntity<PublicBrandingDto> getBranding() {
-        return ResponseEntity.ok(globalConfigService.getPublicBranding());
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore().mustRevalidate())
+                .body(globalConfigService.getPublicBranding());
     }
 }
