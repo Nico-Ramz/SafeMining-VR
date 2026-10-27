@@ -243,6 +243,50 @@ class ReportesServiceTest {
         assertEquals(2, prog.getTotalModulos());
     }
 
+    @Test
+    @DisplayName("Reporte Empleados: Filtros de texto, estado y fechas aplicados en consulta directa")
+    void testObtenerReporteEmpleados_ConFiltros() {
+        List authorities = List.of(new SimpleGrantedAuthority("ROLE_COMPANY"));
+        when(authentication.getAuthorities()).thenReturn(authorities);
+        when(authentication.getName()).thenReturn("admin@minerasj.com");
+
+        when(entityManager.createQuery(anyString(), eq(CapacitadoPrograma.class))).thenReturn(typedQueryCapProg);
+        when(typedQueryCapProg.getResultList()).thenReturn(List.of(testCapacitadoPrograma));
+
+        // 1. Filtrar con un término que no coincide
+        List<ReporteEmpleadoDTO> resultadoVacio = reportesService.obtenerReporteEmpleados(
+                "NoExiste", null, null, null, authentication);
+        assertTrue(resultadoVacio.isEmpty());
+
+        // 2. Filtrar con término que coincide con el nombre
+        List<ReporteEmpleadoDTO> resultadoCoincide = reportesService.obtenerReporteEmpleados(
+                "Carlos", "EN_PROGRESO", LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31), authentication);
+        assertEquals(1, resultadoCoincide.size());
+        assertEquals("Carlos Gonzalez", resultadoCoincide.get(0).getNombreCompleto());
+    }
+
+    @Test
+    @DisplayName("Reporte Programas: Filtros de texto y fechas aplicados en consulta")
+    void testObtenerReporteProgramas_ConFiltros() {
+        List authorities = List.of(new SimpleGrantedAuthority("ROLE_COMPANY"));
+        when(authentication.getAuthorities()).thenReturn(authorities);
+        when(authentication.getName()).thenReturn("admin@minerasj.com");
+
+        when(entityManager.createQuery(anyString(), eq(Programa.class))).thenReturn(typedQueryProg);
+        when(typedQueryProg.getResultList()).thenReturn(List.of(testPrograma));
+
+        // 1. Filtrar con término que no coincide
+        List<ReporteProgramaDTO> vacio = reportesService.obtenerReporteProgramas(
+                "Inexistente", null, null, null, authentication);
+        assertTrue(vacio.isEmpty());
+
+        // 2. Filtrar con término que coincide
+        List<ReporteProgramaDTO> coincide = reportesService.obtenerReporteProgramas(
+                "Túneles", null, null, null, authentication);
+        assertEquals(1, coincide.size());
+        assertEquals("Seguridad en Túneles", coincide.get(0).getNombrePrograma());
+    }
+
     // =========================================================================
     // 3. REPORTE GLOBAL (SYSADMIN)
     // =========================================================================

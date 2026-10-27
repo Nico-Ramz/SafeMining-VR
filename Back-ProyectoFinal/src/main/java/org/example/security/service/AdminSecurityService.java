@@ -162,6 +162,7 @@ public class AdminSecurityService {
             }
         }
 
+        user.setFechaModificacion(LocalDateTime.now());
         userRepository.save(user);
     }
 

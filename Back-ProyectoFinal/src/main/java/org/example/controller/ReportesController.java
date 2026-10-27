@@ -36,18 +36,31 @@ public class ReportesController {
 
     @GetMapping("/empleados")
     @Operation(summary = "Obtener reporte de desempeño por empleado")
-    public ResponseEntity<List<ReporteEmpleadoDTO>> obtenerReporteEmpleados(Authentication authentication) {
-        log.info("REST: Obteniendo reporte de empleados");
-        return ResponseEntity.ok(reportesService.obtenerReporteEmpleados(authentication));
+    public ResponseEntity<List<ReporteEmpleadoDTO>> obtenerReporteEmpleados(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String estado,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
+            Authentication authentication) {
+        validarRangoFechas(fechaInicio, fechaFin);
+        log.info("REST: Obteniendo reporte de empleados. Filtros: search={}, estado={}, fechaInicio={}, fechaFin={}",
+                search, estado, fechaInicio, fechaFin);
+        return ResponseEntity.ok(reportesService.obtenerReporteEmpleados(search, estado, fechaInicio, fechaFin, authentication));
     }
 
     @GetMapping("/empleados/export")
     @Operation(summary = "Exportar reporte de desempeño por empleado (CSV o PDF)")
     public ResponseEntity<byte[]> exportarReporteEmpleados(
             @RequestParam(defaultValue = "pdf") String format,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String estado,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
             Authentication authentication) {
-        log.info("REST: Exportando reporte de empleados en formato: {}", format);
-        byte[] fileBytes = reportesService.exportarReporteEmpleados(format, authentication);
+        validarRangoFechas(fechaInicio, fechaFin);
+        log.info("REST: Exportando reporte de empleados en formato: {}. Filtros: search={}, estado={}, fechaInicio={}, fechaFin={}",
+                format, search, estado, fechaInicio, fechaFin);
+        byte[] fileBytes = reportesService.exportarReporteEmpleados(format, search, estado, fechaInicio, fechaFin, authentication);
         return buildFileResponse(fileBytes, "reporte_empleados", format);
     }
 
@@ -57,18 +70,31 @@ public class ReportesController {
 
     @GetMapping("/programas")
     @Operation(summary = "Obtener reporte consolidado por programa de capacitación")
-    public ResponseEntity<List<ReporteProgramaDTO>> obtenerReporteProgramas(Authentication authentication) {
-        log.info("REST: Obteniendo reporte consolidado de programas");
-        return ResponseEntity.ok(reportesService.obtenerReporteProgramas(authentication));
+    public ResponseEntity<List<ReporteProgramaDTO>> obtenerReporteProgramas(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String estado,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
+            Authentication authentication) {
+        validarRangoFechas(fechaInicio, fechaFin);
+        log.info("REST: Obteniendo reporte consolidado de programas. Filtros: search={}, estado={}, fechaInicio={}, fechaFin={}",
+                search, estado, fechaInicio, fechaFin);
+        return ResponseEntity.ok(reportesService.obtenerReporteProgramas(search, estado, fechaInicio, fechaFin, authentication));
     }
 
     @GetMapping("/programas/export")
     @Operation(summary = "Exportar reporte consolidado por programa (CSV o PDF)")
     public ResponseEntity<byte[]> exportarReporteProgramas(
             @RequestParam(defaultValue = "pdf") String format,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String estado,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
             Authentication authentication) {
-        log.info("REST: Exportando reporte de programas en formato: {}", format);
-        byte[] fileBytes = reportesService.exportarReporteProgramas(format, authentication);
+        validarRangoFechas(fechaInicio, fechaFin);
+        log.info("REST: Exportando reporte de programas en formato: {}. Filtros: search={}, estado={}, fechaInicio={}, fechaFin={}",
+                format, search, estado, fechaInicio, fechaFin);
+        byte[] fileBytes = reportesService.exportarReporteProgramas(format, search, estado, fechaInicio, fechaFin, authentication);
         return buildFileResponse(fileBytes, "reporte_programas", format);
     }
 

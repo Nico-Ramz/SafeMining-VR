@@ -44,8 +44,16 @@ public class ReportesService {
 
     @Transactional(readOnly = true)
     public List<ReporteEmpleadoDTO> obtenerReporteEmpleados(Authentication authentication) {
-        log.info("Obteniendo reporte de desempeño de empleados para usuario: {}",
-                authentication != null ? authentication.getName() : "anónimo");
+        return obtenerReporteEmpleados(null, null, null, null, authentication);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReporteEmpleadoDTO> obtenerReporteEmpleados(String search, String estado, LocalDate fechaInicio, LocalDate fechaFin, Authentication authentication) {
+        if (fechaInicio != null && fechaFin != null && fechaInicio.isAfter(fechaFin)) {
+            throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a la fecha 'hasta'");
+        }
+        log.info("Obteniendo reporte de desempeño de empleados para usuario: {}. Filtros: search={}, estado={}, fechaInicio={}, fechaFin={}",
+                authentication != null ? authentication.getName() : "anónimo", search, estado, fechaInicio, fechaFin);
 
         boolean isCoordinatorOnly = isCoordinatorOnly(authentication);
         Long coordinatorUserId = isCoordinatorOnly ? getAuthenticatedUserId(authentication) : null;
@@ -194,6 +202,39 @@ public class ReportesService {
                     .ultimaActividad(ultimaActividad)
                     .build();
 
+            // Aplicar filtros
+            if (search != null && !search.trim().isEmpty()) {
+                String term = search.trim().toLowerCase();
+                boolean match = (dto.getNombreCompleto() != null && dto.getNombreCompleto().toLowerCase().contains(term))
+                        || (dto.getEmail() != null && dto.getEmail().toLowerCase().contains(term))
+                        || (dto.getNombrePrograma() != null && dto.getNombrePrograma().toLowerCase().contains(term));
+                if (!match) continue;
+            }
+
+            if (estado != null && !estado.trim().isEmpty() && !"ALL".equalsIgnoreCase(estado.trim())) {
+                String statusFilterNorm = estado.trim();
+                String cod = (cp.getEstadoCapacitadoPrograma() != null && cp.getEstadoCapacitadoPrograma().getCodigoEstadoCP() != null)
+                        ? cp.getEstadoCapacitadoPrograma().getCodigoEstadoCP() : "";
+                String nom = (cp.getEstadoCapacitadoPrograma() != null && cp.getEstadoCapacitadoPrograma().getNombreEstadoCP() != null)
+                        ? cp.getEstadoCapacitadoPrograma().getNombreEstadoCP() : "";
+                if (!statusFilterNorm.equalsIgnoreCase(cod) && !statusFilterNorm.equalsIgnoreCase(nom) && !statusFilterNorm.equalsIgnoreCase(dto.getEstadoPrograma())) {
+                    continue;
+                }
+            }
+
+            if (fechaInicio != null || fechaFin != null) {
+                if (dto.getUltimaActividad() == null) {
+                    continue;
+                }
+                LocalDate actDate = dto.getUltimaActividad().toLocalDate();
+                if (fechaInicio != null && actDate.isBefore(fechaInicio)) {
+                    continue;
+                }
+                if (fechaFin != null && actDate.isAfter(fechaFin)) {
+                    continue;
+                }
+            }
+
             reportList.add(dto);
         }
 
@@ -202,7 +243,12 @@ public class ReportesService {
 
     @Transactional(readOnly = true)
     public byte[] exportarReporteEmpleados(String format, Authentication authentication) {
-        List<ReporteEmpleadoDTO> data = obtenerReporteEmpleados(authentication);
+        return exportarReporteEmpleados(format, null, null, null, null, authentication);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportarReporteEmpleados(String format, String search, String estado, LocalDate fechaInicio, LocalDate fechaFin, Authentication authentication) {
+        List<ReporteEmpleadoDTO> data = obtenerReporteEmpleados(search, estado, fechaInicio, fechaFin, authentication);
         if ("csv".equalsIgnoreCase(format)) {
             return exportacionService.exportarEmpleadosCsv(data);
         }
@@ -215,8 +261,16 @@ public class ReportesService {
 
     @Transactional(readOnly = true)
     public List<ReporteProgramaDTO> obtenerReporteProgramas(Authentication authentication) {
-        log.info("Obteniendo reporte consolidado de programas para usuario: {}",
-                authentication != null ? authentication.getName() : "anónimo");
+        return obtenerReporteProgramas(null, null, null, null, authentication);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReporteProgramaDTO> obtenerReporteProgramas(String search, String estado, LocalDate fechaInicio, LocalDate fechaFin, Authentication authentication) {
+        if (fechaInicio != null && fechaFin != null && fechaInicio.isAfter(fechaFin)) {
+            throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a la fecha 'hasta'");
+        }
+        log.info("Obteniendo reporte consolidado de programas para usuario: {}. Filtros: search={}, estado={}, fechaInicio={}, fechaFin={}",
+                authentication != null ? authentication.getName() : "anónimo", search, estado, fechaInicio, fechaFin);
 
         boolean isCoordinatorOnly = isCoordinatorOnly(authentication);
         Long coordinatorUserId = isCoordinatorOnly ? getAuthenticatedUserId(authentication) : null;
@@ -336,6 +390,34 @@ public class ReportesService {
                     .coordinadores(coordNames)
                     .build();
 
+            // Aplicar filtros
+            if (search != null && !search.trim().isEmpty()) {
+                String term = search.trim().toLowerCase();
+                boolean match = (dto.getNombrePrograma() != null && dto.getNombrePrograma().toLowerCase().contains(term))
+                        || (dto.getCoordinadores() != null && dto.getCoordinadores().toLowerCase().contains(term));
+                if (!match) continue;
+            }
+
+            if (estado != null && !estado.trim().isEmpty() && !"ALL".equalsIgnoreCase(estado.trim())) {
+                String statusFilterNorm = estado.trim();
+                String cod = (p.getEstadoPrograma() != null && p.getEstadoPrograma().getCodigoEstadoPrograma() != null)
+                        ? p.getEstadoPrograma().getCodigoEstadoPrograma() : "";
+                String nom = (p.getEstadoPrograma() != null && p.getEstadoPrograma().getNombreEstadoPrograma() != null)
+                        ? p.getEstadoPrograma().getNombreEstadoPrograma() : "";
+                if (!statusFilterNorm.equalsIgnoreCase(cod) && !statusFilterNorm.equalsIgnoreCase(nom) && !statusFilterNorm.equalsIgnoreCase(dto.getEstado())) {
+                    continue;
+                }
+            }
+
+            if (fechaInicio != null || fechaFin != null) {
+                if (fechaInicio != null && dto.getFechaFinEstimada() != null && dto.getFechaFinEstimada().isBefore(fechaInicio)) {
+                    continue;
+                }
+                if (fechaFin != null && dto.getFechaInicio() != null && dto.getFechaInicio().isAfter(fechaFin)) {
+                    continue;
+                }
+            }
+
             reportList.add(dto);
         }
 
@@ -344,7 +426,12 @@ public class ReportesService {
 
     @Transactional(readOnly = true)
     public byte[] exportarReporteProgramas(String format, Authentication authentication) {
-        List<ReporteProgramaDTO> data = obtenerReporteProgramas(authentication);
+        return exportarReporteProgramas(format, null, null, null, null, authentication);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportarReporteProgramas(String format, String search, String estado, LocalDate fechaInicio, LocalDate fechaFin, Authentication authentication) {
+        List<ReporteProgramaDTO> data = obtenerReporteProgramas(search, estado, fechaInicio, fechaFin, authentication);
         if ("csv".equalsIgnoreCase(format)) {
             return exportacionService.exportarProgramasCsv(data);
         }

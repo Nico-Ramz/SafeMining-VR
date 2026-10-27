@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.example.dto.SimulacionResultadoResponseDTO;
 import org.example.dto.SimulacionVrNivelesSubmitDTO;
+import org.example.dto.SimulacionVrStatusDTO;
 import org.example.service.SimulacionEjecucionService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,6 +21,17 @@ import org.springframework.web.bind.annotation.*;
 public class ResultVrController {
 
     private final SimulacionEjecucionService simulacionEjecucionService;
+
+    @GetMapping(value = {"/{idVr}/status", "/{idVr}"})
+    public ResponseEntity<SimulacionVrStatusDTO> consultarStatusVr(
+            @PathVariable("idVr") String idVr,
+            Authentication authentication
+    ) {
+        log.info("VR Status: Consultando disponibilidad de simulación '{}' para usuario: {}",
+                idVr, authentication != null ? authentication.getName() : "anónimo");
+        SimulacionVrStatusDTO status = simulacionEjecucionService.consultarStatusVr(idVr, authentication);
+        return ResponseEntity.ok(status);
+    }
 
     @PostMapping("/{idVr}")
     public ResponseEntity<SimulacionResultadoResponseDTO> registrarResultadoVr(

@@ -16,6 +16,9 @@ class AuditoriaServiceDateValidationTest {
     @Mock
     private EntityManager entityManager;
 
+    @Mock
+    private ExportacionService exportacionService;
+
     @InjectMocks
     private AuditoriaService auditoriaService;
 
@@ -41,5 +44,17 @@ class AuditoriaServiceDateValidationTest {
                 auditoriaService.obtenerHistorial(invalidFrom, to, null, null, null)
         );
         assertTrue(ex.getMessage().contains("inválido"));
+    }
+
+    @Test
+    @DisplayName("Auditoría: Exportación CSV lanza excepción si fecha 'from' es posterior a 'to'")
+    void testExportarAuditoriaCsv_FromAfterTo_ThrowsException() {
+        String from = "2026-10-25";
+        String to = "2026-10-15";
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+                auditoriaService.exportarAuditoriaCsv(from, to, null, null, null)
+        );
+        assertTrue(ex.getMessage().contains("no puede ser posterior"));
     }
 }

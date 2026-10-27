@@ -42,6 +42,46 @@ public class ExportacionService {
     private static final Font TABLE_DATA_BOLD = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7.5f, new Color(31, 41, 55));
 
     // =========================================================================
+    // 0. AUDITORÍA (CSV)
+    // =========================================================================
+
+    public byte[] exportarAuditoriaCsv(List<AuditoriaService.AuditRecordResponse> records) {
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            writeUtf8Bom(baos);
+            try (OutputStreamWriter osw = new OutputStreamWriter(baos, StandardCharsets.UTF_8);
+                 CSVWriter writer = new CSVWriter(osw)) {
+
+                String[] headers = {
+                        "ID", "Fecha", "Tipo Evento", "Entidad",
+                        "Nombre Afectado", "Empresa", "Responsable", "Detalle"
+                };
+                writer.writeNext(headers);
+
+                if (records != null) {
+                    for (AuditoriaService.AuditRecordResponse r : records) {
+                        String[] row = {
+                                safeString(r.id),
+                                safeString(r.date),
+                                safeString(r.eventType),
+                                safeString(r.entityType),
+                                safeString(r.entityName),
+                                safeString(r.company),
+                                safeString(r.responsible),
+                                safeString(r.detail)
+                        };
+                        writer.writeNext(row);
+                    }
+                }
+                writer.flush();
+            }
+            return baos.toByteArray();
+        } catch (Exception ex) {
+            log.error("Error generando CSV de auditoría", ex);
+            throw new RuntimeException("Error generando archivo CSV de auditoría: " + ex.getMessage(), ex);
+        }
+    }
+
+    // =========================================================================
     // 1. REPORTE EMPLEADOS (CSV & PDF)
     // =========================================================================
 

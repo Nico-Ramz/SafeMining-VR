@@ -399,19 +399,16 @@ public class SimulacionEjecucionService {
     }
 
     // =========================================================================
-    // 3.B. PROCESAMIENTO ASÍNCRONO DE RESULTADOS VR POR NIVELES (Id_VR)
+    // 3.B. RESOLVER SIMULACIÓN POR IDENTIFICADOR VR (ID numérico, Codigo o Escena Unity)
     // =========================================================================
 
-    @Transactional
-    public SimulacionResultadoResponseDTO procesarResultadoVr(String idVr, SimulacionVrNivelesSubmitDTO nivelesDTO, Authentication authentication) {
+    public Capacitacion resolverCapacitacionPorIdVr(String idVr) {
         if (idVr == null || idVr.trim().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El identificador de simulación VR (idVr) es requerido.");
         }
         String cleanIdVr = idVr.trim();
 
-        Capacitado capacitado = obtenerCapacitadoActual(authentication);
-
-        // 1. Resolver la capacitación a la que corresponde este Id_VR
+        // 1. Resolver por ID numérico si aplica
         Capacitacion capacitacion = null;
         try {
             Long numericId = Long.parseLong(cleanIdVr);
@@ -419,12 +416,13 @@ public class SimulacionEjecucionService {
         } catch (NumberFormatException ignored) {
         }
 
+        // 2. Resolver por código exacto de capacitación (ej: loto_simulation)
         if (capacitacion == null) {
             capacitacion = capacitacionRepository.findByCodCapacitacionIgnoreCaseAndFechaBajaCapacitacionIsNull(cleanIdVr).orElse(null);
         }
 
+        // 3. Buscar por ID de Escena Unity (entornoVR.escenaUnity)
         if (capacitacion == null) {
-            // Buscar por ID de Escena Unity (entornoVR.escenaUnity)
             EntornoVR entorno = entornoVRRepository.findByEscenaUnityIgnoreCaseAndFechaBajaIsNull(cleanIdVr).orElse(null);
             if (entorno != null && entorno.getCapacitacion() != null && entorno.getCapacitacion().getFechaBajaCapacitacion() == null) {
                 capacitacion = entorno.getCapacitacion();
@@ -432,10 +430,97 @@ public class SimulacionEjecucionService {
         }
 
         if (capacitacion == null) {
-            log.warn("Recepción VR: No se encontró simulación para idVr '{}'", cleanIdVr);
+            log.warn("Recepción/Consulta VR: No se encontró simulación para idVr '{}'", cleanIdVr);
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No se encontró ninguna simulación VR activa con el identificador: '" + cleanIdVr + "'");
         }
 
+        return capacitacion;
+    }
+
+    // =========================================================================
+    // 3.C. CONSULTA DE STATUS PREVIO A RENDIR (VR HEADSET PRE-FLIGHT CHECK)
+    // =========================================================================
+
+    @Transactional(readOnly = true)
+    public SimulacionVrStatusDTO consultarStatusVr(String idVr, Authentication authentication) {
+        Capacitado capacitado = obtenerCapacitadoActual(authentication);
+        Capacitacion capacitacion = resolverCapacitacionPorIdVr(idVr);
+        Long idCapacitacion = capacitacion.getIdCapacitacion();
+
+        // 1. Resolver la asignación activa del capacitado en ProgramaCapacitacion
+        ProgramaCapacitacion pc = null;
+        List<CapacitadoPrograma> asignaciones = capacitadoProgramaRepository
+                .findByCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(capacitado.getIdCapacitado());
+        for (CapacitadoPrograma cp : asignaciones) {
+            if (cp.getPrograma() != null && cp.getPrograma().getProgramaCapacitaciones() != null) {
+                for (ProgramaCapacitacion candidate : cp.getPrograma().getProgramaCapacitaciones()) {
+                    if (candidate.getFechaBajaPC() == null && candidate.getCapacitacion() != null &&
+                            (candidate.getCapacitacion().getIdCapacitacion().equals(idCapacitacion)
+                                    || (candidate.getCapacitacion().getCodCapacitacion() != null && candidate.getCapacitacion().getCodCapacitacion().equalsIgnoreCase(capacitacion.getCodCapacitacion()))
+                                    || candidate.getCapacitacion().getNombreCapacitacion().equalsIgnoreCase(capacitacion.getNombreCapacitacion()))) {
+                        pc = candidate;
+                        break;
+                    }
+                }
+            }
+            if (pc != null) break;
+        }
+
+        int maxIntentos = (capacitado.getUsuario() != null && "esteban".equalsIgnoreCase(capacitado.getUsuario().getUsername())) ? 100 : 3;
+        float umbralAprobacion = capacitacion.getUmbralAprobacionCapacitacion() != null
+                ? capacitacion.getUmbralAprobacionCapacitacion() : 75.0f;
+
+        Programa programa = null;
+        if (pc != null) {
+            programa = pc.getPrograma();
+            if (pc.getMaxIntentosPC() != null) maxIntentos = pc.getMaxIntentosPC();
+            if (pc.getUmbralCapacitacion() != null) umbralAprobacion = pc.getUmbralCapacitacion();
+        }
+
+        // Si es esteban, asegurar siempre 100 intentos
+        if (capacitado.getUsuario() != null && "esteban".equalsIgnoreCase(capacitado.getUsuario().getUsername())) {
+            maxIntentos = 100;
+        }
+
+        // 2. Historial de intentos y verificación de límites
+        long intentosRealizados = pc != null
+                ? intentoRepository.countByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNull(pc.getIdProgramaCapacitacion(), capacitado.getIdCapacitado())
+                : intentoRepository.countByCapacitacionIdCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNull(idCapacitacion, capacitado.getIdCapacitado());
+
+        int intentosRestantes = (int) Math.max(0, maxIntentos - intentosRealizados);
+
+        boolean yaAprobado = pc != null
+                ? intentoRepository.existsByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndEstadoIntentoCapacitacionCapacitadoCodigoEstadoIntentoCCAndFechaBajaIntentoCCIsNull(pc.getIdProgramaCapacitacion(), capacitado.getIdCapacitado(), "APROBADO")
+                : intentoRepository.existsByCapacitacionIdCapacitacionAndCapacitadoIdCapacitadoAndEstadoIntentoCapacitacionCapacitadoCodigoEstadoIntentoCCAndFechaBajaIntentoCCIsNull(idCapacitacion, capacitado.getIdCapacitado(), "APROBADO");
+
+        boolean permitirReintentar = programa == null || programa.getPermitirReintentarAprobados() == null || Boolean.TRUE.equals(programa.getPermitirReintentarAprobados());
+
+        boolean puedeRendir = true;
+        String motivo = null;
+
+        if (yaAprobado && !permitirReintentar) {
+            puedeRendir = false;
+            motivo = "La simulación ya ha sido aprobada y no admite nuevos reintentos.";
+        } else if (intentosRestantes <= 0) {
+            puedeRendir = false;
+            motivo = "Has agotado la cantidad máxima de intentos permitidos (" + maxIntentos + ").";
+        }
+
+        return SimulacionVrStatusDTO.builder()
+                .puedeRendir(puedeRendir)
+                .intentosRestantes(intentosRestantes)
+                .motivo(motivo)
+                .build();
+    }
+
+    // =========================================================================
+    // 3.D. PROCESAMIENTO ASÍNCRONO DE RESULTADOS VR POR NIVELES (Id_VR)
+    // =========================================================================
+
+    @Transactional
+    public SimulacionResultadoResponseDTO procesarResultadoVr(String idVr, SimulacionVrNivelesSubmitDTO nivelesDTO, Authentication authentication) {
+        Capacitacion capacitacion = resolverCapacitacionPorIdVr(idVr);
+        Capacitado capacitado = obtenerCapacitadoActual(authentication);
         Long idCapacitacion = capacitacion.getIdCapacitacion();
 
         // 2. Resolver la asignación activa del capacitado en ProgramaCapacitacion
@@ -449,7 +534,6 @@ public class SimulacionEjecucionService {
                     if (candidate.getFechaBajaPC() == null && candidate.getCapacitacion() != null &&
                             (candidate.getCapacitacion().getIdCapacitacion().equals(idCapacitacion)
                                     || (candidate.getCapacitacion().getCodCapacitacion() != null && candidate.getCapacitacion().getCodCapacitacion().equalsIgnoreCase(capacitacion.getCodCapacitacion()))
-                                    || (candidate.getCapacitacion().getCodCapacitacion() != null && candidate.getCapacitacion().getCodCapacitacion().toLowerCase().contains("loto") && capacitacion.getCodCapacitacion().toLowerCase().contains("loto"))
                                     || candidate.getCapacitacion().getNombreCapacitacion().equalsIgnoreCase(capacitacion.getNombreCapacitacion()))) {
                         pc = candidate;
                         break;
@@ -569,7 +653,7 @@ public class SimulacionEjecucionService {
         }
 
         if (!erroresValidacion.isEmpty()) {
-            log.warn("VR Reception Validation Error para idVr '{}': {}", cleanIdVr, erroresValidacion);
+            log.warn("VR Reception Validation Error para idVr '{}': {}", idVr, erroresValidacion);
             throw new org.example.exception.SimulacionValidationException(erroresValidacion);
         }
 

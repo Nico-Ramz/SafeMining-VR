@@ -59,6 +59,9 @@ public class AppUser implements SingleTenant {
     @Column(name = "lockout_time")
     private LocalDateTime lockoutTime;
 
+    @Column(name = "fecha_modificacion")
+    private LocalDateTime fechaModificacion;
+
     /**
      * Retorna el conjunto de roles activos (aquellos que no tienen fecha de baja).
      * Mantiene compatibilidad transparente con todo el flujo de autenticación y seguridad.
@@ -78,6 +81,7 @@ public class AppUser implements SingleTenant {
      * Asigna un rol al usuario. Si ya existía pero estaba dado de baja, lo reactiva.
      */
     public void addRole(Role role, AppUser asignadoPor) {
+        this.fechaModificacion = LocalDateTime.now();
         if (this.usuarioRoles == null) {
             this.usuarioRoles = new HashSet<>();
         }
@@ -103,6 +107,7 @@ public class AppUser implements SingleTenant {
      * Da de baja lógica un rol asignado al usuario.
      */
     public void removeRole(Role role) {
+        this.fechaModificacion = LocalDateTime.now();
         if (this.usuarioRoles != null) {
             for (UsuarioRol ur : this.usuarioRoles) {
                 if (ur.getRole() != null && ur.getRole().getId() != null && ur.getRole().getId().equals(role.getId())) {
