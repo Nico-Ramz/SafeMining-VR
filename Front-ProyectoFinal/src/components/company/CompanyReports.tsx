@@ -16,7 +16,7 @@ import {
 import { notify } from "../../shared/utils/notification";
 import { PageHeader, StatusBadge, ProgressBar, colors, Card, Avatar, EmptyState, OutlinedBtn } from "../shared";
 import { ReportesService } from "../../services/ReportesService";
-import { ReporteEmpleadoDTO, ReporteProgramaDTO } from "../../types/reportes.types";
+import { ReporteEmpleadoDTO, ReporteProgramaDTO, ReporteItemFilterParams } from "../../types/reportes.types";
 import { getDefaultDateRange } from "../../shared/utils/dateFilters";
 
 export function CompanyReports() {
@@ -109,16 +109,22 @@ export function CompanyReports() {
     const reportName = activeTab === "employee" ? "Desempeño por Empleado" : "Consolidado por Programa";
     const toastId = notify.loading(`Generando reporte ${format.toUpperCase()} de ${reportName}...`);
 
+    const activeFilters: ReporteItemFilterParams = {};
+    if (searchTerm.trim()) activeFilters.search = searchTerm.trim();
+    if (statusFilter !== "ALL") activeFilters.estado = statusFilter;
+    if (startDate) activeFilters.fechaInicio = startDate;
+    if (endDate) activeFilters.fechaFin = endDate;
+
     try {
       let blob: Blob;
       let filename: string;
       const dateStr = new Date().toISOString().slice(0, 10);
 
       if (activeTab === "employee") {
-        blob = await ReportesService.exportarReporteEmpleados(format);
+        blob = await ReportesService.exportarReporteEmpleados(format, activeFilters);
         filename = `reporte_empleados_${dateStr}.${format}`;
       } else {
-        blob = await ReportesService.exportarReporteProgramas(format);
+        blob = await ReportesService.exportarReporteProgramas(format, activeFilters);
         filename = `reporte_programas_${dateStr}.${format}`;
       }
 

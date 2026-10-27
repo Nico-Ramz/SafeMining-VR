@@ -1,11 +1,12 @@
 import { useMemo, useState, useEffect } from "react";
-import { Download, Eye, Search, RotateCcw } from "lucide-react";
+import { Download, Eye, Search, RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, PageHeader, colors, OutlinedBtn } from "../shared";
 import {
   AuditoriaService,
   AuditRecordDto,
 } from "../../services/AuditoriaService";
+import { descargarArchivo } from "../../services/ReportesService";
 import { AuditDetailModal } from "../shared/AuditDetailModal";
 import { notify } from "../../shared/utils/notification";
 import { getDefaultDateRange } from "../../shared/utils/dateFilters";
@@ -24,21 +25,6 @@ const eventTypes = [
   "DESBLOQUEO",
   "CIERRE",
 ];
-const entityTypesList = [
-  all,
-  "Usuario",
-  "Rol",
-  "Permiso",
-  "Empresa",
-  "Examen",
-  "Pregunta",
-  "Programa",
-  "Programa Examen",
-  "Programa Capacitación",
-  "Coordinador",
-  "Capacitado",
-  "Configuración Global",
-];
 
 const formatDate = (value: string) =>
   new Intl.DateTimeFormat("es-CL", {
@@ -49,7 +35,22 @@ const formatDate = (value: string) =>
 export function AdminAuditTrail() {
   const { startDate: defaultFrom, endDate: defaultTo } = getDefaultDateRange();
   const [records, setRecords] = useState<AuditRecordDto[]>([]);
+  const [entityTypesList, setEntityTypesList] = useState<string[]>([all]);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(15);
+  const [totalElements, setTotalElements] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+
+  useEffect(() => {
+    AuditoriaService.getEntidades()
+      .then((list) => {
+        if (list && list.length > 0) {
+          setEntityTypesList([all, ...list]);
+        }
+      })
+      .catch((err) => console.error("Error al cargar entidades auditables:", err));
+  }, []);
 
   const [details, setDetails] = useState<
     Record<
@@ -63,7 +64,13 @@ export function AdminAuditTrail() {
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
 
   const viewDetail = (id: string, eventType: string) => {
-    if (eventType !== "MODIFICACION" && eventType !== "BAJA_LOGICA") return;
+    if (
+      eventType !== "MODIFICACION" &&
+      eventType !== "BAJA_LOGICA" &&
+      eventType !== "ASIGNACION" &&
+      eventType !== "REVOCACION"
+    )
+      return;
     if (details[id]) {
       setSelectedRecordId(id);
       return;
@@ -109,6 +116,7 @@ export function AdminAuditTrail() {
 
   const handleFromChange = (val: string) => {
     setFrom(val);
+    setPage(0);
     if (to && val && val > to) {
       notify.warning(
         "La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.",
@@ -118,6 +126,7 @@ export function AdminAuditTrail() {
 
   const handleToChange = (val: string) => {
     setTo(val);
+    setPage(0);
     if (from && val && val < from) {
       notify.warning(
         "La fecha 'Hasta' no puede ser anterior a la fecha 'Desde'.",
@@ -133,9 +142,19 @@ export function AdminAuditTrail() {
       return;
     }
     setLoading(true);
-    AuditoriaService.getHistorial(from, to, eventType, entityType, responsible)
+    AuditoriaService.getHistorial(
+      from,
+      to,
+      eventType,
+      entityType,
+      responsible,
+      page,
+      pageSize,
+    )
       .then((data) => {
-        setRecords(data);
+        setRecords(data.content);
+        setTotalElements(data.totalElements);
+        setTotalPages(data.totalPages);
         setLoading(false);
       })
       .catch((err) => {
@@ -143,7 +162,7 @@ export function AdminAuditTrail() {
         notify.error(err, "Error al cargar registros de auditoría");
         setLoading(false);
       });
-  }, [from, to, eventType, entityType, responsible]);
+  }, [from, to, eventType, entityType, responsible, page, pageSize]);
 
   const uniqueCompanies = useMemo(() => {
     const set = new Set(records.map((r) => r.company));
@@ -169,45 +188,29 @@ export function AdminAuditTrail() {
     [records, company, entityType, eventType, query, responsible],
   );
 
-  const exportCsv = () => {
+  const exportCsv = async () => {
     if (isDateRangeInvalid) {
       notify.warning(
         "La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.",
       );
       return;
     }
-    const header = [
-      "ID",
-      "Fecha",
-      "Tipo",
-      "Entidad",
-      "Nombre",
-      "Empresa",
-      "Responsable",
-      "Detalle",
-    ];
-    const rows = visibleRecords.map((r) => [
-      r.id,
-      formatDate(r.date),
-      r.eventType,
-      r.entityType,
-      r.entityName,
-      r.company,
-      r.responsible,
-      r.detail,
-    ]);
-    const csv = [header, ...rows]
-      .map((row) =>
-        row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","),
-      )
-      .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `auditoria-admin-safemining-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    const toastId = notify.loading("Exportando registros de auditoría a CSV...");
+    try {
+      const blob = await AuditoriaService.exportarAuditoria(
+        "csv",
+        from,
+        to,
+        eventType !== all ? eventType : undefined,
+        entityType !== all ? entityType : undefined,
+        responsible || undefined
+      );
+      const filename = `auditoria-admin-safemining-${new Date().toISOString().slice(0, 10)}.csv`;
+      descargarArchivo(blob, filename);
+      notify.success("Auditoría exportada exitosamente", { id: toastId });
+    } catch (err: any) {
+      notify.error(err, "Error al exportar registros de auditoría", { id: toastId });
+    }
   };
 
   const clearFilters = () => {
@@ -218,6 +221,7 @@ export function AdminAuditTrail() {
     setFrom(defaultFrom);
     setTo(defaultTo);
     setQuery("");
+    setPage(0);
   };
 
   return (
@@ -260,25 +264,37 @@ export function AdminAuditTrail() {
         <FilterSelect
           label="Evento"
           value={eventType}
-          onChange={setEventType}
+          onChange={(v) => {
+            setEventType(v);
+            setPage(0);
+          }}
           options={eventTypes}
         />
         <FilterSelect
           label="Entidad"
           value={entityType}
-          onChange={setEntityType}
+          onChange={(v) => {
+            setEntityType(v);
+            setPage(0);
+          }}
           options={entityTypesList}
         />
         <FilterSelect
           label="Empresa"
           value={company}
-          onChange={setCompany}
+          onChange={(v) => {
+            setCompany(v);
+            setPage(0);
+          }}
           options={uniqueCompanies}
         />
         <FilterInput
           label="Resp."
           value={responsible}
-          onChange={setResponsible}
+          onChange={(v) => {
+            setResponsible(v);
+            setPage(0);
+          }}
           placeholder="Ej. Carlos"
         />
         <FilterInput
@@ -391,7 +407,9 @@ export function AdminAuditTrail() {
                     </p>
 
                     {(record.eventType === "MODIFICACION" ||
-                      record.eventType === "BAJA_LOGICA") && (
+                      record.eventType === "BAJA_LOGICA" ||
+                      record.eventType === "ASIGNACION" ||
+                      record.eventType === "REVOCACION") && (
                       <button
                         onClick={() => viewDetail(record.id, record.eventType)}
                         className="mt-2 flex items-center gap-1 text-xs font-medium text-orange-600 hover:text-orange-700 transition"
@@ -408,11 +426,76 @@ export function AdminAuditTrail() {
             </tbody>
           </table>
         </div>
+
+        {/* Controles de Paginación */}
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3.5 bg-slate-50/70"
+          style={{ borderColor: colors.border }}
+        >
+          <div className="flex items-center gap-3">
+            <span
+              className="text-xs font-medium"
+              style={{ color: colors.textSecondary }}
+            >
+              Mostrando {totalElements === 0 ? 0 : page * pageSize + 1} -{" "}
+              {Math.min(totalElements, (page + 1) * pageSize)} de {totalElements}{" "}
+              registros
+            </span>
+            <div className="flex items-center gap-1 text-xs text-slate-500">
+              <span>Por página:</span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(0);
+                }}
+                className="rounded border bg-white px-2 py-1 text-xs outline-none cursor-pointer"
+                style={{
+                  borderColor: colors.border,
+                  color: colors.textPrimary,
+                }}
+              >
+                <option value={10}>10</option>
+                <option value={15}>15</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              disabled={page === 0 || loading}
+              className="p-1.5 rounded-lg border transition-colors hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
+              style={{ borderColor: colors.border, color: colors.textPrimary }}
+              title="Página anterior"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <span
+              className="text-xs font-medium px-2"
+              style={{ color: colors.textPrimary }}
+            >
+              Página {totalPages === 0 ? 0 : page + 1} de {totalPages}
+            </span>
+            <button
+              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+              disabled={page >= totalPages - 1 || loading}
+              className="p-1.5 rounded-lg border transition-colors hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
+              style={{ borderColor: colors.border, color: colors.textPrimary }}
+              title="Página siguiente"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        </div>
       </Card>
 
       {selectedRecordId && details[selectedRecordId] && (
         <AuditDetailModal
           details={details[selectedRecordId]!}
+          record={records.find((r) => r.id === selectedRecordId)}
           onClose={() => setSelectedRecordId(null)}
         />
       )}

@@ -4,6 +4,7 @@ import {
   ReporteProgramaDTO,
   ReporteGlobalDTO,
   ReportesFilterParams,
+  ReporteItemFilterParams,
 } from '../types/reportes.types';
 
 function validateDateRange(fechaInicio?: string, fechaFin?: string): void {
@@ -40,20 +41,30 @@ export const descargarArchivo = (blob: Blob, filename: string): void => {
 };
 
 export const ReportesService = {
-  getReporteEmpleados: async (): Promise<ReporteEmpleadoDTO[]> => {
-    return apiService.get<ReporteEmpleadoDTO[]>('/reportes/empleados');
+  getReporteEmpleados: async (filters?: ReporteItemFilterParams): Promise<ReporteEmpleadoDTO[]> => {
+    const qs = buildQueryString(filters as Record<string, string | number | undefined | null>);
+    return apiService.get<ReporteEmpleadoDTO[]>(`/reportes/empleados${qs}`);
   },
 
-  exportarReporteEmpleados: async (format: 'csv' | 'pdf'): Promise<Blob> => {
-    return apiService.getBlob(`/reportes/empleados/export?format=${format}`);
+  exportarReporteEmpleados: async (format: 'csv' | 'pdf', filters?: ReporteItemFilterParams): Promise<Blob> => {
+    const qs = buildQueryString({
+      format,
+      ...(filters as Record<string, string | number | undefined | null>),
+    });
+    return apiService.getBlob(`/reportes/empleados/export${qs}`);
   },
 
-  getReporteProgramas: async (): Promise<ReporteProgramaDTO[]> => {
-    return apiService.get<ReporteProgramaDTO[]>('/reportes/programas');
+  getReporteProgramas: async (filters?: ReporteItemFilterParams): Promise<ReporteProgramaDTO[]> => {
+    const qs = buildQueryString(filters as Record<string, string | number | undefined | null>);
+    return apiService.get<ReporteProgramaDTO[]>(`/reportes/programas${qs}`);
   },
 
-  exportarReporteProgramas: async (format: 'csv' | 'pdf'): Promise<Blob> => {
-    return apiService.getBlob(`/reportes/programas/export?format=${format}`);
+  exportarReporteProgramas: async (format: 'csv' | 'pdf', filters?: ReporteItemFilterParams): Promise<Blob> => {
+    const qs = buildQueryString({
+      format,
+      ...(filters as Record<string, string | number | undefined | null>),
+    });
+    return apiService.getBlob(`/reportes/programas/export${qs}`);
   },
 
   getReporteGlobal: async (filters?: ReportesFilterParams): Promise<ReporteGlobalDTO> => {

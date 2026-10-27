@@ -84,6 +84,38 @@ describe('Frontend Date Range Validation in Services', () => {
       });
       expect(apiService.get).toHaveBeenCalledWith('/reportes/global?fechaInicio=2026-05-01&fechaFin=2026-05-15');
     });
+
+    it('debe rechazar en exportarReporteEmpleados cuando fechaInicio > fechaFin', async () => {
+      await expect(
+        ReportesService.exportarReporteEmpleados('csv', {
+          fechaInicio: '2026-05-15',
+          fechaFin: '2026-05-01',
+        })
+      ).rejects.toThrow("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+      expect(apiService.getBlob).not.toHaveBeenCalled();
+    });
+
+    it('debe exportarReporteEmpleados con filtros aplicados', async () => {
+      await ReportesService.exportarReporteEmpleados('csv', {
+        search: 'Juan',
+        estado: 'COMPLETADO',
+        fechaInicio: '2026-05-01',
+        fechaFin: '2026-05-15',
+      });
+      expect(apiService.getBlob).toHaveBeenCalledWith(
+        '/reportes/empleados/export?format=csv&search=Juan&estado=COMPLETADO&fechaInicio=2026-05-01&fechaFin=2026-05-15'
+      );
+    });
+
+    it('debe exportarReporteProgramas con filtros aplicados', async () => {
+      await ReportesService.exportarReporteProgramas('csv', {
+        search: 'Seguridad',
+        estado: 'ACTIVO',
+      });
+      expect(apiService.getBlob).toHaveBeenCalledWith(
+        '/reportes/programas/export?format=csv&search=Seguridad&estado=ACTIVO'
+      );
+    });
   });
 
   describe('AuditoriaService', () => {
@@ -96,12 +128,26 @@ describe('Frontend Date Range Validation in Services', () => {
 
     it('debe permitir cuando from <= to', async () => {
       await AuditoriaService.getHistorial('2026-06-10', '2026-06-20');
-      expect(apiService.get).toHaveBeenCalledWith('/auditoria?from=2026-06-10&to=2026-06-20');
+      expect(apiService.get).toHaveBeenCalledWith('/auditoria?from=2026-06-10&to=2026-06-20&page=0&size=15');
     });
 
     it('debe permitir cuando solo se pasa una fecha o ninguna', async () => {
       await AuditoriaService.getHistorial('2026-06-10');
-      expect(apiService.get).toHaveBeenCalledWith('/auditoria?from=2026-06-10');
+      expect(apiService.get).toHaveBeenCalledWith('/auditoria?from=2026-06-10&page=0&size=15');
+    });
+
+    it('debe rechazar en exportarAuditoria cuando from > to', async () => {
+      await expect(
+        AuditoriaService.exportarAuditoria('csv', '2026-06-20', '2026-06-10')
+      ).rejects.toThrow("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+      expect(apiService.getBlob).not.toHaveBeenCalled();
+    });
+
+    it('debe permitir exportarAuditoria con filtros válidos', async () => {
+      await AuditoriaService.exportarAuditoria('csv', '2026-06-10', '2026-06-20', 'ALTA', 'Usuario', 'admin');
+      expect(apiService.getBlob).toHaveBeenCalledWith(
+        '/auditoria/export?format=csv&from=2026-06-10&to=2026-06-20&eventType=ALTA&entityType=Usuario&responsible=admin'
+      );
     });
   });
 });

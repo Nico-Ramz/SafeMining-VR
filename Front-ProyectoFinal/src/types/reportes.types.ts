@@ -73,3 +73,10 @@ export interface ReportesFilterParams {
   empresaId?: number;
   categoria?: string;
 }
+
+export interface ReporteItemFilterParams {
+  search?: string;
+  estado?: string;
+  fechaInicio?: string;
+  fechaFin?: string;
+}
