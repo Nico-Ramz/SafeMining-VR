@@ -51,8 +51,7 @@ public class SimulacionSyncService {
     }
 
     /**
-     * Sincroniza el catálogo de simulaciones contra el JSON de GitHub.
-     * Retorna estadísticas (total, creadas, actualizadas, sin cambios).
+     * Sincroniza el catálogo de simulaciones descargando el archivo JSON desde GitHub.
      */
     @Transactional
     public Map<String, Object> sincronizarCatalogoDesdeGitHub() {
@@ -72,8 +71,17 @@ public class SimulacionSyncService {
             throw new RuntimeException("No se pudo descargar el catálogo de simulaciones desde GitHub: " + e.getMessage(), e);
         }
 
-        if (catalogDto == null || catalogDto.getSimulations() == null) {
-            log.warn("El catálogo descargado de GitHub está vacío o no tiene simulaciones.");
+        return procesarCatalogo(catalogDto);
+    }
+
+    /**
+     * Procesa un catálogo de simulaciones enviado directamente (por webhook o CI/CD GitHub Actions).
+     * Retorna estadísticas (total, creadas, actualizadas, sin cambios).
+     */
+    @Transactional
+    public Map<String, Object> procesarCatalogo(SimulacionGithubJsonDTO catalogDto) {
+        if (catalogDto == null || catalogDto.getSimulations() == null || catalogDto.getSimulations().isEmpty()) {
+            log.warn("El catálogo de simulaciones recibido está vacío o no contiene simulaciones.");
             Map<String, Object> emptyRes = new HashMap<>();
             emptyRes.put("total", 0);
             emptyRes.put("nuevas", 0);
@@ -84,7 +92,7 @@ public class SimulacionSyncService {
         }
 
         List<SimulacionGithubJsonDTO.SimulacionItemDTO> simulations = catalogDto.getSimulations();
-        log.info("Catálogo descargado con versión {} y {} simulaciones.", catalogDto.getVersion(), simulations.size());
+        log.info("Procesando catálogo recibido (Versión: {}, Total simulaciones: {})...", catalogDto.getVersion(), simulations.size());
 
         List<Long> allEmpresaIds = empresaRepository.findByFechaBajaEmpresaIsNull().stream()
                 .map(Empresa::getIdEmpresa)

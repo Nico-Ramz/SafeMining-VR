@@ -23,10 +23,17 @@ public class SimulacionController {
     private final SimulacionService simulacionService;
     private final SimulacionSyncService simulacionSyncService;
 
-    @PostMapping("/sync")
+    @PostMapping(value = {"/sync", "/webhook"})
     @PreAuthorize("hasRole('ADMIN') or @securityAccessService.hasAccess(authentication)")
-    public ResponseEntity<Map<String, Object>> sincronizarCatalogoVR() {
-        Map<String, Object> resultado = simulacionSyncService.sincronizarCatalogoDesdeGitHub();
+    public ResponseEntity<Map<String, Object>> sincronizarCatalogoVR(
+            @RequestBody(required = false) org.example.dto.SimulacionGithubJsonDTO catalogoBody
+    ) {
+        Map<String, Object> resultado;
+        if (catalogoBody != null && catalogoBody.getSimulations() != null && !catalogoBody.getSimulations().isEmpty()) {
+            resultado = simulacionSyncService.procesarCatalogo(catalogoBody);
+        } else {
+            resultado = simulacionSyncService.sincronizarCatalogoDesdeGitHub();
+        }
         return ResponseEntity.ok(resultado);
     }
 
