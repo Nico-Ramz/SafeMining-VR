@@ -226,6 +226,15 @@ public class DataInitializer implements CommandLineRunner {
 
     private FrontendPath createPath(String label, String url, String icon, int orden) {
         return frontendPathRepository.findByUrl(url)
+                .map(existing -> {
+                    if ("Ruta Autogenerada".equalsIgnoreCase(existing.getLabel()) || !existing.getLabel().equals(label)) {
+                        existing.setLabel(label);
+                        existing.setIconName(icon);
+                        existing.setOrden(orden);
+                        return frontendPathRepository.save(existing);
+                    }
+                    return existing;
+                })
                 .orElseGet(() -> frontendPathRepository.save(FrontendPath.builder()
                         .label(label)
                         .url(url)
@@ -261,9 +270,15 @@ public class DataInitializer implements CommandLineRunner {
             perm.setAdminOnly(true);
         }
 
-        // Limpiar Frontend Paths antiguos para evitar que queden guardados por error
-        perm.getFrontendPaths().clear();
-        perm.getFrontendPaths().addAll(paths);
+        // Asignar Frontend Paths al permiso si aún no están asignados
+        if (perm.getFrontendPaths() == null) {
+            perm.setFrontendPaths(new java.util.HashSet<>());
+        }
+        for (FrontendPath p : paths) {
+            if (p != null && perm.getFrontendPaths().stream().noneMatch(existing -> existing.getId() != null && existing.getId().equals(p.getId()))) {
+                perm.getFrontendPaths().add(p);
+            }
+        }
         permisoRepository.save(perm);
 
         // Asignar Rol -> Permiso

@@ -1322,13 +1322,16 @@ public class MockDataMassiveInitializer implements CommandLineRunner {
 
             // 8. Usuarios de la empresa
             List<AppUser> users = userRepository.findAll().stream()
-                    .filter(u -> (u.getEmpresa() != null && empId.equals(u.getEmpresa().getIdEmpresa()))
-                            || (u.getUsername() != null && (u.getUsername().startsWith("admin_empresa")
-                            || u.getUsername().startsWith("coord")
-                            || u.getUsername().startsWith("user"))))
+                    .filter(u -> u.getEmpresa() != null && empId.equals(u.getEmpresa().getIdEmpresa()))
                     .collect(Collectors.toList());
 
             for (AppUser u : users) {
+                coordinadorRepository.findAll().stream()
+                        .filter(c -> c.getUsuario() != null && c.getUsuario().getId().equals(u.getId()))
+                        .forEach(coordinadorRepository::delete);
+                capacitadoRepository.findAll().stream()
+                        .filter(c -> c.getUsuario() != null && c.getUsuario().getId().equals(u.getId()))
+                        .forEach(capacitadoRepository::delete);
                 usuarioRolRepository.findByUsuarioId(u.getId()).forEach(usuarioRolRepository::delete);
                 userRepository.delete(u);
             }
