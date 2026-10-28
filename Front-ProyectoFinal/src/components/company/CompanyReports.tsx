@@ -356,7 +356,7 @@ export function CompanyReports() {
               color: activeTab === "employee" ? "white" : colors.textSecondary,
             }}
           >
-            Desempeño por Empleado (RF01)
+            Desempeño por Empleado
           </button>
           <button
             onClick={() => handleTabChange("program")}
@@ -366,7 +366,7 @@ export function CompanyReports() {
               color: activeTab === "program" ? "white" : colors.textSecondary,
             }}
           >
-            Consolidado por Programa (RF02)
+            Consolidado por Programa
           </button>
         </div>
 

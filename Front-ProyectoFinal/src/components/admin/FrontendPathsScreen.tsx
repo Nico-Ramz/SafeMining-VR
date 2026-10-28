@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { RefreshCw } from "lucide-react";
+import * as LucideIcons from "lucide-react";
 import { PageHeader, PrimaryBtn, Card, colors } from "../shared";
 import { SecurityAdminService } from "../../services/SecurityAdminService";
 import type { IFrontendPath } from "../../types";
@@ -43,6 +44,17 @@ export function FrontendPathsScreen() {
     }
   };
 
+  const renderIcon = (iconName: string) => {
+    if (!iconName) return null;
+    // @ts-ignore
+    const IconComp = (LucideIcons as any)[iconName];
+    return (
+      <span title={iconName} className="inline-flex items-center text-gray-700">
+        {IconComp ? <IconComp size={18} /> : <LucideIcons.Circle size={18} className="text-gray-400" />}
+      </span>
+    );
+  };
+
   return (
     <div>
       <PageHeader
@@ -77,7 +89,7 @@ export function FrontendPathsScreen() {
                       <td className="py-3 px-4 font-mono text-xs">{p.orden}</td>
                       <td className="py-3 px-4">{p.label}</td>
                       <td className="py-3 px-4 font-mono text-xs text-blue-600">{p.url}</td>
-                      <td className="py-3 px-4 text-xs bg-gray-50 rounded px-2">{p.iconName}</td>
+                      <td className="py-3 px-4 text-gray-700">{renderIcon(p.iconName)}</td>
                     </tr>
                   ))
                 )}

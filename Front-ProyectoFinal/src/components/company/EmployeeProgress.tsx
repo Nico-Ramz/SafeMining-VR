@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Download, ChevronDown, ChevronUp, RefreshCw, AlertCircle, Search, MoreVertical, UserX, RotateCcw, Eye, EyeOff } from "lucide-react";
 import { Breadcrumb, PageHeader, StatusBadge, ProgressBar, Avatar, colors, EmptyState, OutlinedBtn, ConfirmModal } from "../shared";
 import { useAuth } from "../../contexts/AuthContext";
-import { ProgramaService, EmpleadoProgresoDTO, EmpleadoProgresoItemDTO, ProgramaResponseDTO } from "../../services/ProgramaService";
+import { ProgramaService, EmpleadoProgresoDTO, EmpleadoProgresoItemDTO, ProgramaResponseDTO, ProgramaCardResponseDTO } from "../../services/ProgramaService";
 import { notify, extractErrorMessage } from "../../shared/utils/notification";
 import { AttemptReviewModal } from "./AttemptReviewModal";
 
@@ -13,6 +13,12 @@ export function EmployeeProgress() {
   const { currentRole } = useAuth();
   const isCoordinator = currentRole === "ROLE_COORDINATOR";
   const basePath = isCoordinator ? "/coordinator/programs" : "/company/programs";
+
+  const [availablePrograms, setAvailablePrograms] = useState<ProgramaCardResponseDTO[]>([]);
+  const [selectedProgramId, setSelectedProgramId] = useState<string | null>(null);
+  const [loadingPrograms, setLoadingPrograms] = useState<boolean>(!id);
+
+  const effectiveId = id || selectedProgramId;
 
   const [program, setProgram] = useState<ProgramaResponseDTO | null>(null);
   const [employees, setEmployees] = useState<EmpleadoProgresoDTO[]>([]);
@@ -44,14 +50,49 @@ export function EmployeeProgress() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  // Cargar programas si se accede sin :id (ej: /coordinator/employees)
+  useEffect(() => {
+    if (!id) {
+      let isMounted = true;
+      setLoadingPrograms(true);
+      ProgramaService.getAll()
+        .then((progs) => {
+          if (!isMounted) return;
+          setAvailablePrograms(progs);
+          if (progs.length > 0) {
+            setSelectedProgramId(String(progs[0].id));
+          } else {
+            setLoading(false);
+          }
+        })
+        .catch((err) => {
+          if (!isMounted) return;
+          console.error("Error al cargar lista de programas:", err);
+          setError("No se pudieron cargar los programas disponibles.");
+          setLoading(false);
+        })
+        .finally(() => {
+          if (isMounted) setLoadingPrograms(false);
+        });
+      return () => {
+        isMounted = false;
+      };
+    }
+  }, [id]);
+
   const fetchData = useCallback(async () => {
-    if (!id) return;
+    if (!effectiveId) {
+      if (!id && !loadingPrograms) {
+        setLoading(false);
+      }
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const [progData, progProgress] = await Promise.all([
-        ProgramaService.getById(id),
-        ProgramaService.getProgreso(id),
+        ProgramaService.getById(effectiveId),
+        ProgramaService.getProgreso(effectiveId),
       ]);
       setProgram(progData);
       const sortedEmployees = (progProgress || []).slice().sort((a, b) => a.idEmpleado - b.idEmpleado);
@@ -62,20 +103,22 @@ export function EmployeeProgress() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [effectiveId, id, loadingPrograms]);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    if (effectiveId) {
+      fetchData();
+    }
+  }, [effectiveId, fetchData]);
 
   const [downloadingCertId, setDownloadingCertId] = useState<number | null>(null);
 
   // HU-103 CA3 y CA4: Descarga del certificado oficial de aprobación en PDF
   const handleDownloadCertificate = async (emp: EmpleadoProgresoDTO) => {
-    if (!id) return;
+    if (!effectiveId) return;
     try {
       setDownloadingCertId(emp.idEmpleado);
-      const blob = await ProgramaService.descargarCertificado(id, emp.idEmpleado);
+      const blob = await ProgramaService.descargarCertificado(effectiveId, emp.idEmpleado);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -94,13 +137,12 @@ export function EmployeeProgress() {
     }
   };
 
-
   // HU-123 CA2 y CA3: Confirmar y ejecutar revocación
   const handleConfirmRevoke = async () => {
-    if (!id || !revokingEmp) return;
+    if (!effectiveId || !revokingEmp) return;
     setIsRevoking(true);
     try {
-      await ProgramaService.revocarAsignacion(id, revokingEmp.idEmpleado);
+      await ProgramaService.revocarAsignacion(effectiveId, revokingEmp.idEmpleado);
       notify.success("Asignación revocada exitosamente.");
       setRevokingEmp(null);
       setActiveMenuId(null);
@@ -117,14 +159,14 @@ export function EmployeeProgress() {
   const [enablingItemKey, setEnablingItemKey] = useState<string | null>(null);
 
   const handleHabilitarIntentosItem = async (emp: EmpleadoProgresoDTO, item: EmpleadoProgresoItemDTO) => {
-    if (!id || !emp.idEmpleado) return;
+    if (!effectiveId || !emp.idEmpleado) return;
     const itemKey = `${emp.idEmpleado}-${item.itemId || item.programaExamenId || item.nombreItem}`;
     try {
       setEnablingItemKey(itemKey);
       const isExamen = item.tipo?.toLowerCase().includes("exam");
       const isSim = item.tipo?.toLowerCase().includes("sim") || item.tipo?.toLowerCase().includes("vr");
 
-      const res = await ProgramaService.habilitarIntentosAdicionales(id, emp.idEmpleado, {
+      const res = await ProgramaService.habilitarIntentosAdicionales(effectiveId, emp.idEmpleado, {
         idExamen: isExamen ? item.itemId : undefined,
         programaExamenId: isExamen ? item.programaExamenId : undefined,
         idCapacitacion: isSim ? item.itemId : undefined,
@@ -142,9 +184,9 @@ export function EmployeeProgress() {
   };
 
   const handleToggleRevisionEmpleado = async (emp: EmpleadoProgresoDTO, habilitar: boolean, idExamen?: number) => {
-    if (!id || !emp.idEmpleado) return;
+    if (!effectiveId || !emp.idEmpleado) return;
     try {
-      await ProgramaService.habilitarRevisionEmpleado(id, emp.idEmpleado, habilitar, idExamen);
+      await ProgramaService.habilitarRevisionEmpleado(effectiveId, emp.idEmpleado, habilitar, idExamen);
       notify.success(
         habilitar
           ? `Revisión de examen habilitada para ${emp.nombreCompleto}.`
@@ -159,11 +201,11 @@ export function EmployeeProgress() {
   };
 
   const handleConfirmBulkRevision = async () => {
-    if (!id) return;
+    if (!effectiveId) return;
     setIsUpdatingReview(true);
     try {
       const habilitar = bulkActionType === "enable";
-      await ProgramaService.habilitarRevisionTodos(id, habilitar);
+      await ProgramaService.habilitarRevisionTodos(effectiveId, habilitar);
       notify.success(
         habilitar
           ? "Revisión de exámenes habilitada para todos los participantes."
@@ -263,24 +305,31 @@ export function EmployeeProgress() {
 
       {/* Breadcrumb */}
       <Breadcrumb
-        items={[
-          { label: isCoordinator ? "Mis Programas" : "Programas", onClick: () => navigate(basePath) },
-          {
-            label: programTitle,
-            onClick: () =>
-              navigate(
-                (program?.estado || "").toLowerCase() === "borrador"
-                  ? `${basePath}/${id}`
-                  : `${basePath}/${id}/detail`
-              ),
-          },
-          { label: "Progreso de Empleados" },
-        ]}
+        items={
+          id
+            ? [
+                { label: isCoordinator ? "Mis Programas" : "Programas", onClick: () => navigate(basePath) },
+                {
+                  label: programTitle,
+                  onClick: () =>
+                    navigate(
+                      (program?.estado || "").toLowerCase() === "borrador"
+                        ? `${basePath}/${effectiveId}`
+                        : `${basePath}/${effectiveId}/detail`
+                    ),
+                },
+                { label: "Progreso de Empleados" },
+              ]
+            : [
+                { label: isCoordinator ? "Mis Programas" : "Programas", onClick: () => navigate(basePath) },
+                { label: "Progreso de Empleados" },
+              ]
+        }
       />
 
       <PageHeader
         title="Progreso de Empleados"
-        subtitle={programTitle}
+        subtitle={id ? programTitle : (program ? `Programa: ${programTitle}` : "Monitoreo y avance de empleados en programas")}
         actions={
           <div className="flex items-center gap-2">
             {isGlobalReviewActive ? (
@@ -303,101 +352,148 @@ export function EmployeeProgress() {
               </OutlinedBtn>
             )}
             <OutlinedBtn onClick={fetchData}>
-              <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Actualizar
+              <RefreshCw size={14} className={loading || loadingPrograms ? "animate-spin" : ""} /> Actualizar
             </OutlinedBtn>
           </div>
         }
       />
 
-      {/* Filtros y Búsqueda */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-6">
-        <div className="flex flex-wrap gap-2">
-          {["todos", "en progreso", "completado", "sin comenzar"].map((s) => (
-            <button
-              key={s}
-              onClick={() => setStatusFilter(s)}
-              className="px-3 py-1.5 rounded-lg text-sm font-medium capitalize transition-all"
-              style={{
-                backgroundColor: statusFilter === s ? colors.primary : colors.white,
-                color: statusFilter === s ? "white" : colors.textSecondary,
-                border: `1px solid ${statusFilter === s ? colors.primary : colors.border}`,
-              }}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-
-        <div className="relative min-w-[260px]">
-          <Search
-            size={16}
-            className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            style={{ color: colors.textSecondary }}
-          />
-          <input
-            type="text"
-            placeholder="Buscar por empleado..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 rounded-lg border text-sm outline-none transition-all"
-            style={{
-              borderColor: colors.border,
-              backgroundColor: colors.white,
-              color: colors.textPrimary,
-            }}
-          />
-        </div>
-      </div>
-
-      {/* Loading State */}
-      {loading && (
-        <div className="flex flex-col items-center justify-center py-24 gap-3">
-          <RefreshCw size={32} className="animate-spin" style={{ color: colors.primary }} />
-          <p className="text-sm font-medium" style={{ color: colors.textSecondary }}>
-            Cargando progreso de empleados...
-          </p>
+      {/* Selector de Programa (cuando se accede desde /coordinator/employees sin :id en la URL) */}
+      {!id && (
+        <div
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 p-4 rounded-xl border bg-card"
+          style={{ borderColor: colors.border }}
+        >
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="text-sm font-semibold" style={{ color: colors.textPrimary }}>
+              Programa a consultar:
+            </span>
+            {loadingPrograms ? (
+              <span className="text-xs text-muted-foreground animate-pulse">Cargando programas...</span>
+            ) : availablePrograms.length === 0 ? (
+              <span className="text-xs text-muted-foreground">No tienes programas asignados actualmente</span>
+            ) : (
+              <select
+                value={selectedProgramId || ""}
+                onChange={(e) => setSelectedProgramId(e.target.value)}
+                className="px-3 py-1.5 rounded-lg border text-sm font-medium outline-none bg-background cursor-pointer"
+                style={{ borderColor: colors.border, color: colors.textPrimary }}
+              >
+                {availablePrograms.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.status}) - {p.enrolled} {p.enrolled === 1 ? "empleado" : "empleados"}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          {!loadingPrograms && availablePrograms.length > 0 && (
+            <div className="text-xs text-muted-foreground">
+              {availablePrograms.length} {availablePrograms.length === 1 ? "programa disponible" : "programas disponibles"}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Error State */}
-      {!loading && error && (
-        <div
-          className="p-6 rounded-xl border flex items-center justify-between mb-6 shadow-sm"
-          style={{ borderColor: colors.error, backgroundColor: "rgba(239, 68, 68, 0.05)" }}
-        >
-          <div className="flex items-center gap-3">
-            <AlertCircle size={24} style={{ color: colors.error }} />
-            <div>
-              <p className="font-semibold text-sm" style={{ color: colors.error }}>
-                Error al cargar el progreso
-              </p>
-              <p className="text-xs" style={{ color: colors.textSecondary }}>
-                {error}
-              </p>
+      {/* Estado si el coordinador no tiene programas asignados */}
+      {!id && !loadingPrograms && availablePrograms.length === 0 ? (
+        <div className="py-12">
+          <EmptyState
+            title="Sin programas asignados"
+            subtitle="No tienes programas de capacitación asignados actualmente para coordinar o visualizar el progreso de empleados."
+          />
+        </div>
+      ) : (
+        <>
+          {/* Filtros y Búsqueda */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-6">
+            <div className="flex flex-wrap gap-2">
+              {["todos", "en progreso", "completado", "sin comenzar"].map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setStatusFilter(s)}
+                  className="px-3 py-1.5 rounded-lg text-sm font-medium capitalize transition-all"
+                  style={{
+                    backgroundColor: statusFilter === s ? colors.primary : colors.white,
+                    color: statusFilter === s ? "white" : colors.textSecondary,
+                    border: `1px solid ${statusFilter === s ? colors.primary : colors.border}`,
+                  }}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative min-w-[260px]">
+              <Search
+                size={16}
+                className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                style={{ color: colors.textSecondary }}
+              />
+              <input
+                type="text"
+                placeholder="Buscar por empleado..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-9 pr-3 py-1.5 rounded-lg border text-sm outline-none transition-all"
+                style={{
+                  borderColor: colors.border,
+                  backgroundColor: colors.white,
+                  color: colors.textPrimary,
+                }}
+              />
             </div>
           </div>
-          <OutlinedBtn onClick={fetchData}>Reintentar</OutlinedBtn>
-        </div>
-      )}
 
-      {/* Empty State */}
-      {!loading && !error && filteredEmployees.length === 0 && (
-        <EmptyState
-          title="Sin empleados registrados"
-          subtitle={
-            searchTerm || statusFilter !== "todos"
-              ? "No se encontraron empleados que coincidan con la búsqueda o filtro."
-              : "Este programa no tiene empleados inscriptos actualmente."
-          }
-          action={
-            program?.codigoEstadoPrograma !== "BORRADOR" && program?.codigoEstadoPrograma !== "CERRADO" ? (
-              <OutlinedBtn onClick={() => navigate(`${basePath}/${id}/assign`)}>
-                Asignar Empleados
-              </OutlinedBtn>
-            ) : undefined
-          }
-        />
-      )}
+          {/* Loading State */}
+          {(loading || loadingPrograms) && (
+            <div className="flex flex-col items-center justify-center py-24 gap-3">
+              <RefreshCw size={32} className="animate-spin" style={{ color: colors.primary }} />
+              <p className="text-sm font-medium" style={{ color: colors.textSecondary }}>
+                Cargando progreso de empleados...
+              </p>
+            </div>
+          )}
+
+          {/* Error State */}
+          {!(loading || loadingPrograms) && error && (
+            <div
+              className="p-6 rounded-xl border flex items-center justify-between mb-6 shadow-sm"
+              style={{ borderColor: colors.error, backgroundColor: "rgba(239, 68, 68, 0.05)" }}
+            >
+              <div className="flex items-center gap-3">
+                <AlertCircle size={24} style={{ color: colors.error }} />
+                <div>
+                  <p className="font-semibold text-sm" style={{ color: colors.error }}>
+                    Error al cargar el progreso
+                  </p>
+                  <p className="text-xs" style={{ color: colors.textSecondary }}>
+                    {error}
+                  </p>
+                </div>
+              </div>
+              <OutlinedBtn onClick={fetchData}>Reintentar</OutlinedBtn>
+            </div>
+          )}
+
+          {/* Empty State */}
+          {!(loading || loadingPrograms) && !error && filteredEmployees.length === 0 && (
+            <EmptyState
+              title="Sin empleados registrados"
+              subtitle={
+                searchTerm || statusFilter !== "todos"
+                  ? "No se encontraron empleados que coincidan con la búsqueda o filtro."
+                  : "Este programa no tiene empleados inscriptos actualmente."
+              }
+              action={
+                effectiveId && program?.codigoEstadoPrograma !== "BORRADOR" && program?.codigoEstadoPrograma !== "CERRADO" ? (
+                  <OutlinedBtn onClick={() => navigate(`${basePath}/${effectiveId}/assign`)}>
+                    Asignar Empleados
+                  </OutlinedBtn>
+                ) : undefined
+              }
+            />
+          )}
 
       {/* Table Data */}
       {!loading && !error && filteredEmployees.length > 0 && (
@@ -793,12 +889,14 @@ export function EmployeeProgress() {
           </div>
         </div>
       )}
+        </>
+      )}
 
-      {reviewTarget && id && (
+      {reviewTarget && effectiveId && (
         <AttemptReviewModal
           isOpen={Boolean(reviewTarget)}
           onClose={() => setReviewTarget(null)}
-          idPrograma={id}
+          idPrograma={effectiveId}
           programTitle={programTitle}
           idEmpleado={reviewTarget.emp.idEmpleado}
           nombreEmpleado={reviewTarget.emp.nombreCompleto}

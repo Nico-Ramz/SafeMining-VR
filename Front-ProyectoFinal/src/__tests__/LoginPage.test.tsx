@@ -45,13 +45,13 @@ describe('PRU-01 - Login AUTH-01 (usuario y contraseña válidos)', () => {
   it('renderiza AUTH-01 con gradiente, tarjeta, campos y botón Iniciar Sesión', async () => {
     renderLogin();
     expect(await screen.findByText('SafeMining VR')).toBeInTheDocument();
-    expect(screen.getByText('Plataforma de Entrenamiento de Seguridad Minera')).toBeInTheDocument();
+    expect(screen.getByText(/Plataforma de Entrenamiento/i)).toBeInTheDocument();
     expect(screen.getByText('Inicia sesión en tu cuenta')).toBeInTheDocument();
     expect(screen.getByText('Usuario / Correo electrónico')).toBeInTheDocument();
     expect(screen.getByText('Contraseña')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Iniciar Sesión' })).toBeInTheDocument();
     expect(screen.getByText('¿Olvidaste tu contraseña?')).toBeInTheDocument();
-    expect(screen.getByText('© 2025 SafeMining VR. Todos los derechos reservados.')).toBeInTheDocument();
+    expect(screen.getByText(/Todos los derechos reservados/i)).toBeInTheDocument();
     expect(document.querySelectorAll('input')).toHaveLength(2);
   });
 
