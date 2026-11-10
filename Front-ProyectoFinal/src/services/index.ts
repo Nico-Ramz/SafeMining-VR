@@ -10,3 +10,4 @@ export * from './ExamenService';
 export * from './PreguntaService';
 export * from './ProgramaService';
 export * from './ReportesService';
+export * from './NotificacionesService';

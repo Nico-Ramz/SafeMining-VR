@@ -26,7 +26,7 @@ export interface IPreguntaRequest {
   }[];
 }
 
-export const CATEGORIAS_PREGUNTAS_PREDEFINIDAS = [
+export const ETIQUETAS_PREGUNTAS_PREDEFINIDAS = [
   "Inducción y Seguridad General",
   "Seguridad Minera",
   "Evacuación de Incendios",
@@ -41,5 +41,7 @@ export const CATEGORIAS_PREGUNTAS_PREDEFINIDAS = [
   "Evaluación Multidisciplinaria",
 ] as const;
 
-export const CATEGORIAS_PREDEFINIDAS = CATEGORIAS_PREGUNTAS_PREDEFINIDAS;
+export const CATEGORIAS_PREGUNTAS_PREDEFINIDAS = ETIQUETAS_PREGUNTAS_PREDEFINIDAS;
+export const CATEGORIAS_PREDEFINIDAS = ETIQUETAS_PREGUNTAS_PREDEFINIDAS;
+export const ETIQUETAS_PREDEFINIDAS = ETIQUETAS_PREGUNTAS_PREDEFINIDAS;
 

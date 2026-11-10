@@ -94,8 +94,8 @@ export function QuestionDetailModal({ questionId, onClose, onEdit }: QuestionDet
               {/* Info Grid */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div className="bg-muted/40 p-3.5 rounded-xl border" style={{ borderColor: colors.border }}>
-                  <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: colors.textSecondary }}>Categoría</p>
-                  <p className="text-sm font-bold truncate" style={{ color: colors.textPrimary }}>{question.categoria || "General"}</p>
+                  <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: colors.textSecondary }}>Etiqueta</p>
+                  <p className="text-sm font-bold truncate" style={{ color: colors.textPrimary }}>{question.categoria || "Sin etiqueta"}</p>
                 </div>
                 <div className="bg-muted/40 p-3.5 rounded-xl border" style={{ borderColor: colors.border }}>
                   <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: colors.textSecondary }}>Opciones</p>

@@ -10,7 +10,7 @@ import { PreguntaService } from "../../services/PreguntaService";
 import { QuestionDrawer } from "./QuestionDrawer";
 import { ExamDetailModal } from "./ExamDetailModal";
 import { QuestionDetailModal } from "./QuestionDetailModal";
-import { CATEGORIAS_PREGUNTAS_PREDEFINIDAS } from "../../types";
+import { ETIQUETAS_PREGUNTAS_PREDEFINIDAS } from "../../types";
 import type { IExamenListItem, IPreguntaListItem } from "../../types";
 
 export function ExamManagement() {
@@ -199,7 +199,7 @@ export function ExamManagement() {
             </div>
           ) : (
             <div>
-              {/* Barra de Búsqueda y Filtro por Categoría para Exámenes */}
+              {/* Barra de Búsqueda y Filtro por Etiqueta para Exámenes */}
               <div className="p-4 border-b flex flex-col sm:flex-row gap-3 items-center justify-between bg-card" style={{ borderColor: colors.border }}>
                 <div className="flex flex-1 w-full sm:w-auto items-center gap-2">
                   <div className="relative flex-1 max-w-sm">
@@ -208,7 +208,7 @@ export function ExamManagement() {
                       type="text"
                       value={examSearch}
                       onChange={e => setExamSearch(e.target.value)}
-                      placeholder="Buscar por nombre o categoría..."
+                      placeholder="Buscar por nombre o etiqueta..."
                       className="w-full pl-9 pr-7 py-2 rounded-xl border text-sm outline-none bg-background transition-colors"
                       style={{ borderColor: colors.border }}
                     />
@@ -234,8 +234,8 @@ export function ExamManagement() {
                         fontWeight: examCategoryFilter ? 600 : 500
                       }}
                     >
-                      <option value="">Todas las categorías</option>
-                      {Array.from(new Set([...CATEGORIAS_PREGUNTAS_PREDEFINIDAS, ...exams.map(e => e.categoria).filter(Boolean)])).sort().map(cat => (
+                      <option value="">Todas las etiquetas</option>
+                      {Array.from(new Set([...ETIQUETAS_PREGUNTAS_PREDEFINIDAS, ...exams.map(e => e.categoria).filter(Boolean)])).sort().map(cat => (
                         <option key={cat} value={cat}>{cat}</option>
                       ))}
                     </select>
@@ -277,7 +277,7 @@ export function ExamManagement() {
               <table className="w-full text-sm">
                 <thead style={{ backgroundColor: colors.bg, borderBottom: `1px solid ${colors.border}` }}>
                   <tr>
-                    {["Nombre del Examen", "Categoría", "Preguntas", "Duración", "Usado En", "Estado", "Acciones"].map(h => (
+                    {["Nombre del Examen", "Etiqueta", "Preguntas", "Duración", "Usado En", "Estado", "Acciones"].map(h => (
                       <th key={h} className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider" style={{ color: colors.textSecondary }}>{h}</th>
                     ))}
                   </tr>
@@ -308,12 +308,12 @@ export function ExamManagement() {
                               color: colors.primary,
                               border: `1px solid color-mix(in srgb, ${colors.primary} 25%, transparent)`
                             }}
-                            title={`Filtrar por categoría "${e.categoria}"`}
+                            title={`Filtrar por etiqueta "${e.categoria}"`}
                           >
                             {e.categoria}
                           </button>
                         ) : (
-                          <span className="text-xs text-gray-400 italic">Sin categoría</span>
+                          <span className="text-xs text-gray-400 italic">Sin etiqueta</span>
                         )}
                       </td>
                       <td className="px-5 py-3.5" style={{ color: colors.textSecondary }}>
@@ -413,7 +413,7 @@ export function ExamManagement() {
             </div>
           ) : (
             <div>
-              {/* Barra de Búsqueda y Filtro por Categoría */}
+              {/* Barra de Búsqueda y Filtro por Etiqueta */}
               <div className="p-4 border-b flex flex-col sm:flex-row gap-3 items-center justify-between bg-card" style={{ borderColor: colors.border }}>
                 <div className="flex flex-1 w-full sm:w-auto items-center gap-2">
                   <div className="relative flex-1 max-w-sm">
@@ -422,7 +422,7 @@ export function ExamManagement() {
                       type="text"
                       value={questionSearch}
                       onChange={e => setQuestionSearch(e.target.value)}
-                      placeholder="Buscar por texto o categoría..."
+                      placeholder="Buscar por texto o etiqueta..."
                       className="w-full pl-9 pr-7 py-2 rounded-xl border text-sm outline-none bg-background transition-colors"
                       style={{ borderColor: colors.border }}
                     />
@@ -448,8 +448,8 @@ export function ExamManagement() {
                         fontWeight: questionCategoryFilter ? 600 : 500
                       }}
                     >
-                      <option value="">Todas las categorías</option>
-                      {Array.from(new Set([...CATEGORIAS_PREGUNTAS_PREDEFINIDAS, ...questions.map(q => q.categoria).filter(Boolean)])).sort().map(cat => (
+                      <option value="">Todas las etiquetas</option>
+                      {Array.from(new Set([...ETIQUETAS_PREGUNTAS_PREDEFINIDAS, ...questions.map(q => q.categoria).filter(Boolean)])).sort().map(cat => (
                         <option key={cat} value={cat}>{cat}</option>
                       ))}
                     </select>
@@ -519,7 +519,7 @@ export function ExamManagement() {
                   <table className="w-full text-sm">
                     <thead style={{ backgroundColor: colors.bg, borderBottom: `1px solid ${colors.border}` }}>
                       <tr>
-                        {["Pregunta", "Categoría", "Opciones", "Usado En", "Acciones"].map(h => (
+                        {["Pregunta", "Etiqueta", "Opciones", "Usado En", "Acciones"].map(h => (
                           <th key={h} className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider" style={{ color: colors.textSecondary }}>{h}</th>
                         ))}
                       </tr>
@@ -540,12 +540,12 @@ export function ExamManagement() {
                                 onClick={() => setQuestionCategoryFilter(q.categoria)}
                                 className="text-xs px-2.5 py-1 rounded-full font-medium cursor-pointer transition-transform hover:scale-105" 
                                 style={{ backgroundColor: `color-mix(in srgb, ${colors.primary} 8%, transparent)`, color: colors.primary }}
-                                title="Filtrar por esta categoría"
+                                title="Filtrar por esta etiqueta"
                               >
                                 {q.categoria}
                               </span>
                             ) : (
-                              <span className="text-xs text-gray-400">General</span>
+                              <span className="text-xs text-gray-400 italic">Sin etiqueta</span>
                             )}
                           </td>
                           <td className="px-5 py-3.5" style={{ color: colors.textSecondary }}>{q.opcionesCount}</td>

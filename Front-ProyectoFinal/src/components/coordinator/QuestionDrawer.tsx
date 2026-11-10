@@ -4,7 +4,7 @@ import { X, Plus, Trash2, Check, AlertCircle, Loader2, Minus, Info, ChevronDown 
 import { PrimaryBtn, SecondaryBtn, colors } from "../shared";
 import { notify } from "../../shared/utils/notification";
 import { PreguntaService } from "../../services/PreguntaService";
-import { CATEGORIAS_PREGUNTAS_PREDEFINIDAS } from "../../types";
+import { ETIQUETAS_PREGUNTAS_PREDEFINIDAS } from "../../types";
 import type { IPreguntaListItem, IPreguntaRequest } from "../../types";
 
 interface QuestionForm {
@@ -185,7 +185,7 @@ export function QuestionDrawer({
 
           <div className="relative" ref={categoryRef}>
             <label className="block text-sm font-medium mb-1" style={{ color: colors.textPrimary }}>
-              Categoría Temática
+              Etiqueta
             </label>
             <div className="relative flex items-center">
               <input
@@ -196,7 +196,7 @@ export function QuestionDrawer({
                   setIsCategoryOpen(true);
                 }}
                 onFocus={() => setIsCategoryOpen(true)}
-                placeholder="Escribe o busca una categoría temática..."
+                placeholder="Escribe o busca una etiqueta..."
                 disabled={isReadOnly}
                 className={`w-full px-3 py-2.5 pr-10 rounded-lg border text-sm outline-none transition-all ${
                   isReadOnly ? 'bg-gray-50 text-gray-500 cursor-not-allowed' : 'bg-card'
@@ -209,7 +209,7 @@ export function QuestionDrawer({
                   onClick={() => setIsCategoryOpen(prev => !prev)}
                   className="absolute right-2 p-1.5 rounded-md hover:bg-muted text-gray-400 hover:text-gray-600 transition-colors"
                   tabIndex={-1}
-                  title="Mostrar categorías"
+                  title="Mostrar etiquetas"
                 >
                   <ChevronDown
                     size={16}
@@ -224,10 +224,10 @@ export function QuestionDrawer({
                 className="absolute left-0 right-0 top-full mt-1 max-h-60 overflow-y-auto rounded-lg border shadow-xl z-50 py-1 bg-card"
                 style={{ borderColor: colors.border }}
               >
-                {CATEGORIAS_PREGUNTAS_PREDEFINIDAS.filter(cat =>
+                {ETIQUETAS_PREGUNTAS_PREDEFINIDAS.filter(cat =>
                   !form.category.trim() || cat.toLowerCase().includes(form.category.trim().toLowerCase())
                 ).length > 0 ? (
-                  CATEGORIAS_PREGUNTAS_PREDEFINIDAS.filter(cat =>
+                  ETIQUETAS_PREGUNTAS_PREDEFINIDAS.filter(cat =>
                     !form.category.trim() || cat.toLowerCase().includes(form.category.trim().toLowerCase())
                   ).map(cat => {
                     const isSelected = form.category.trim().toLowerCase() === cat.toLowerCase();
@@ -251,7 +251,7 @@ export function QuestionDrawer({
                   })
                 ) : (
                   <div className="px-3 py-2.5 text-xs text-muted-foreground flex items-center justify-between">
-                    <span>Categoría personalizada: <strong className="text-foreground">"{form.category}"</strong></span>
+                    <span>Etiqueta personalizada: <strong className="text-foreground">"{form.category}"</strong></span>
                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 border border-blue-200 font-medium">Válida</span>
                   </div>
                 )}

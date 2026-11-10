@@ -10,7 +10,7 @@ import { HTML5Backend } from "react-dnd-html5-backend";
 import { PreguntaService } from "../../services/PreguntaService";
 import { ExamenService } from "../../services/ExamenService";
 import { QuestionDrawer } from "./QuestionDrawer";
-import { CATEGORIAS_PREGUNTAS_PREDEFINIDAS } from "../../types";
+import { ETIQUETAS_PREGUNTAS_PREDEFINIDAS } from "../../types";
 import type { IPreguntaListItem, IExamenCreateRequest } from "../../types";
 
 const ItemType = "QUESTION";
@@ -638,7 +638,7 @@ export function ExamCreate() {
                 </div>
                 <div className="relative" ref={categoryRef}>
                   <label className="block text-sm font-medium mb-1.5" style={{ color: colors.textPrimary }}>
-                    Categoría Temática
+                    Etiqueta
                   </label>
                   <div className="relative flex items-center">
                     <input
@@ -649,7 +649,7 @@ export function ExamCreate() {
                         setIsCategoryOpen(true);
                       }}
                       onFocus={() => setIsCategoryOpen(true)}
-                      placeholder="Escribe o selecciona una categoría temática..."
+                      placeholder="Escribe o selecciona una etiqueta..."
                       className="w-full px-4 py-2.5 pr-10 rounded-xl border text-sm outline-none transition-colors"
                       style={{ borderColor: colors.border }}
                     />
@@ -658,7 +658,7 @@ export function ExamCreate() {
                       onClick={() => setIsCategoryOpen(prev => !prev)}
                       className="absolute right-2.5 p-1.5 rounded-lg hover:bg-muted text-gray-400 hover:text-gray-600 transition-colors"
                       tabIndex={-1}
-                      title="Mostrar categorías"
+                      title="Mostrar etiquetas"
                     >
                       <ChevronDown
                         size={16}
@@ -672,10 +672,10 @@ export function ExamCreate() {
                       className="absolute left-0 right-0 top-full mt-1 max-h-56 overflow-y-auto rounded-xl border shadow-xl z-50 py-1 bg-card"
                       style={{ borderColor: colors.border }}
                     >
-                      {CATEGORIAS_PREGUNTAS_PREDEFINIDAS.filter(cat =>
+                      {ETIQUETAS_PREGUNTAS_PREDEFINIDAS.filter(cat =>
                         !category.trim() || cat.toLowerCase().includes(category.trim().toLowerCase())
                       ).length > 0 ? (
-                        CATEGORIAS_PREGUNTAS_PREDEFINIDAS.filter(cat =>
+                        ETIQUETAS_PREGUNTAS_PREDEFINIDAS.filter(cat =>
                           !category.trim() || cat.toLowerCase().includes(category.trim().toLowerCase())
                         ).map(cat => {
                           const isSelected = category.trim().toLowerCase() === cat.toLowerCase();
@@ -699,7 +699,7 @@ export function ExamCreate() {
                         })
                       ) : (
                         <div className="px-4 py-2.5 text-xs text-muted-foreground flex items-center justify-between">
-                          <span>Categoría personalizada: <strong className="text-foreground">"{category}"</strong></span>
+                          <span>Etiqueta personalizada: <strong className="text-foreground">"{category}"</strong></span>
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 border border-blue-200 font-medium">Válida</span>
                         </div>
                       )}
@@ -842,10 +842,10 @@ export function ExamCreate() {
                       borderColor: selectedCategory ? colors.primary : colors.border,
                       color: selectedCategory ? colors.primary : colors.textSecondary 
                     }}
-                    title="Filtrar por categoría"
+                    title="Filtrar por etiqueta"
                   >
                     <option value="">Todas</option>
-                    {Array.from(new Set([...CATEGORIAS_PREGUNTAS_PREDEFINIDAS, ...availableQuestions.map(q => q.categoria).filter(Boolean)])).sort().map(cat => (
+                    {Array.from(new Set([...ETIQUETAS_PREGUNTAS_PREDEFINIDAS, ...availableQuestions.map(q => q.categoria).filter(Boolean)])).sort().map(cat => (
                       <option key={cat} value={cat}>{cat}</option>
                     ))}
                   </select>
@@ -1106,9 +1106,9 @@ export function ExamCreate() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3 rounded-xl border bg-card" style={{ borderColor: colors.border }}>
-                  <span className="text-xs text-muted-foreground block mb-1">Categoría Temática</span>
+                  <span className="text-xs text-muted-foreground block mb-1">Etiqueta</span>
                   <span className="font-semibold text-xs px-2 py-0.5 rounded-md inline-block bg-muted/60" style={{ color: colors.textPrimary }}>
-                    {category.trim() || "Sin categoría"}
+                    {category.trim() || "Sin etiqueta"}
                   </span>
                 </div>
 

@@ -3,6 +3,7 @@ import type { ElementType } from 'react';
 // Importa aquí todas las páginas de tu sistema
 import PrincipalPage from '../pages/PrincipalPage';
 import { ProfilePage } from '../pages/ProfilePage';
+import HelpPage from '../pages/HelpPage';
 import { SecurityPage } from '../pages/SecurityPage';
 import { DelegatedAccessPage } from '../pages/DelegatedAccessPage';
 
@@ -61,6 +62,7 @@ export const RUTAS_SISTEMA: AppRoute[] = [
 
     // --- PERFIL Y SEGURIDAD (Genéricos) ---
     { path: '/profile', component: ProfilePage, isProtected: true, roles: [] },
+    { path: '/help', component: HelpPage, isProtected: true, roles: [] },
     { path: '/seguridad', component: SecurityPage, isProtected: true, roles: ['ROLE_ADMIN'] },
 
     // --- RUTAS DE ADMIN ---

@@ -91,9 +91,9 @@ export function ExamDetailModal({ examId, onClose, onEdit }: ExamDetailModalProp
               {/* Info grid */}
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                 <div className="bg-muted/40 p-3.5 rounded-xl border" style={{ borderColor: colors.border }}>
-                  <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: colors.textSecondary }}>Categoría</p>
-                  <p className="text-sm font-semibold truncate" style={{ color: colors.textPrimary }} title={exam.categoria || "Sin categoría"}>
-                    {exam.categoria || "Sin categoría"}
+                  <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: colors.textSecondary }}>Etiqueta</p>
+                  <p className="text-sm font-semibold truncate" style={{ color: colors.textPrimary }} title={exam.categoria || "Sin etiqueta"}>
+                    {exam.categoria || "Sin etiqueta"}
                   </p>
                 </div>
                 <div className="bg-muted/40 p-3.5 rounded-xl border" style={{ borderColor: colors.border }}>
