@@ -320,4 +320,24 @@ public class ProgramaController {
     ) {
         return ResponseEntity.ok(simulacionEjecucionService.obtenerRevisionMejorIntento(idPrograma, idCapacitado, idCapacitacion, authentication));
     }
+
+    @GetMapping("/{idPrograma}/capacitados/{idCapacitado}/examenes/{idExamen}/intentos")
+    public ResponseEntity<List<ExamenResultadoResponseDTO>> obtenerRevisionTodosLosIntentosExamen(
+            @PathVariable Long idPrograma,
+            @PathVariable Long idCapacitado,
+            @PathVariable Long idExamen,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(examenService.obtenerRevisionTodosLosIntentos(idPrograma, idCapacitado, idExamen, authentication));
+    }
+
+    @GetMapping("/{idPrograma}/capacitados/{idCapacitado}/simulaciones/{idCapacitacion}/intentos")
+    public ResponseEntity<List<SimulacionResultadoResponseDTO>> obtenerRevisionTodosLosIntentosSimulacion(
+            @PathVariable Long idPrograma,
+            @PathVariable Long idCapacitado,
+            @PathVariable Long idCapacitacion,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(simulacionEjecucionService.obtenerRevisionTodosLosIntentos(idPrograma, idCapacitado, idCapacitacion, authentication));
+    }
 }

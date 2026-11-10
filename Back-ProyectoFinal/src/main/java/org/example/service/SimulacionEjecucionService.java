@@ -109,7 +109,7 @@ public class SimulacionEjecucionService {
 
         if (pc != null) {
             programa = pc.getPrograma();
-            if (pc.getMaxIntentosPC() != null) maxIntentos = pc.getMaxIntentosPC();
+            maxIntentos = obtenerMaxIntentos(pc, capacitado);
             if (pc.getUmbralCapacitacion() != null) umbralAprobacion = pc.getUmbralCapacitacion();
 
             // Validar que el empleado tenga el programa asignado
@@ -256,11 +256,10 @@ public class SimulacionEjecucionService {
         ProgramaCapacitacion pc = intento.getProgramaCapacitacion();
 
         float umbralAprobacion = capacitacion.getUmbralAprobacionCapacitacion() != null ? capacitacion.getUmbralAprobacionCapacitacion() : 75.0f;
-        int maxIntentos = (capacitado.getUsuario() != null && "esteban".equalsIgnoreCase(capacitado.getUsuario().getUsername())) ? 100 : 3;
+        int maxIntentos = obtenerMaxIntentos(pc, capacitado);
 
         if (pc != null) {
             if (pc.getUmbralCapacitacion() != null) umbralAprobacion = pc.getUmbralCapacitacion();
-            if (pc.getMaxIntentosPC() != null) maxIntentos = pc.getMaxIntentosPC();
         }
 
         String estadoFinalizacion = submitDTO.getEstadoFinalizacion() != null ? submitDTO.getEstadoFinalizacion().toUpperCase() : "COMPLETADA";
@@ -466,20 +465,14 @@ public class SimulacionEjecucionService {
             if (pc != null) break;
         }
 
-        int maxIntentos = (capacitado.getUsuario() != null && "esteban".equalsIgnoreCase(capacitado.getUsuario().getUsername())) ? 100 : 3;
+        int maxIntentos = obtenerMaxIntentos(pc, capacitado);
         float umbralAprobacion = capacitacion.getUmbralAprobacionCapacitacion() != null
                 ? capacitacion.getUmbralAprobacionCapacitacion() : 75.0f;
 
         Programa programa = null;
         if (pc != null) {
             programa = pc.getPrograma();
-            if (pc.getMaxIntentosPC() != null) maxIntentos = pc.getMaxIntentosPC();
             if (pc.getUmbralCapacitacion() != null) umbralAprobacion = pc.getUmbralCapacitacion();
-        }
-
-        // Si es esteban, asegurar siempre 100 intentos
-        if (capacitado.getUsuario() != null && "esteban".equalsIgnoreCase(capacitado.getUsuario().getUsername())) {
-            maxIntentos = 100;
         }
 
         // 2. Historial de intentos y verificación de límites
@@ -543,13 +536,12 @@ public class SimulacionEjecucionService {
             if (pc != null) break;
         }
 
-        int maxIntentos = (capacitado.getUsuario() != null && "esteban".equalsIgnoreCase(capacitado.getUsuario().getUsername())) ? 100 : 3;
+        int maxIntentos = obtenerMaxIntentos(pc, capacitado);
         float umbralAprobacion = capacitacion.getUmbralAprobacionCapacitacion() != null
                 ? capacitacion.getUmbralAprobacionCapacitacion() : 75.0f;
 
         if (pc != null) {
             programa = pc.getPrograma();
-            if (pc.getMaxIntentosPC() != null) maxIntentos = pc.getMaxIntentosPC();
             if (pc.getUmbralCapacitacion() != null) umbralAprobacion = pc.getUmbralCapacitacion();
         }
 
@@ -767,6 +759,53 @@ public class SimulacionEjecucionService {
         return construirResultadoResponse(mejor);
     }
 
+    @Transactional(readOnly = true)
+    public List<SimulacionResultadoResponseDTO> obtenerRevisionTodosLosIntentos(Long idPrograma, Long idCapacitado, Long idCapacitacion, Authentication authentication) {
+        List<IntentoCapacitacionCapacitado> intentos = intentoRepository
+                .findByProgramaCapacitacionProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNull(idPrograma, idCapacitado);
+
+        if (intentos == null || intentos.isEmpty()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "No se registraron intentos para esta simulación en el programa.");
+        }
+
+        List<IntentoCapacitacionCapacitado> intentosDeSim = intentos.stream()
+                .filter(i -> i.getCapacitacion() != null && i.getCapacitacion().getIdCapacitacion().equals(idCapacitacion))
+                .sorted(Comparator.comparingInt(i -> i.getNroDeIntento() != null ? i.getNroDeIntento() : 0))
+                .collect(Collectors.toList());
+
+        if (intentosDeSim.isEmpty()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "No se encontraron intentos para esta simulación específica.");
+        }
+
+        return intentosDeSim.stream()
+                .map(this::construirResultadoResponse)
+                .collect(Collectors.toList());
+    }
+
+    private int obtenerMaxIntentos(ProgramaCapacitacion pc, Capacitado capacitado) {
+        int max = (capacitado != null && capacitado.getUsuario() != null && "esteban".equalsIgnoreCase(capacitado.getUsuario().getUsername())) ? 100 : 3;
+        if (pc != null) {
+            int extra = 0;
+            if (pc.getPrograma() != null && capacitado != null) {
+                Optional<CapacitadoPrograma> cpOpt = capacitadoProgramaRepository
+                        .findByProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(
+                                pc.getPrograma().getIdPrograma(), capacitado.getIdCapacitado());
+                if (cpOpt.isPresent()) {
+                    extra = cpOpt.get().getIntentosAdicionales("pc_" + pc.getIdProgramaCapacitacion());
+                }
+            }
+            if (pc.getMaxIntentosPC() != null) {
+                max = pc.getMaxIntentosPC() + extra;
+            } else {
+                max += extra;
+            }
+        }
+        if (capacitado != null && capacitado.getUsuario() != null && "esteban".equalsIgnoreCase(capacitado.getUsuario().getUsername())) {
+            max = 100;
+        }
+        return max;
+    }
+
     // =========================================================================
     // HELPER METHODS
     // =========================================================================
@@ -881,11 +920,10 @@ public class SimulacionEjecucionService {
         Programa programa = pc != null ? pc.getPrograma() : null;
 
         float umbral = capacitacion.getUmbralAprobacionCapacitacion() != null ? capacitacion.getUmbralAprobacionCapacitacion() : 75.0f;
-        int maxIntentos = (intento.getCapacitado() != null && intento.getCapacitado().getUsuario() != null && "esteban".equalsIgnoreCase(intento.getCapacitado().getUsuario().getUsername())) ? 100 : 3;
+        int maxIntentos = obtenerMaxIntentos(pc, intento.getCapacitado());
 
         if (pc != null) {
             if (pc.getUmbralCapacitacion() != null) umbral = pc.getUmbralCapacitacion();
-            if (pc.getMaxIntentosPC() != null) maxIntentos = pc.getMaxIntentosPC();
         }
 
         String codigoEstado = intento.getEstadoIntentoCapacitacionCapacitado() != null

@@ -217,6 +217,8 @@ public class CapacitadoProgramaService {
                         .fechaNotificacion(now)
                         .usuario(c.getUsuario())
                         .programa(programa)
+                        .link("/")
+                        .leida(false)
                         .build();
                 notificacionesRepository.save(notif);
 
@@ -332,6 +334,8 @@ public class CapacitadoProgramaService {
                     .fechaNotificacion(now)
                     .usuario(cp.getCapacitado().getUsuario())
                     .programa(cp.getPrograma())
+                    .link("/")
+                    .leida(false)
                     .build();
             notificacionesRepository.save(notif);
 
@@ -394,13 +398,10 @@ public class CapacitadoProgramaService {
                     boolean match = (programaExamenId != null && pe.getIdProgramaExamen().equals(programaExamenId)) ||
                                     (idExamen != null && pe.getExamen() != null && pe.getExamen().getIdExamen().equals(idExamen));
                     if (match) {
-                        List<IntentoExamenCapacitado> intentosEx = new ArrayList<>(intentoExamenCapacitadoRepository.findByProgramaExamenIdProgramaExamenAndCapacitadoIdCapacitadoAndFechaBajaIECIsNullOrderByNumeroIntentoExamenDesc(pe.getIdProgramaExamen(), idCapacitado));
+                        int baseIntentos = pe.getMaxIntentosProgramaExamen() != null ? pe.getMaxIntentosProgramaExamen() : 3;
+                        cp.sumarIntentosAdicionales("pe_" + pe.getIdProgramaExamen(), baseIntentos);
                         if (pe.getExamen() != null && pe.getExamen().getNombreExamen() != null) {
                             actividadesHabilitadasList.add("Examen: " + pe.getExamen().getNombreExamen().trim());
-                        }
-                        for (IntentoExamenCapacitado iec : intentosEx) {
-                            iec.setFechaBajaIEC(now);
-                            intentoExamenCapacitadoRepository.save(iec);
                         }
                         break;
                     }
@@ -411,30 +412,25 @@ public class CapacitadoProgramaService {
                     boolean match = (programaCapacitacionId != null && pc.getIdProgramaCapacitacion().equals(programaCapacitacionId)) ||
                                     (idCapacitacion != null && pc.getCapacitacion() != null && pc.getCapacitacion().getIdCapacitacion().equals(idCapacitacion));
                     if (match) {
-                        List<IntentoCapacitacionCapacitado> intentosSim = new ArrayList<>(intentoCapacitacionCapacitadoRepository.findByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNullOrderByNroDeIntentoDesc(pc.getIdProgramaCapacitacion(), idCapacitado));
+                        int baseIntentos = pc.getMaxIntentosPC() != null ? pc.getMaxIntentosPC() : 3;
+                        cp.sumarIntentosAdicionales("pc_" + pc.getIdProgramaCapacitacion(), baseIntentos);
                         if (pc.getCapacitacion() != null && pc.getCapacitacion().getNombreCapacitacion() != null) {
                             actividadesHabilitadasList.add("Simulación: " + pc.getCapacitacion().getNombreCapacitacion().trim());
-                        }
-                        for (IntentoCapacitacionCapacitado icc : intentosSim) {
-                            icc.setFechaBajaIntentoCC(now);
-                            intentoCapacitacionCapacitadoRepository.save(icc);
                         }
                         break;
                     }
                 }
             } else {
-                // Fallback: habilita todos los módulos y exámenes que aún no estén aprobados
+                // Fallback: adiciona intentos a todos los módulos y exámenes que aún no estén aprobados
                 List<ProgramaCapacitacion> pcs = programaCapacitacionRepository.findByProgramaIdProgramaAndFechaBajaPCIsNullOrderByOrdenPCAsc(idPrograma);
                 for (ProgramaCapacitacion pc : pcs) {
                     List<IntentoCapacitacionCapacitado> intentosSim = new ArrayList<>(intentoCapacitacionCapacitadoRepository.findByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNullOrderByNroDeIntentoDesc(pc.getIdProgramaCapacitacion(), idCapacitado));
                     boolean yaAprobado = intentosSim.stream().anyMatch(i -> i.getEstadoIntentoCapacitacionCapacitado() != null && "APROBADO".equalsIgnoreCase(i.getEstadoIntentoCapacitacionCapacitado().getCodigoEstadoIntentoCC()));
                     if (!yaAprobado) {
+                        int baseIntentos = pc.getMaxIntentosPC() != null ? pc.getMaxIntentosPC() : 3;
+                        cp.sumarIntentosAdicionales("pc_" + pc.getIdProgramaCapacitacion(), baseIntentos);
                         if (pc.getCapacitacion() != null && pc.getCapacitacion().getNombreCapacitacion() != null) {
                             actividadesHabilitadasList.add("Simulación: " + pc.getCapacitacion().getNombreCapacitacion().trim());
-                        }
-                        for (IntentoCapacitacionCapacitado icc : intentosSim) {
-                            icc.setFechaBajaIntentoCC(now);
-                            intentoCapacitacionCapacitadoRepository.save(icc);
                         }
                     }
                 }
@@ -443,12 +439,10 @@ public class CapacitadoProgramaService {
                     List<IntentoExamenCapacitado> intentosEx = new ArrayList<>(intentoExamenCapacitadoRepository.findByProgramaExamenIdProgramaExamenAndCapacitadoIdCapacitadoAndFechaBajaIECIsNullOrderByNumeroIntentoExamenDesc(pe.getIdProgramaExamen(), idCapacitado));
                     boolean yaAprobado = intentosEx.stream().anyMatch(i -> i.getEstadoIntentoExamen() != null && "APROBADO".equalsIgnoreCase(i.getEstadoIntentoExamen().getCodigoEstadoIntentoExamen()));
                     if (!yaAprobado) {
+                        int baseIntentos = pe.getMaxIntentosProgramaExamen() != null ? pe.getMaxIntentosProgramaExamen() : 3;
+                        cp.sumarIntentosAdicionales("pe_" + pe.getIdProgramaExamen(), baseIntentos);
                         if (pe.getExamen() != null && pe.getExamen().getNombreExamen() != null) {
                             actividadesHabilitadasList.add("Examen: " + pe.getExamen().getNombreExamen().trim());
-                        }
-                        for (IntentoExamenCapacitado iec : intentosEx) {
-                            iec.setFechaBajaIEC(now);
-                            intentoExamenCapacitadoRepository.save(iec);
                         }
                     }
                 }
@@ -473,6 +467,8 @@ public class CapacitadoProgramaService {
                         .fechaNotificacion(now)
                         .usuario(cp.getCapacitado().getUsuario())
                         .programa(p)
+                        .link("/")
+                        .leida(false)
                         .build();
                 notificacionesRepository.save(notif);
                 if (cp.getCapacitado().getUsuario().getEmail() != null && !cp.getCapacitado().getUsuario().getEmail().isBlank()) {

@@ -1,5 +1,7 @@
 package org.example.entity;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.*;
 import lombok.*;
 import org.example.security.entity.AppUser;
@@ -7,6 +9,8 @@ import org.hibernate.envers.Audited;
 import org.hibernate.envers.RelationTargetAuditMode;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
 
 @Entity
 @Table(name = "capacitado_programa")
@@ -17,6 +21,8 @@ import java.time.LocalDateTime;
 @Builder
 @Audited
 public class CapacitadoPrograma {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -44,6 +50,9 @@ public class CapacitadoPrograma {
     @Column(name = "revision_habilitada")
     private Boolean revisionHabilitada;
 
+    @Column(name = "intentos_adicionales_json", columnDefinition = "TEXT")
+    private String intentosAdicionalesJson;
+
     @Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "estado_capacitado_programa_id")
@@ -64,4 +73,45 @@ public class CapacitadoPrograma {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "revocado_por_id")
     private AppUser revocadoPor;
+
+    public int getIntentosAdicionales(String key) {
+        if (intentosAdicionalesJson == null || intentosAdicionalesJson.isBlank()) {
+            return 0;
+        }
+        try {
+            Map<String, Object> map = MAPPER.readValue(intentosAdicionalesJson, new TypeReference<Map<String, Object>>() {});
+            if (map.containsKey(key)) {
+                Object val = map.get(key);
+                if (val instanceof Number) {
+                    return ((Number) val).intValue();
+                }
+                return Integer.parseInt(val.toString());
+            }
+        } catch (Exception ignored) {}
+        return 0;
+    }
+
+    public void sumarIntentosAdicionales(String key, int cantidad) {
+        Map<String, Object> map = new HashMap<>();
+        if (intentosAdicionalesJson != null && !intentosAdicionalesJson.isBlank()) {
+            try {
+                map = MAPPER.readValue(intentosAdicionalesJson, new TypeReference<Map<String, Object>>() {});
+            } catch (Exception ignored) {}
+        }
+        int actual = 0;
+        if (map.containsKey(key)) {
+            Object val = map.get(key);
+            if (val instanceof Number) {
+                actual = ((Number) val).intValue();
+            } else {
+                try {
+                    actual = Integer.parseInt(val.toString());
+                } catch (Exception ignored) {}
+            }
+        }
+        map.put(key, actual + cantidad);
+        try {
+            this.intentosAdicionalesJson = MAPPER.writeValueAsString(map);
+        } catch (Exception ignored) {}
+    }
 }

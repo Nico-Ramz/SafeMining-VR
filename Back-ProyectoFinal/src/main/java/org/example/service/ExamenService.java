@@ -322,7 +322,7 @@ public class ExamenService {
         }
 
         if (pe != null) {
-            if (pe.getMaxIntentosProgramaExamen() != null) maxIntentos = pe.getMaxIntentosProgramaExamen();
+            maxIntentos = obtenerMaxIntentosExamen(pe, capacitado);
             if (pe.getNotaMinimaProgramaExamen() != null) notaMinima = pe.getNotaMinimaProgramaExamen();
 
             if (pe.getPrograma() != null) {
@@ -637,14 +637,9 @@ public class ExamenService {
 
         // Determinar nota mínima y max intentos
         float notaMinima = 75.0f;
-        int maxIntentos = 3;
-        if (intento.getProgramaExamen() != null) {
-            if (intento.getProgramaExamen().getNotaMinimaProgramaExamen() != null) {
-                notaMinima = intento.getProgramaExamen().getNotaMinimaProgramaExamen();
-            }
-            if (intento.getProgramaExamen().getMaxIntentosProgramaExamen() != null) {
-                maxIntentos = intento.getProgramaExamen().getMaxIntentosProgramaExamen();
-            }
+        int maxIntentos = obtenerMaxIntentosExamen(intento.getProgramaExamen(), capacitado);
+        if (intento.getProgramaExamen() != null && intento.getProgramaExamen().getNotaMinimaProgramaExamen() != null) {
+            notaMinima = intento.getProgramaExamen().getNotaMinimaProgramaExamen();
         }
 
         boolean aprobado = puntajeObtenido >= notaMinima;
@@ -751,14 +746,9 @@ public class ExamenService {
                 : 0.0f;
 
         float notaMinima = 75.0f;
-        int maxIntentos = 3;
-        if (intento.getProgramaExamen() != null) {
-            if (intento.getProgramaExamen().getNotaMinimaProgramaExamen() != null) {
-                notaMinima = intento.getProgramaExamen().getNotaMinimaProgramaExamen();
-            }
-            if (intento.getProgramaExamen().getMaxIntentosProgramaExamen() != null) {
-                maxIntentos = intento.getProgramaExamen().getMaxIntentosProgramaExamen();
-            }
+        int maxIntentos = obtenerMaxIntentosExamen(intento.getProgramaExamen(), intento.getCapacitado());
+        if (intento.getProgramaExamen() != null && intento.getProgramaExamen().getNotaMinimaProgramaExamen() != null) {
+            notaMinima = intento.getProgramaExamen().getNotaMinimaProgramaExamen();
         }
 
         boolean aprobado = intento.getEstadoIntentoExamen() != null &&
@@ -925,6 +915,50 @@ public class ExamenService {
         }
 
         return construirResultadoResponse(mejor, true);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ExamenResultadoResponseDTO> obtenerRevisionTodosLosIntentos(Long idPrograma, Long idCapacitado, Long idExamen, Authentication authentication) {
+        List<IntentoExamenCapacitado> intentos = intentoRepository
+                .findByProgramaExamenProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaIECIsNull(idPrograma, idCapacitado);
+
+        if (intentos == null || intentos.isEmpty()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "No se registraron intentos para este examen en el programa.");
+        }
+
+        List<IntentoExamenCapacitado> intentosDelExamen = intentos.stream()
+                .filter(i -> i.getExamen() != null && i.getExamen().getIdExamen().equals(idExamen))
+                .sorted(Comparator.comparingInt(i -> i.getNumeroIntentoExamen() != null ? i.getNumeroIntentoExamen() : 0))
+                .collect(Collectors.toList());
+
+        if (intentosDelExamen.isEmpty()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "No se encontraron intentos para este examen específico.");
+        }
+
+        return intentosDelExamen.stream()
+                .map(i -> construirResultadoResponse(i, true))
+                .collect(Collectors.toList());
+    }
+
+    private int obtenerMaxIntentosExamen(ProgramaExamen pe, Capacitado capacitado) {
+        int max = 3;
+        if (pe != null) {
+            int extra = 0;
+            if (pe.getPrograma() != null && capacitado != null) {
+                Optional<CapacitadoPrograma> cpOpt = capacitadoProgramaRepository
+                        .findByProgramaIdProgramaAndCapacitadoIdCapacitadoAndFechaBajaCapacitadoPIsNull(
+                                pe.getPrograma().getIdPrograma(), capacitado.getIdCapacitado());
+                if (cpOpt.isPresent()) {
+                    extra = cpOpt.get().getIntentosAdicionales("pe_" + pe.getIdProgramaExamen());
+                }
+            }
+            if (pe.getMaxIntentosProgramaExamen() != null) {
+                max = pe.getMaxIntentosProgramaExamen() + extra;
+            } else {
+                max += extra;
+            }
+        }
+        return max;
     }
 
     @Transactional(readOnly = true)

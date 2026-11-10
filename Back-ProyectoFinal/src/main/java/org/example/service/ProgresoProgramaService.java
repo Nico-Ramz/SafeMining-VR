@@ -76,7 +76,8 @@ public class ProgresoProgramaService {
                 if (pe.getFechaBajaPE() == null && pe.getExamen() != null) {
                     boolean oblig = Boolean.TRUE.equals(pe.getObligatorioProgramaExamen());
                     if (oblig) totalObligatorios++;
-                    int maxIntentos = pe.getMaxIntentosProgramaExamen() != null ? pe.getMaxIntentosProgramaExamen() : 3;
+                    int extraIntentos = cp != null ? cp.getIntentosAdicionales("pe_" + pe.getIdProgramaExamen()) : 0;
+                    int maxIntentos = (pe.getMaxIntentosProgramaExamen() != null ? pe.getMaxIntentosProgramaExamen() : 3) + extraIntentos;
 
                     List<IntentoExamenCapacitado> intentos = intentoExamenCapacitadoRepository
                             .findByProgramaExamenIdProgramaExamenAndCapacitadoIdCapacitadoAndFechaBajaIECIsNullOrderByNumeroIntentoExamenDesc(pe.getIdProgramaExamen(), idCapacitado);
@@ -135,7 +136,8 @@ public class ProgresoProgramaService {
                 if (pc.getFechaBajaPC() == null && pc.getCapacitacion() != null) {
                     boolean oblig = Boolean.TRUE.equals(pc.getObligatoriaPC());
                     if (oblig) totalObligatorios++;
-                    int maxIntentos = pc.getMaxIntentosPC() != null ? pc.getMaxIntentosPC() : 3;
+                    int extraIntentos = cp != null ? cp.getIntentosAdicionales("pc_" + pc.getIdProgramaCapacitacion()) : 0;
+                    int maxIntentos = (pc.getMaxIntentosPC() != null ? pc.getMaxIntentosPC() : 3) + extraIntentos;
 
                     List<IntentoCapacitacionCapacitado> intentos = intentoCapacitacionCapacitadoRepository
                             .findByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNullOrderByNroDeIntentoDesc(pc.getIdProgramaCapacitacion(), idCapacitado);
@@ -242,6 +244,8 @@ public class ProgresoProgramaService {
                         .fechaNotificacion(LocalDateTime.now())
                         .usuario(cp.getCapacitado().getUsuario())
                         .programa(p)
+                        .link("/employee/certificates")
+                        .leida(false)
                         .build();
                 notificacionesRepository.save(notif);
 
@@ -333,6 +337,8 @@ public class ProgresoProgramaService {
                         .fechaNotificacion(LocalDateTime.now())
                         .usuario(cp.getCapacitado().getUsuario())
                         .programa(p)
+                        .link("/")
+                        .leida(false)
                         .build();
                 notificacionesRepository.save(notif);
                 if (empEmail != null && !empEmail.isBlank()) {
@@ -367,6 +373,8 @@ public class ProgresoProgramaService {
                                 .fechaNotificacion(LocalDateTime.now())
                                 .usuario(coordP.getCoordinador().getUsuario())
                                 .programa(p)
+                        .link("/coordinator/reports")
+                        .leida(false)
                                 .build();
                         notificacionesRepository.save(notifCoord);
 
@@ -498,10 +506,13 @@ public class ProgresoProgramaService {
                             fechaUltimaActividad = ultimaFechaSim;
                         }
 
+                        int extraIntentosSim = cp.getIntentosAdicionales("pc_" + pc.getIdProgramaCapacitacion());
+                        int maxIntentosSim = (pc.getMaxIntentosPC() != null ? pc.getMaxIntentosPC() : 3) + extraIntentosSim;
+
                         String resultadoSim;
                         if (simAprobada) {
                             resultadoSim = "Aprobado";
-                        } else if (nroIntentosSim >= (pc.getMaxIntentosPC() != null ? pc.getMaxIntentosPC() : 3)) {
+                        } else if (nroIntentosSim >= maxIntentosSim) {
                             resultadoSim = "Bloqueado";
                         } else if (nroIntentosSim > 0) {
                             resultadoSim = "Desaprobado";
@@ -514,7 +525,7 @@ public class ProgresoProgramaService {
                                 .tipo("VR Sim")
                                 .resultado(resultadoSim)
                                 .intentosUtilizados(nroIntentosSim)
-                                .intentosMaximos(pc.getMaxIntentosPC())
+                                .intentosMaximos(maxIntentosSim)
                                 .mejorNota(mejorNotaSim)
                                 .fechaCompletado(simAprobada && ultimaFechaSim != null ? ultimaFechaSim.format(DATE_FORMATTER) : (simAprobada && cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : null))
                                 .itemId(pc.getCapacitacion().getIdCapacitacion())
@@ -580,10 +591,13 @@ public class ProgresoProgramaService {
                             itemsCompletados++;
                         }
 
+                        int extraIntentosExam = cp.getIntentosAdicionales("pe_" + pe.getIdProgramaExamen());
+                        int maxIntentosExam = (pe.getMaxIntentosProgramaExamen() != null ? pe.getMaxIntentosProgramaExamen() : 1) + extraIntentosExam;
+
                         String resultadoItem;
                         if (aprobado) {
                             resultadoItem = "Aprobado";
-                        } else if (nroIntentos >= (pe.getMaxIntentosProgramaExamen() != null ? pe.getMaxIntentosProgramaExamen() : 1)) {
+                        } else if (nroIntentos >= maxIntentosExam) {
                             resultadoItem = "Bloqueado";
                         } else if (nroIntentos > 0) {
                             resultadoItem = "Desaprobado";
@@ -614,7 +628,7 @@ public class ProgresoProgramaService {
                                 .tipo("Exam")
                                 .resultado(resultadoItem)
                                 .intentosUtilizados(nroIntentos)
-                                .intentosMaximos(pe.getMaxIntentosProgramaExamen())
+                                .intentosMaximos(maxIntentosExam)
                                 .mejorNota(mejorNota)
                                 .fechaCompletado(ultimaFechaIntento != null ? ultimaFechaIntento.format(DATE_FORMATTER) : (completado && cp.getFechaFinCapacitadoP() != null ? cp.getFechaFinCapacitadoP().format(DATE_FORMATTER) : null))
                                 .itemId(pe.getExamen().getIdExamen())
@@ -836,7 +850,8 @@ public class ProgresoProgramaService {
 
         for (ProgramaCapacitacion pc : p.getProgramaCapacitaciones()) {
             if (pc.getFechaBajaPC() == null && pc.getCapacitacion() != null) {
-                int maxIntentos = pc.getMaxIntentosPC() != null ? pc.getMaxIntentosPC() : 3;
+                int extraIntentos = cp != null ? cp.getIntentosAdicionales("pc_" + pc.getIdProgramaCapacitacion()) : 0;
+                int maxIntentos = (pc.getMaxIntentosPC() != null ? pc.getMaxIntentosPC() : 3) + extraIntentos;
                 List<IntentoCapacitacionCapacitado> intentos = intentoCapacitacionCapacitadoRepository
                         .findByProgramaCapacitacionIdProgramaCapacitacionAndCapacitadoIdCapacitadoAndFechaBajaIntentoCCIsNullOrderByNroDeIntentoDesc(pc.getIdProgramaCapacitacion(), capacitado.getIdCapacitado());
 
@@ -910,7 +925,8 @@ public class ProgresoProgramaService {
 
         for (ProgramaExamen pe : p.getProgramaExamenes()) {
             if (pe.getFechaBajaPE() == null && pe.getExamen() != null) {
-                int maxIntentos = pe.getMaxIntentosProgramaExamen() != null ? pe.getMaxIntentosProgramaExamen() : 3;
+                int extraIntentos = cp != null ? cp.getIntentosAdicionales("pe_" + pe.getIdProgramaExamen()) : 0;
+                int maxIntentos = (pe.getMaxIntentosProgramaExamen() != null ? pe.getMaxIntentosProgramaExamen() : 3) + extraIntentos;
                 List<IntentoExamenCapacitado> intentos = intentoExamenCapacitadoRepository
                         .findByProgramaExamenIdProgramaExamenAndCapacitadoIdCapacitadoAndFechaBajaIECIsNullOrderByNumeroIntentoExamenDesc(pe.getIdProgramaExamen(), capacitado.getIdCapacitado());
 
