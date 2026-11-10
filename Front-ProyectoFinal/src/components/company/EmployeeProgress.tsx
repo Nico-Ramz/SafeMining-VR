@@ -863,10 +863,10 @@ export function EmployeeProgress() {
                                             setReviewTarget({ emp, item });
                                           }}
                                           className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg font-medium transition-all border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100 hover:border-blue-300 shadow-2xs cursor-pointer"
-                                          title="Revisar el mejor intento evaluativo"
+                                          title="Revisar el historial de intentos del participante"
                                         >
                                           <Eye size={12} className="text-blue-700" />
-                                          Revisar intento
+                                          Revisar intentos
                                         </button>
                                       ) : (
                                         item.resultado === "Aprobado" && (

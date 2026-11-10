@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { X, CheckCircle2, AlertTriangle, RotateCw } from "lucide-react";
+import { X, CheckCircle2, AlertTriangle, RotateCw, History, Award } from "lucide-react";
 import { ProgramaService } from "../../services/ProgramaService";
 import type { ExamenResultadoResponseDTO } from "../../types/examenRendicion.types";
 import type { SimulacionResultadoResponseDTO } from "../../services/SimulacionEjecucionService";
@@ -44,8 +44,9 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
 }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [examenData, setExamenData] = useState<ExamenResultadoResponseDTO | null>(null);
-  const [simData, setSimData] = useState<SimulacionResultadoResponseDTO | null>(null);
+  const [examenAttempts, setExamenAttempts] = useState<ExamenResultadoResponseDTO[]>([]);
+  const [simAttempts, setSimAttempts] = useState<SimulacionResultadoResponseDTO[]>([]);
+  const [selectedAttemptIndex, setSelectedAttemptIndex] = useState<number>(0);
 
   const isExam = item.tipo?.toLowerCase() === "exam";
 
@@ -56,8 +57,9 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
     const fetchReviewData = async () => {
       setLoading(true);
       setError(null);
-      setExamenData(null);
-      setSimData(null);
+      setExamenAttempts([]);
+      setSimAttempts([]);
+      setSelectedAttemptIndex(0);
 
       try {
         if (!item.itemId) {
@@ -67,19 +69,63 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
         }
 
         if (isExam) {
-          const res = await ProgramaService.getRevisionMejorIntentoExamen(idPrograma, idEmpleado, item.itemId);
-          if (isMounted) setExamenData(res);
+          try {
+            const list = await ProgramaService.getRevisionIntentosExamen(idPrograma, idEmpleado, item.itemId);
+            if (isMounted) {
+              const attempts = Array.isArray(list) ? list : [list];
+              setExamenAttempts(attempts);
+              // Seleccionar por defecto el de mejor puntaje
+              let bestIdx = 0;
+              let maxScore = -1;
+              attempts.forEach((att, idx) => {
+                const score = att.puntajeObtenido ?? 0;
+                if (score > maxScore) {
+                  maxScore = score;
+                  bestIdx = idx;
+                }
+              });
+              setSelectedAttemptIndex(bestIdx);
+            }
+          } catch (err: any) {
+            // Fallback a mejor-intento si el listado falla
+            const single = await ProgramaService.getRevisionMejorIntentoExamen(idPrograma, idEmpleado, item.itemId);
+            if (isMounted) {
+              setExamenAttempts([single]);
+              setSelectedAttemptIndex(0);
+            }
+          }
         } else {
-          const res = await ProgramaService.getRevisionMejorIntentoSimulacion(idPrograma, idEmpleado, item.itemId);
-          if (isMounted) setSimData(res);
+          try {
+            const list = await ProgramaService.getRevisionIntentosSimulacion(idPrograma, idEmpleado, item.itemId);
+            if (isMounted) {
+              const attempts = Array.isArray(list) ? list : [list];
+              setSimAttempts(attempts);
+              let bestIdx = 0;
+              let maxScore = -1;
+              attempts.forEach((att, idx) => {
+                const score = att.puntajeObtenido ?? 0;
+                if (score > maxScore) {
+                  maxScore = score;
+                  bestIdx = idx;
+                }
+              });
+              setSelectedAttemptIndex(bestIdx);
+            }
+          } catch (err: any) {
+            const single = await ProgramaService.getRevisionMejorIntentoSimulacion(idPrograma, idEmpleado, item.itemId);
+            if (isMounted) {
+              setSimAttempts([single]);
+              setSelectedAttemptIndex(0);
+            }
+          }
         }
       } catch (err: any) {
-        console.error("Error al cargar revisión del mejor intento:", err);
+        console.error("Error al cargar revisión de intentos:", err);
         if (isMounted) {
           setError(
             err.response?.data?.message ||
               err.message ||
-              "No se pudieron cargar los detalles del mejor intento para esta evaluación."
+              "No se pudieron cargar los detalles de los intentos para esta evaluación."
           );
         }
       } finally {
@@ -95,6 +141,39 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
   }, [isOpen, idPrograma, idEmpleado, item.itemId, isExam]);
 
   if (!isOpen) return null;
+
+  const currentExamenData: ExamenResultadoResponseDTO | null =
+    examenAttempts.length > 0 && selectedAttemptIndex < examenAttempts.length
+      ? examenAttempts[selectedAttemptIndex]
+      : null;
+
+  const currentSimData: SimulacionResultadoResponseDTO | null =
+    simAttempts.length > 0 && selectedAttemptIndex < simAttempts.length
+      ? simAttempts[selectedAttemptIndex]
+      : null;
+
+  const totalAttemptsCount = isExam ? examenAttempts.length : simAttempts.length;
+
+  // Encontrar el índice del mejor intento para mostrar el badge descriptivo en las tabs
+  let bestAttemptIndex = 0;
+  let highestScore = -1;
+  if (isExam) {
+    examenAttempts.forEach((att, idx) => {
+      const score = att.puntajeObtenido ?? 0;
+      if (score > highestScore) {
+        highestScore = score;
+        bestAttemptIndex = idx;
+      }
+    });
+  } else {
+    simAttempts.forEach((att, idx) => {
+      const score = att.puntajeObtenido ?? 0;
+      if (score > highestScore) {
+        highestScore = score;
+        bestAttemptIndex = idx;
+      }
+    });
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-fade-in">
@@ -116,7 +195,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                 {isExam ? "Examen Teórico" : "Simulación VR"}
               </span>
               <h2 className="text-base font-bold" style={{ color: colors.textPrimary }}>
-                Revisión Pedagógica de Intento
+                Historial y Revisión de Intentos
               </h2>
             </div>
             <p className="text-xs text-gray-500 mt-0.5">
@@ -126,11 +205,114 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
+            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
           >
             <X size={18} />
           </button>
         </div>
+
+        {/* PESTAÑAS (TABS) DE INTENTOS */}
+        {!loading && !error && totalAttemptsCount > 0 && (
+          <div className="px-6 pt-3 pb-2 border-b bg-white flex items-center gap-2 overflow-x-auto scrollbar-thin" style={{ borderColor: colors.border }}>
+            <div className="flex items-center gap-1.5 text-xs text-gray-500 font-semibold mr-2 shrink-0">
+              <History size={14} className="text-blue-900" />
+              <span>Intentos ({totalAttemptsCount}):</span>
+            </div>
+            <div className="flex items-center gap-2">
+              {isExam
+                ? examenAttempts.map((att, idx) => {
+                    const isSelected = idx === selectedAttemptIndex;
+                    const isBest = idx === bestAttemptIndex && totalAttemptsCount > 1;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setSelectedAttemptIndex(idx)}
+                        className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all border shrink-0 cursor-pointer ${
+                          isSelected
+                            ? "bg-blue-900 text-white border-blue-900 shadow-sm"
+                            : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-200"
+                        }`}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            att.aprobado ? "bg-emerald-400" : "bg-red-400"
+                          }`}
+                        />
+                        <span>Intento #{att.numeroIntento ?? idx + 1}</span>
+                        <span
+                          className={`text-[11px] px-1.5 py-0.2 rounded font-bold ${
+                            isSelected
+                              ? "bg-blue-800 text-blue-100"
+                              : "bg-gray-200 text-gray-700"
+                          }`}
+                        >
+                          {att.puntajeObtenido}%
+                        </span>
+                        {isBest && (
+                          <span
+                            className={`flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
+                              isSelected
+                                ? "bg-amber-400 text-amber-950"
+                                : "bg-amber-100 text-amber-800 border border-amber-200"
+                            }`}
+                            title="Nota más alta obtenida"
+                          >
+                            <Award size={10} />
+                            Mejor
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })
+                : simAttempts.map((att, idx) => {
+                    const isSelected = idx === selectedAttemptIndex;
+                    const isBest = idx === bestAttemptIndex && totalAttemptsCount > 1;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setSelectedAttemptIndex(idx)}
+                        className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all border shrink-0 cursor-pointer ${
+                          isSelected
+                            ? "bg-blue-900 text-white border-blue-900 shadow-sm"
+                            : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-200"
+                        }`}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            att.aprobado ? "bg-emerald-400" : "bg-red-400"
+                          }`}
+                        />
+                        <span>Intento #{att.nroDeIntento ?? idx + 1}</span>
+                        <span
+                          className={`text-[11px] px-1.5 py-0.2 rounded font-bold ${
+                            isSelected
+                              ? "bg-blue-800 text-blue-100"
+                              : "bg-gray-200 text-gray-700"
+                          }`}
+                        >
+                          {att.puntajeObtenido}%
+                        </span>
+                        {isBest && (
+                          <span
+                            className={`flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
+                              isSelected
+                                ? "bg-amber-400 text-amber-950"
+                                : "bg-amber-100 text-amber-800 border border-amber-200"
+                            }`}
+                            title="Nota más alta obtenida"
+                          >
+                            <Award size={10} />
+                            Mejor
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+            </div>
+          </div>
+        )}
 
         {/* Modal Content */}
         <div className="p-6 overflow-y-auto space-y-6 flex-1 bg-slate-50/30">
@@ -138,7 +320,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
             <div className="py-16 text-center space-y-3">
               <RotateCw size={28} className="animate-spin text-blue-900 mx-auto" />
               <p className="text-sm font-medium text-gray-600">
-                Cargando el desglose y respuestas del mejor intento...
+                Cargando historial de intentos y desglose pedagógico...
               </p>
             </div>
           )}
@@ -147,43 +329,55 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
             <div className="p-4 rounded-xl border border-red-200 bg-red-50 text-red-700 text-sm space-y-1">
               <div className="flex items-center gap-2 font-semibold">
                 <AlertTriangle size={16} />
-                <span>No se pudo obtener el intento</span>
+                <span>No se pudieron obtener los intentos</span>
               </div>
               <p className="text-xs text-red-600">{error}</p>
             </div>
           )}
 
+          {!loading && !error && totalAttemptsCount === 0 && (
+            <div className="py-12 text-center text-gray-500 space-y-2">
+              <History size={32} className="mx-auto text-gray-400" />
+              <p className="text-sm font-medium">No se registraron intentos para esta evaluación.</p>
+            </div>
+          )}
+
           {/* VISTA PARA EXÁMENES TEÓRICOS */}
-          {!loading && !error && isExam && examenData && (
+          {!loading && !error && isExam && currentExamenData && (
             <>
-              {/* Tarjeta 1: Resumen del Intento */}
+              {/* Tarjeta 1: Resumen del Intento Seleccionado */}
               <div className="bg-white rounded-2xl border p-5 shadow-xs" style={{ borderColor: colors.border }}>
                 <div className="flex items-center justify-between pb-3 mb-4 border-b border-gray-100">
                   <div className="flex items-center gap-2.5">
                     <div
                       className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                        examenData.aprobado ? "bg-emerald-100 text-emerald-600" : "bg-red-100 text-red-600"
+                        currentExamenData.aprobado ? "bg-emerald-100 text-emerald-600" : "bg-red-100 text-red-600"
                       }`}
                     >
-                      {examenData.aprobado ? <CheckCircle2 size={22} /> : <AlertTriangle size={22} />}
+                      {currentExamenData.aprobado ? <CheckCircle2 size={22} /> : <AlertTriangle size={22} />}
                     </div>
                     <div>
                       <h3 className="text-sm font-bold" style={{ color: colors.textPrimary }}>
-                        {examenData.aprobado ? "Evaluación Aprobada" : "Evaluación No Aprobada"}
+                        {currentExamenData.aprobado ? "Evaluación Aprobada" : "Evaluación No Aprobada"}
                       </h3>
                       <p className="text-xs text-gray-500">
-                        Mejor intento registrado · Intento #{examenData.numeroIntento} de {examenData.maxIntentos}
+                        Intento #{currentExamenData.numeroIntento} de {currentExamenData.maxIntentos}
+                        {selectedAttemptIndex === bestAttemptIndex && totalAttemptsCount > 1 && (
+                          <span className="ml-2 font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-[10px]">
+                            Mejor calificación
+                          </span>
+                        )}
                       </p>
                     </div>
                   </div>
                   <span
                     className={`text-xs font-bold px-3 py-1 rounded-full border ${
-                      examenData.aprobado
+                      currentExamenData.aprobado
                         ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                         : "bg-red-50 text-red-700 border-red-200"
                     }`}
                   >
-                    {examenData.aprobado ? "APROBADO" : "DESAPROBADO"}
+                    {currentExamenData.aprobado ? "APROBADO" : "DESAPROBADO"}
                   </span>
                 </div>
 
@@ -195,9 +389,9 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                     </span>
                     <span
                       className="text-lg font-bold"
-                      style={{ color: examenData.aprobado ? colors.success : colors.error }}
+                      style={{ color: currentExamenData.aprobado ? colors.success : colors.error }}
                     >
-                      {examenData.puntajeObtenido}%
+                      {currentExamenData.puntajeObtenido}%
                     </span>
                   </div>
 
@@ -206,7 +400,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                       Nota Mínima
                     </span>
                     <span className="text-lg font-bold" style={{ color: colors.textPrimary }}>
-                      {examenData.notaMinima}%
+                      {currentExamenData.notaMinima}%
                     </span>
                   </div>
 
@@ -215,7 +409,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                       Aciertos
                     </span>
                     <span className="text-lg font-bold" style={{ color: colors.textPrimary }}>
-                      {examenData.preguntasAcertadas ?? 0} de {examenData.preguntasTotales ?? (examenData.desglose?.length || 0)}
+                      {currentExamenData.preguntasAcertadas ?? 0} de {currentExamenData.preguntasTotales ?? (currentExamenData.desglose?.length || 0)}
                     </span>
                   </div>
 
@@ -224,7 +418,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                       Intento Evaluado
                     </span>
                     <span className="text-lg font-bold" style={{ color: colors.textPrimary }}>
-                      #{examenData.numeroIntento} / {examenData.maxIntentos}
+                      #{currentExamenData.numeroIntento} / {currentExamenData.maxIntentos}
                     </span>
                   </div>
                 </div>
@@ -235,24 +429,24 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                 <div className="flex items-center justify-between mb-4 pb-2 border-b border-gray-100">
                   <div>
                     <h3 className="text-sm font-bold" style={{ color: colors.textPrimary }}>
-                      Desglose de Preguntas y Respuestas
+                      Desglose de Preguntas y Respuestas (Intento #{currentExamenData.numeroIntento})
                     </h3>
                     <p className="text-xs text-gray-500">
-                      Análisis detallado de las elecciones del alumno y respuestas correctas
+                      Análisis detallado de las elecciones del alumno y respuestas correctas en este intento
                     </p>
                   </div>
                   <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-900 border border-blue-200">
-                    {examenData.preguntasAcertadas ?? 0} / {examenData.desglose?.length || 0} acertadas
+                    {currentExamenData.preguntasAcertadas ?? 0} / {currentExamenData.desglose?.length || 0} acertadas
                   </span>
                 </div>
 
-                {(!examenData.desglose || examenData.desglose.length === 0) ? (
+                {(!currentExamenData.desglose || currentExamenData.desglose.length === 0) ? (
                   <p className="text-sm text-gray-500 text-center py-6">
                     No se registran preguntas o respuestas en el detalle de este intento.
                   </p>
                 ) : (
                   <div className="space-y-4">
-                    {examenData.desglose.map((q, idx) => (
+                    {currentExamenData.desglose.map((q, idx) => (
                       <div
                         key={q.idPregunta || idx}
                         className={`p-4 rounded-xl border transition-colors ${
@@ -290,7 +484,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                             <span className="font-medium">{q.textoOpcionSeleccionada || "(Sin responder)"}</span>
                           </div>
 
-                          {/* Respuesta Correcta (si se equivocó o para certificar) */}
+                          {/* Respuesta Correcta */}
                           {!q.esCorrecta && q.textoOpcionCorrecta && (
                             <div className="p-2.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-900 flex items-start gap-2">
                               <span className="font-semibold shrink-0 text-emerald-800">Respuesta correcta:</span>
@@ -307,7 +501,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
           )}
 
           {/* VISTA PARA SIMULACIONES VR */}
-          {!loading && !error && !isExam && simData && (
+          {!loading && !error && !isExam && currentSimData && (
             <>
               {/* Tarjeta 1: Resumen de Simulación */}
               <div className="bg-white rounded-2xl border p-5 shadow-xs" style={{ borderColor: colors.border }}>
@@ -315,28 +509,33 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                   <div className="flex items-center gap-2.5">
                     <div
                       className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                        simData.aprobado ? "bg-emerald-100 text-emerald-600" : "bg-red-100 text-red-600"
+                        currentSimData.aprobado ? "bg-emerald-100 text-emerald-600" : "bg-red-100 text-red-600"
                       }`}
                     >
-                      {simData.aprobado ? <CheckCircle2 size={22} /> : <AlertTriangle size={22} />}
+                      {currentSimData.aprobado ? <CheckCircle2 size={22} /> : <AlertTriangle size={22} />}
                     </div>
                     <div>
                       <h3 className="text-sm font-bold" style={{ color: colors.textPrimary }}>
-                        {simData.aprobado ? "Simulación VR Aprobada" : "Simulación VR No Aprobada"}
+                        {currentSimData.aprobado ? "Simulación VR Aprobada" : "Simulación VR No Aprobada"}
                       </h3>
                       <p className="text-xs text-gray-500">
-                        Mejor intento registrado · Intento #{simData.nroDeIntento} de {simData.maxIntentos}
+                        Intento #{currentSimData.nroDeIntento} de {currentSimData.maxIntentos}
+                        {selectedAttemptIndex === bestAttemptIndex && totalAttemptsCount > 1 && (
+                          <span className="ml-2 font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-[10px]">
+                            Mejor calificación
+                          </span>
+                        )}
                       </p>
                     </div>
                   </div>
                   <span
                     className={`text-xs font-bold px-3 py-1 rounded-full border ${
-                      simData.aprobado
+                      currentSimData.aprobado
                         ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                         : "bg-red-50 text-red-700 border-red-200"
                     }`}
                   >
-                    {simData.estado || (simData.aprobado ? "APROBADO" : "REPROBADO")}
+                    {currentSimData.estado || (currentSimData.aprobado ? "APROBADO" : "REPROBADO")}
                   </span>
                 </div>
 
@@ -348,9 +547,9 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                     </span>
                     <span
                       className="text-lg font-bold"
-                      style={{ color: simData.aprobado ? colors.success : colors.error }}
+                      style={{ color: currentSimData.aprobado ? colors.success : colors.error }}
                     >
-                      {simData.puntajeObtenido}%
+                      {currentSimData.puntajeObtenido}%
                     </span>
                   </div>
 
@@ -359,7 +558,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                       Umbral Requerido
                     </span>
                     <span className="text-lg font-bold" style={{ color: colors.textPrimary }}>
-                      {simData.umbralAprobacion}%
+                      {currentSimData.umbralAprobacion}%
                     </span>
                   </div>
 
@@ -368,8 +567,8 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                       Duración
                     </span>
                     <span className="text-lg font-bold" style={{ color: colors.textPrimary }}>
-                      {simData.duracionSegundos
-                        ? `${Math.floor(simData.duracionSegundos / 60)}m ${simData.duracionSegundos % 60}s`
+                      {currentSimData.duracionSegundos
+                        ? `${Math.floor(currentSimData.duracionSegundos / 60)}m ${currentSimData.duracionSegundos % 60}s`
                         : "N/D"}
                     </span>
                   </div>
@@ -380,9 +579,9 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                     </span>
                     <span
                       className="text-lg font-bold"
-                      style={{ color: (simData.erroresCriticos || 0) > 0 ? colors.error : colors.success }}
+                      style={{ color: (currentSimData.erroresCriticos || 0) > 0 ? colors.error : colors.success }}
                     >
-                      {simData.erroresCriticos ?? 0}
+                      {currentSimData.erroresCriticos ?? 0}
                     </span>
                   </div>
                 </div>
@@ -393,25 +592,25 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
                 <div className="flex items-center justify-between mb-4 pb-2 border-b border-gray-100">
                   <div>
                     <h3 className="text-sm font-bold" style={{ color: colors.textPrimary }}>
-                      Desglose de Objetivos y Protocolos
+                      Desglose de Objetivos y Protocolos (Intento #{currentSimData.nroDeIntento})
                     </h3>
                     <p className="text-xs text-gray-500">
-                      Evaluación individual por cada objetivo de la simulación
+                      Evaluación individual por cada objetivo de la simulación en este intento
                     </p>
                   </div>
                   <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-900 border border-blue-200">
-                    {simData.desgloseObjetivos?.filter((o) => o.aprobado).length || 0} /{" "}
-                    {simData.desgloseObjetivos?.length || 0} objetivos cumplidos
+                    {currentSimData.desgloseObjetivos?.filter((o) => o.aprobado).length || 0} /{" "}
+                    {currentSimData.desgloseObjetivos?.length || 0} objetivos cumplidos
                   </span>
                 </div>
 
-                {(!simData.desgloseObjetivos || simData.desgloseObjetivos.length === 0) ? (
+                {(!currentSimData.desgloseObjetivos || currentSimData.desgloseObjetivos.length === 0) ? (
                   <p className="text-sm text-gray-500 text-center py-6">
                     No se registran objetivos evaluados en este intento.
                   </p>
                 ) : (
                   <div className="space-y-3">
-                    {simData.desgloseObjetivos.map((obj, idx) => (
+                    {currentSimData.desgloseObjetivos.map((obj, idx) => (
                       <div
                         key={idx}
                         className={`p-3.5 rounded-xl border ${
@@ -467,7 +666,7 @@ export const AttemptReviewModal: React.FC<AttemptReviewModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-semibold bg-gray-200 text-gray-800 hover:bg-gray-300 transition-colors"
+            className="px-4 py-2 rounded-xl text-xs font-semibold bg-gray-200 text-gray-800 hover:bg-gray-300 transition-colors cursor-pointer"
           >
             Cerrar
           </button>

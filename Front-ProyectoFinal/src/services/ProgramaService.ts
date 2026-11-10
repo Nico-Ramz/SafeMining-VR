@@ -474,5 +474,25 @@ export const ProgramaService = {
       `/programas/${idPrograma}/capacitados/${idCapacitado}/simulaciones/${idCapacitacion}/mejor-intento`
     );
   },
+
+  getRevisionIntentosExamen: async (
+    idPrograma: number | string,
+    idCapacitado: number | string,
+    idExamen: number | string
+  ): Promise<ExamenResultadoResponseDTO[]> => {
+    return apiService.get<ExamenResultadoResponseDTO[]>(
+      `/programas/${idPrograma}/capacitados/${idCapacitado}/examenes/${idExamen}/intentos`
+    );
+  },
+
+  getRevisionIntentosSimulacion: async (
+    idPrograma: number | string,
+    idCapacitado: number | string,
+    idCapacitacion: number | string
+  ): Promise<SimulacionResultadoResponseDTO[]> => {
+    return apiService.get<SimulacionResultadoResponseDTO[]>(
+      `/programas/${idPrograma}/capacitados/${idCapacitado}/simulaciones/${idCapacitacion}/intentos`
+    );
+  },
 };
 
