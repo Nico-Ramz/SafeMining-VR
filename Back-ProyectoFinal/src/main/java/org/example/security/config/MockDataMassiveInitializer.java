@@ -137,8 +137,9 @@ public class MockDataMassiveInitializer implements CommandLineRunner {
      */
     private AppUser getOrCreateUser(String username, String domain, Empresa empresa, Role role) {
         String rawPassword = buildPassword(username);
-        return userRepository.findByUsername(username).orElseGet(() -> {
-            AppUser user = new AppUser();
+        AppUser user = userRepository.findByUsername(username).orElse(null);
+        if (user == null) {
+            user = new AppUser();
             user.setUsername(username);
             user.setPassword(passwordEncoder.encode(rawPassword));
             user.setEmail(username + "@" + domain);
@@ -156,7 +157,15 @@ public class MockDataMassiveInitializer implements CommandLineRunner {
             user.getUsuarioRoles().add(ur);
 
             return user;
-        });
+        } else {
+            user.setPassword(passwordEncoder.encode(rawPassword));
+            user.setFailedLoginAttempts(0);
+            user.setLockoutTime(null);
+            if (role != null) {
+                user.addRole(role, null);
+            }
+            return userRepository.save(user);
+        }
     }
 
     private Coordinador getOrCreateCoordinador(AppUser user, String nombre, String apellido, Empresa empresa) {

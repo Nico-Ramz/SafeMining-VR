@@ -30,6 +30,11 @@ public class SecurityAccessService {
         if (user == null) return false;
 
         // El acceso es completamente dinámico mediante los permisos de DB
+        // Endpoints de notificaciones accesibles para cualquier usuario autenticado
+        if (pathMatcher.match("/api/v1/notificaciones/**", requestPath)) {
+            return true;
+        }
+
         boolean isAdmin = user.getRoles().stream().anyMatch(r -> "ROLE_ADMIN".equalsIgnoreCase(r.getName()));
         if (isAdmin) {
             return true;

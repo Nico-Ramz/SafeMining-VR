@@ -121,7 +121,8 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("message", "Usuario y contraseña requeridos"));
         }
 
-        AppUser user = userRepository.findByUsername(request.getUsername().trim()).orElse(null);
+        String identifier = request.getUsername().trim();
+        AppUser user = userRepository.findByUsernameOrEmailIgnoreCase(identifier).orElse(null);
         if (user != null) {
             if (user.getFechaHoraBaja() != null) {
                 return ResponseEntity.status(403).body(Map.of("message", "Tu cuenta de usuario ha sido desactivada. Contacta al administrador."));
@@ -143,7 +144,7 @@ public class AuthController {
 
         try {
             authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(request.getUsername().trim(), request.getPassword())
+                    new UsernamePasswordAuthenticationToken(user != null ? user.getUsername() : identifier, request.getPassword())
             );
         } catch (org.springframework.security.authentication.DisabledException ex) {
             return ResponseEntity.status(403).body(Map.of("message", "La cuenta o su empresa asociada se encuentra desactivada."));
@@ -167,7 +168,7 @@ public class AuthController {
             userRepository.save(user);
         }
 
-        UserDetails ud = userDetailsService.loadUserByUsername(request.getUsername().trim());
+        UserDetails ud = userDetailsService.loadUserByUsername(user != null ? user.getUsername() : identifier);
         String token = jwtService.generateToken(ud);
 
         List<String> roles = ud.getAuthorities().stream().map(auth -> auth.getAuthority()).toList();
@@ -182,7 +183,7 @@ public class AuthController {
         if (auth == null) {
             return ResponseEntity.status(401).body("No autenticado");
         }
-        AppUser user = userRepository.findByUsername(auth.getName())
+        AppUser user = userRepository.findByUsernameOrEmailIgnoreCase(auth.getName())
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         List<Map<String, String>> roleInfos = user.getRoles().stream()
@@ -200,7 +201,7 @@ public class AuthController {
         if (auth == null) {
             return ResponseEntity.status(401).body(Map.of("message", "No autenticado"));
         }
-        AppUser user = userRepository.findByUsername(auth.getName()).orElse(null);
+        AppUser user = userRepository.findByUsernameOrEmailIgnoreCase(auth.getName()).orElse(null);
         if (user == null) {
             return ResponseEntity.status(401).body(Map.of("message", "Usuario no encontrado"));
         }

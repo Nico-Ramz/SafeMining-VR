@@ -52,6 +52,7 @@ public class CustomDataInitializer implements CommandLineRunner {
     private final CoordinadorProgramaRepository coordinadorProgramaRepository;
     private final CapacitadoProgramaRepository capacitadoProgramaRepository;
     private final ObjetivosCapacitacionProgramaRepository objetivosCapacitacionProgramaRepository;
+    private final NotificacionesRepository notificacionesRepository;
 
     @Override
     @Transactional
@@ -86,6 +87,9 @@ public class CustomDataInitializer implements CommandLineRunner {
 
         // 9. Permisos modulares para Dashboard (I2)
         setupPermisosDashboard();
+
+        // 10. Notificaciones iniciales por rol
+        seedNotificaciones(empresas);
 
         log.info("Sembrado de datos completado exitosamente.");
     }
@@ -448,8 +452,9 @@ public class CustomDataInitializer implements CommandLineRunner {
     }
 
     private AppUser getOrCreateUser(String username, String rawPassword, String email, Empresa empresa, Role role) {
-        return userRepository.findByUsername(username).orElseGet(() -> {
-            AppUser user = new AppUser();
+        AppUser user = userRepository.findByUsername(username).orElse(null);
+        if (user == null) {
+            user = new AppUser();
             user.setUsername(username);
             user.setPassword(passwordEncoder.encode(rawPassword));
             user.setEmail(email);
@@ -464,7 +469,15 @@ public class CustomDataInitializer implements CommandLineRunner {
             user.getUsuarioRoles().add(ur);
 
             return user;
-        });
+        } else {
+            user.setPassword(passwordEncoder.encode(rawPassword));
+            user.setFailedLoginAttempts(0);
+            user.setLockoutTime(null);
+            if (role != null) {
+                user.addRole(role, null);
+            }
+            return userRepository.save(user);
+        }
     }
 
     private void getOrCreateCapacitado(AppUser user, String nombre, String apellido, String email, Empresa empresa) {
@@ -1066,6 +1079,143 @@ public class CustomDataInitializer implements CommandLineRunner {
             if (changed) {
                 coordinadorRepository.save(coord);
             }
+        }
+    }
+
+    private void seedNotificaciones(Map<String, Empresa> empresas) {
+        if (notificacionesRepository.count() > 0) {
+            return;
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        // 1. Admin (ROLE_ADMIN)
+        AppUser admin = userRepository.findByUsername("admin").orElse(null);
+        if (admin != null) {
+            notificacionesRepository.save(Notificaciones.builder()
+                    .tituloN("Bienvenido a SafeMining VR")
+                    .descripcionN("Plataforma iniciada y configurada correctamente con soporte para simulaciones VR y evaluaciones.")
+                    .fechaNotificacion(now.minusHours(4))
+                    .usuario(admin)
+                    .link("/admin/global-config")
+                    .leida(false)
+                    .build());
+            notificacionesRepository.save(Notificaciones.builder()
+                    .tituloN("Empresa cliente registrada")
+                    .descripcionN("Minera Andina S.A. ha sido dada de alta en el sistema con coordinadores y empleados activos.")
+                    .fechaNotificacion(now.minusHours(2).minusMinutes(15))
+                    .usuario(admin)
+                    .link("/admin/companies")
+                    .leida(false)
+                    .build());
+            notificacionesRepository.save(Notificaciones.builder()
+                    .tituloN("Auditoría del Sistema")
+                    .descripcionN("Parámetros globales y servidor SMTP verificados con éxito.")
+                    .fechaNotificacion(now.minusMinutes(35))
+                    .usuario(admin)
+                    .link("/admin/audit")
+                    .leida(true)
+                    .build());
+        }
+
+        // 2. Marcos (ROLE_COMPANY - Minera Andina)
+        AppUser marcos = userRepository.findByUsername("marcos").orElse(null);
+        if (marcos != null) {
+            notificacionesRepository.save(Notificaciones.builder()
+                    .tituloN("Programas de capacitación configurados")
+                    .descripcionN("Se han establecido los programas formativos para el personal operativo de Minera Andina.")
+                    .fechaNotificacion(now.minusHours(5))
+                    .usuario(marcos)
+                    .link("/company/programs")
+                    .leida(false)
+                    .build());
+            notificacionesRepository.save(Notificaciones.builder()
+                    .tituloN("Asignación de personal")
+                    .descripcionN("Esteban Morales y Valeria Gómez han sido asignados al programa 'Seguridad Minera y Protocolos Críticos'.")
+                    .fechaNotificacion(now.minusHours(3))
+                    .usuario(marcos)
+                    .link("/company/users")
+                    .leida(false)
+                    .build());
+            notificacionesRepository.save(Notificaciones.builder()
+                    .tituloN("Capacitación completada")
+                    .descripcionN("Valeria Gómez ha completado satisfactoriamente el programa con nota 100/100.")
+                    .fechaNotificacion(now.minusHours(1))
+                    .usuario(marcos)
+                    .link("/company/reports")
+                    .leida(true)
+                    .build());
+        }
+
+        // 3. Lucía (ROLE_COORDINATOR - Minera Andina)
+        AppUser lucia = userRepository.findByUsername("lucia").orElse(null);
+        if (lucia != null) {
+            notificacionesRepository.save(Notificaciones.builder()
+                    .tituloN("Programa asignado para coordinar")
+                    .descripcionN("Has sido designada como coordinadora del programa 'Seguridad Minera y Protocolos Críticos'.")
+                    .fechaNotificacion(now.minusHours(4))
+                    .usuario(lucia)
+                    .link("/coordinator/programs")
+                    .leida(false)
+                    .build());
+            notificacionesRepository.save(Notificaciones.builder()
+                    .tituloN("Exámenes listos para revisión")
+                    .descripcionN("Las evaluaciones teóricas y banco de preguntas están habilitados para supervisión.")
+                    .fechaNotificacion(now.minusHours(2))
+                    .usuario(lucia)
+                    .link("/coordinator/exams")
+                    .leida(false)
+                    .build());
+            notificacionesRepository.save(Notificaciones.builder()
+                    .tituloN("Seguimiento de alumnos")
+                    .descripcionN("Esteban Morales ha iniciado sus evaluaciones teóricas.")
+                    .fechaNotificacion(now.minusMinutes(45))
+                    .usuario(lucia)
+                    .link("/coordinator/reports")
+                    .leida(true)
+                    .build());
+        }
+
+        // 4. Esteban (ROLE_USER - Capacitado)
+        AppUser esteban = userRepository.findByUsername("esteban").orElse(null);
+        if (esteban != null) {
+            notificacionesRepository.save(Notificaciones.builder()
+                    .tituloN("Nuevo Programa Asignado")
+                    .descripcionN("Has sido matriculado en el programa 'Seguridad Minera y Protocolos Críticos'. Plazo habilitado para rendir.")
+                    .fechaNotificacion(now.minusHours(3))
+                    .usuario(esteban)
+                    .link("/")
+                    .leida(false)
+                    .build());
+            notificacionesRepository.save(Notificaciones.builder()
+                    .tituloN("Evaluación disponible")
+                    .descripcionN("Tienes habilitado el examen de evaluación y simulador VR.")
+                    .fechaNotificacion(now.minusMinutes(40))
+                    .usuario(esteban)
+                    .link("/")
+                    .leida(false)
+                    .build());
+        }
+
+        // 5. Valeria (ROLE_USER - Capacitado)
+        AppUser valeria = userRepository.findByUsername("valeria").orElse(null);
+        if (valeria != null) {
+            notificacionesRepository.save(Notificaciones.builder()
+                    .tituloN("¡Felicitaciones! Programa completado")
+                    .descripcionN("Has finalizado satisfactoriamente el programa 'Prevención de Riesgos Operativos' con nota final 100/100.")
+                    .fechaNotificacion(now.minusHours(5))
+                    .usuario(valeria)
+                    .link("/employee/certificates")
+                    .leida(false)
+                    .build());
+            notificacionesRepository.save(Notificaciones.builder()
+                    .tituloN("Certificado oficial disponible")
+                    .descripcionN("Tu certificado de aprobación ya está emitido y listo para descargar.")
+                    .fechaNotificacion(now.minusHours(2))
+                    .usuario(valeria)
+                    .link("/employee/certificates")
+                    .leida(true)
+                    .build());
         }
     }
 }

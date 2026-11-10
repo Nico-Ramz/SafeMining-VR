@@ -36,6 +36,13 @@ public class Notificaciones {
     private AppUser usuario;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "programa_id", nullable = false)
+    @JoinColumn(name = "programa_id")
     private Programa programa;
+
+    @Column(name = "leida", nullable = false)
+    @Builder.Default
+    private Boolean leida = false;
+
+    @Column(name = "link")
+    private String link;
 }
