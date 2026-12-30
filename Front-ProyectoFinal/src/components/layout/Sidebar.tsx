@@ -1,59 +1,8 @@
-import { ReactNode } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
-import {
-  LayoutDashboard, Building2, Users, Play, Shield, BarChart2, Settings,
-  Briefcase, ClipboardList, UserCircle, GraduationCap, Award, HelpCircle, FileSearch
-} from "lucide-react";
+import { useBranding } from "../../contexts/BrandingContext";
+import * as LucideIcons from "lucide-react";
 
-interface NavItem {
-  label: string;
-  icon: ReactNode;
-  path: string;
-}
-
-const navByRole: Record<string, NavItem[]> = {
-  ROLE_ADMIN: [
-    { label: "Panel", icon: <LayoutDashboard size={18} />, path: "/admin" },
-    { label: "Empresas", icon: <Building2 size={18} />, path: "/admin/companies" },
-    { label: "Administradores", icon: <Users size={18} />, path: "/admin/users" },
-    { label: "Simulaciones", icon: <Play size={18} />, path: "/admin/simulations" },
-    { label: "Roles", icon: <Shield size={18} />, path: "/admin/roles" },
-    { label: "Reportes", icon: <BarChart2 size={18} />, path: "/admin/reports" },
-    { label: "Configuración", icon: <Settings size={18} />, path: "/admin/config" },
-    { label: "Mi Perfil", icon: <UserCircle size={18} />, path: "/admin/profile" },
-    { label: "Auditoría", icon: <FileSearch size={18} />, path: "/admin/audit" },
-    { label: "Ayuda y Soporte", icon: <HelpCircle size={18} />, path: "/admin/help" },
-  ],
-  ROLE_COMPANY: [
-    { label: "Panel", icon: <LayoutDashboard size={18} />, path: "/company" },
-    { label: "Usuarios", icon: <Users size={18} />, path: "/company/users" },
-    { label: "Roles", icon: <Shield size={18} />, path: "/company/roles" },
-    { label: "Programas", icon: <Briefcase size={18} />, path: "/company/programs" },
-    { label: "Simulaciones", icon: <Play size={18} />, path: "/company/simulations" },
-    { label: "Exámenes", icon: <ClipboardList size={18} />, path: "/company/exams" },
-    { label: "Reportes", icon: <BarChart2 size={18} />, path: "/company/reports" },
-    { label: "Auditoría", icon: <FileSearch size={18} />, path: "/company/audit" },
-    { label: "Mi Perfil", icon: <UserCircle size={18} />, path: "/company/profile" },
-    { label: "Ayuda", icon: <HelpCircle size={18} />, path: "/company/help" },
-  ],
-  ROLE_COORDINATOR: [
-    { label: "Panel", icon: <LayoutDashboard size={18} />, path: "/coordinator" },
-    { label: "Mis Programas", icon: <Briefcase size={18} />, path: "/coordinator/programs" },
-    { label: "Simulaciones", icon: <Play size={18} />, path: "/coordinator/simulations" },
-    { label: "Empleados", icon: <Users size={18} />, path: "/coordinator/employees" },
-    { label: "Exámenes", icon: <ClipboardList size={18} />, path: "/coordinator/exams" },
-    { label: "Reportes", icon: <BarChart2 size={18} />, path: "/coordinator/reports" },
-    { label: "Mi Perfil", icon: <UserCircle size={18} />, path: "/coordinator/profile" },
-    { label: "Ayuda", icon: <HelpCircle size={18} />, path: "/coordinator/help" },
-  ],
-  ROLE_USER: [
-    { label: "Mi Entrenamiento", icon: <GraduationCap size={18} />, path: "/employee" },
-    { label: "Mis Certificados", icon: <Award size={18} />, path: "/employee/certificates" },
-    { label: "Mi Perfil", icon: <UserCircle size={18} />, path: "/employee/profile" },
-    { label: "Ayuda", icon: <HelpCircle size={18} />, path: "/employee/help" },
-  ],
-};
 
 const roleLabels: Record<string, string> = {
   ROLE_ADMIN: "Administrador del Sistema",
@@ -62,21 +11,90 @@ const roleLabels: Record<string, string> = {
   ROLE_USER: "Empleado",
 };
 
+const DEFAULT_PATHS_BY_ROLE: Record<string, { label: string; url: string; iconName: string; orden: number }[]> = {
+  ROLE_ADMIN: [
+    { label: "Panel Principal", url: "/admin", iconName: "LayoutDashboard", orden: 1 },
+    { label: "Empresas", url: "/admin/companies", iconName: "Building2", orden: 2 },
+    { label: "Simulaciones", url: "/admin/simulations", iconName: "Play", orden: 3 },
+    { label: "Seguridad & Accesos", url: "/seguridad", iconName: "Shield", orden: 4 },
+    { label: "Reportes Globales", url: "/admin/reports", iconName: "BarChart2", orden: 6 },
+    { label: "Configuración", url: "/admin/config", iconName: "Settings", orden: 7 },
+    { label: "Auditoría", url: "/admin/audit", iconName: "FileText", orden: 8 },
+    { label: "Gestión de Ayuda", url: "/admin/help", iconName: "HelpCircle", orden: 9 },
+    { label: "Mi Perfil", url: "/profile", iconName: "UserCircle", orden: 98 },
+  ],
+  ROLE_COMPANY: [
+    { label: "Panel Empresa", url: "/company", iconName: "LayoutDashboard", orden: 1 },
+    { label: "Usuarios", url: "/company/users", iconName: "Users", orden: 2 },
+    { label: "Programas", url: "/company/programs", iconName: "Briefcase", orden: 4 },
+    { label: "Simulaciones", url: "/company/simulations", iconName: "Play", orden: 5 },
+    { label: "Exámenes", url: "/company/exams", iconName: "FileText", orden: 6 },
+    { label: "Reportes de Empresa", url: "/company/reports", iconName: "BarChart2", orden: 7 },
+    { label: "Auditoría", url: "/company/audit", iconName: "FileText", orden: 8 },
+    { label: "Configuración", url: "/company/config", iconName: "Settings", orden: 9 },
+    { label: "Centro de Ayuda", url: "/company/help", iconName: "HelpCircle", orden: 10 },
+    { label: "Mi Perfil", url: "/profile", iconName: "UserCircle", orden: 98 },
+  ],
+  ROLE_COORDINATOR: [
+    { label: "Panel Coordinador", url: "/coordinator", iconName: "LayoutDashboard", orden: 1 },
+    { label: "Mis Programas", url: "/coordinator/programs", iconName: "Briefcase", orden: 2 },
+    { label: "Progreso Empleados", url: "/coordinator/employees", iconName: "Users", orden: 3 },
+    { label: "Simulaciones", url: "/coordinator/simulations", iconName: "Play", orden: 4 },
+    { label: "Exámenes", url: "/coordinator/exams", iconName: "FileText", orden: 5 },
+    { label: "Reportes", url: "/coordinator/reports", iconName: "BarChart2", orden: 6 },
+    { label: "Centro de Ayuda", url: "/coordinator/help", iconName: "HelpCircle", orden: 7 },
+    { label: "Mi Perfil", url: "/profile", iconName: "UserCircle", orden: 98 },
+  ],
+  ROLE_USER: [
+    { label: "Mi Entrenamiento", url: "/employee", iconName: "GraduationCap", orden: 1 },
+    { label: "Mis Certificados", url: "/employee/certificates", iconName: "Award", orden: 2 },
+    { label: "Centro de Ayuda", url: "/employee/help", iconName: "HelpCircle", orden: 3 },
+    { label: "Mi Perfil", url: "/profile", iconName: "UserCircle", orden: 98 },
+  ],
+};
+
 export function Sidebar() {
-  const { user, currentRole, logout, clearRole } = useAuth();
+  const { user, currentRole, logout, clearRole, allowedPaths, pathsLoading } = useAuth();
+  const { branding } = useBranding();
   const navigate = useNavigate();
   const location = useLocation();
 
   if (!user || !currentRole) return null;
 
-  const items = navByRole[currentRole] || navByRole.ROLE_USER;
-  const displayRoleLabel = roleLabels[currentRole] || "Usuario";
+  const formatRole = (roleStr: string | null) => {
+    if (!roleStr) return "Usuario";
+    if (roleLabels[roleStr]) return roleLabels[roleStr];
+    const withoutPrefix = roleStr.replace('ROLE_', '');
+    return withoutPrefix.charAt(0).toUpperCase() + withoutPrefix.slice(1).toLowerCase();
+  };
+
+  const displayRoleLabel = formatRole(currentRole);
+
+  // Solo usar defaults si los paths ya terminaron de cargar y vinieron vacíos.
+  // Mientras pathsLoading es true, NO caer al fallback para evitar el parpadeo.
+  const effectivePaths = pathsLoading
+    ? [] // no mostrar nada hasta que cargue
+    : (allowedPaths && allowedPaths.length > 0)
+      ? allowedPaths
+      : (currentRole && DEFAULT_PATHS_BY_ROLE[currentRole] ? DEFAULT_PATHS_BY_ROLE[currentRole] : []);
+
+  // Determina el path activo (el más largo que coincida con la ruta actual)
+  const activePath = effectivePaths
+    .map(p => p.url)
+    .filter(url => location.pathname === url || location.pathname.startsWith(url + '/'))
+    .sort((a, b) => b.length - a.length)[0] || null;
 
   const isActive = (path: string) => {
-    if (path === `/admin` || path === `/company` || path === `/coordinator` || path === `/employee`) {
-      return location.pathname === path;
+    return path === activePath;
+  };
+
+  const renderIcon = (iconName: string) => {
+    // @ts-ignore - LucideIcons is a module object
+    const IconComponent = LucideIcons[iconName];
+    if (IconComponent) {
+      return <IconComponent size={18} />;
     }
-    return location.pathname.startsWith(path);
+    return <LucideIcons.Circle size={18} />; // Default fallback
   };
 
   return (
@@ -87,12 +105,26 @@ export function Sidebar() {
       {/* Logo */}
       <div className="px-6 py-5 border-b" style={{ borderColor: "var(--sidebar-border)" }}>
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: "var(--sidebar-primary)" }}>
-            <span className="font-bold text-sm" style={{ color: "var(--sidebar-primary-foreground)" }}>⛏</span>
-          </div>
-          <div>
-            <div className="font-bold text-sm leading-tight">SafeMining VR</div>
-            <div className="text-xs opacity-60 leading-tight">Plataforma VR</div>
+          {branding.logoUrl ? (
+            <div className="w-8 h-8 rounded-lg overflow-hidden bg-white/10 p-0.5 border border-white/20 flex items-center justify-center shrink-0">
+              <img
+                src={branding.logoUrl}
+                alt={branding.nombrePlataforma}
+                className="w-full h-full object-contain"
+              />
+            </div>
+          ) : (
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: "var(--sidebar-primary)" }}>
+              <span className="font-bold text-sm" style={{ color: "var(--sidebar-primary-foreground)" }}>⛏</span>
+            </div>
+          )}
+          <div className="min-w-0 flex-1 overflow-hidden">
+            <div className="font-bold text-sm leading-tight truncate" title={branding.nombrePlataforma}>
+              {branding.nombrePlataforma}
+            </div>
+            <div className="text-xs opacity-60 leading-tight truncate" title={branding.razonSocialEmisor}>
+              {branding.razonSocialEmisor}
+            </div>
           </div>
         </div>
       </div>
@@ -100,27 +132,37 @@ export function Sidebar() {
       {/* Nav items */}
       <nav className="flex-1 px-3 py-4 overflow-y-auto">
         <div className="space-y-1">
-          {items.map(item => (
+          {pathsLoading ? (
+            // Skeleton mientras cargan los paths del backend
+            Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-3 px-3 py-2.5 rounded-lg">
+                <div className="w-[18px] h-[18px] rounded bg-current opacity-10 animate-pulse" />
+                <div className="h-3.5 rounded bg-current opacity-10 animate-pulse" style={{ width: `${60 + (i % 3) * 25}px` }} />
+              </div>
+            ))
+          ) : (
+            effectivePaths.map(item => (
             <button
-              key={item.path}
-              onClick={() => navigate(item.path)}
+              key={item.url}
+              onClick={() => navigate(item.url)}
               className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-left"
               style={{
-                backgroundColor: isActive(item.path) ? "var(--sidebar-accent)" : "transparent",
-                color: isActive(item.path) ? "var(--sidebar-accent-foreground)" : "color-mix(in srgb, var(--sidebar-foreground) 70%, transparent)",
-                borderLeft: isActive(item.path) ? "3px solid var(--sidebar-primary)" : "3px solid transparent",
+                backgroundColor: isActive(item.url) ? "var(--sidebar-accent)" : "transparent",
+                color: isActive(item.url) ? "var(--sidebar-accent-foreground)" : "color-mix(in srgb, var(--sidebar-foreground) 70%, transparent)",
+                borderLeft: isActive(item.url) ? "3px solid var(--sidebar-primary)" : "3px solid transparent",
               }}
               onMouseEnter={e => {
-                if (!isActive(item.path)) (e.currentTarget as HTMLButtonElement).style.backgroundColor = "color-mix(in srgb, var(--sidebar-accent) 50%, transparent)";
+                if (!isActive(item.url)) (e.currentTarget as HTMLButtonElement).style.backgroundColor = "color-mix(in srgb, var(--sidebar-accent) 50%, transparent)";
               }}
               onMouseLeave={e => {
-                if (!isActive(item.path)) (e.currentTarget as HTMLButtonElement).style.backgroundColor = "transparent";
+                if (!isActive(item.url)) (e.currentTarget as HTMLButtonElement).style.backgroundColor = "transparent";
               }}
             >
-              {item.icon}
+              {renderIcon(item.iconName)}
               <span>{item.label}</span>
             </button>
-          ))}
+          ))
+          )}
         </div>
       </nav>
 

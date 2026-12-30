@@ -68,4 +68,17 @@ export const mockFaqs: FAQ[] = [
   }
 ];
 
-export const getFaqsByRole = (role: Role) => mockFaqs.filter(f => f.isActive && f.roles.includes(role));
+export const normalizeRole = (role: string | null | undefined): "admin" | "company" | "coordinator" | "employee" => {
+  if (!role) return "employee";
+  const r = role.toLowerCase().replace("role_", "");
+  if (r === "user") return "employee";
+  if (r === "admin" || r === "company" || r === "coordinator" || r === "employee") {
+    return r;
+  }
+  return "employee";
+};
+
+export const getFaqsByRole = (role: string) => {
+  const normalized = normalizeRole(role);
+  return mockFaqs.filter(f => f.isActive && f.roles.includes(normalized));
+};

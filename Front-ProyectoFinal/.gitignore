@@ -1,5 +1,14 @@
-./package-lock.json
-
-./node_modules
 node_modules/
 package-lock.json
+dist/
+dist-ssr/
+*.local
+.vite/
+.scannerwork/
+
+# Archivos de caché y de pruebas temporales
+coverage/
+*.tsbuildinfo
+front-test.txt
+front-test2.txt
+front-test3.txt

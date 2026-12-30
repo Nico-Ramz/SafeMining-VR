@@ -42,11 +42,13 @@ export function ThemeContextProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<PaletteMode>(getStoredMode);
 
   useEffect(() => {
-    // Sync with Tailwind CSS dark mode class on HTML root element
+    // Sync with Tailwind CSS dark mode class on HTML root and body element
     if (mode === "dark") {
       document.documentElement.classList.add("dark");
+      document.body.classList.add("dark");
     } else {
       document.documentElement.classList.remove("dark");
+      document.body.classList.remove("dark");
     }
   }, [mode]);
 

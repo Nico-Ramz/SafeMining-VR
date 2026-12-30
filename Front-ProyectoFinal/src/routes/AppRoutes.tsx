@@ -16,9 +16,12 @@ import RoleSelectionPage from '../pages/RoleSelectionPage';
 
 import { ExamInterface } from "../components/employee/ExamInterface";
 import { ExamResults } from "../components/employee/ExamResults";
+import { SimulationRunner } from "../components/employee/SimulationRunner";
+import { SimulationResults } from "../components/employee/SimulationResults";
+import { CertificadoVerificacionPage } from "../pages/CertificadoVerificacionPage";
 
 function AppRoutes() {
-  const { isAuthenticated, currentRole } = useAuth();
+  const { isAuthenticated, currentRole, loading } = useAuth();
   const queryClient = useQueryClient();
   const location = useLocation();
 
@@ -38,11 +41,31 @@ function AppRoutes() {
     setRefreshKey(0);
   }, [location.pathname]);
 
+  // Rutas públicas de verificación de certificados (accesibles sin login o con login)
+  if (location.pathname === '/verificar-certificado' || location.pathname === '/verify') {
+    return (
+      <Routes>
+        <Route path="/verificar-certificado" element={<CertificadoVerificacionPage />} />
+        <Route path="/verify" element={<CertificadoVerificacionPage />} />
+      </Routes>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-background">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
+
   if (!isAuthenticated) {
     return (
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/recuperar-password" element={<ForgotPasswordPage />} />
+        <Route path="/verificar-certificado" element={<CertificadoVerificacionPage />} />
+        <Route path="/verify" element={<CertificadoVerificacionPage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     );
@@ -74,12 +97,22 @@ function AppRoutes() {
     );
   }
 
+  if (location.pathname.includes('/employee/simulations/') && (location.pathname.includes('/run') || location.pathname.includes('/results'))) {
+    return (
+      <Routes>
+        <Route path="/employee/simulations/:id/run" element={<SimulationRunner />} />
+        <Route path="/employee/simulations/results/:id" element={<SimulationResults />} />
+        <Route path="/employee/simulations/:id/results" element={<SimulationResults />} />
+      </Routes>
+    );
+  }
+
   return (
-    <div className="flex h-screen overflow-hidden bg-[#F9FAFB]">
+    <div className="flex h-screen overflow-hidden" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
       <Sidebar />
-      <div className="flex flex-col flex-1 min-w-0">
+      <div className="flex flex-col flex-1 min-w-0" style={{ backgroundColor: "var(--background)" }}>
         <Header />
-        <main className="flex-1 overflow-y-auto p-8">
+        <main className="flex-1 overflow-y-auto p-8" style={{ backgroundColor: "var(--background)" }}>
           <Routes>
             {RUTAS_SISTEMA.map((ruta) => {
               const Componente = ruta.component;

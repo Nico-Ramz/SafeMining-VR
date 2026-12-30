@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Search, ChevronDown, BookOpen, FileText, ExternalLink } from "lucide-react";
 import { TextField, InputAdornment, Accordion, AccordionSummary, AccordionDetails, Button } from "@mui/material";
 import { useAuth } from "../../contexts/AuthContext";
-import { getFaqsByRole, manualConfig } from "../../data/helpStore";
+import { getFaqsByRole, manualConfig, normalizeRole } from "../../data/helpStore";
 import { PageHeader, Card, colors } from "./index";
 
 export function HelpCenter() {
@@ -21,7 +21,8 @@ export function HelpCenter() {
   );
 
   const handleViewManual = () => {
-    const url = manualConfig[user.role as keyof typeof manualConfig] || manualConfig.employee;
+    const roleKey = normalizeRole(user.role);
+    const url = manualConfig[roleKey] || manualConfig.employee;
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
@@ -41,7 +42,9 @@ export function HelpCenter() {
           sx={{
             "& .MuiOutlinedInput-root": {
               borderRadius: "0.5rem",
-              backgroundColor: "white",
+              backgroundColor: colors.white,
+              "& .MuiOutlinedInput-notchedOutline": { borderColor: colors.border },
+              "& .MuiInputBase-input": { color: colors.textPrimary },
             },
           }}
           InputProps={{

@@ -1,22 +1,35 @@
+import { ApiError, extractBackendErrorInfo } from '../../shared/utils/errorExtractor';
+
+export { ApiError };
+
 export const handleResponse = async (response: Response) => {
   if (!response.ok) {
-    let errorMessage = `Error: ${response.statusText}`;
+    let errorData: any = null;
     try {
       const contentType = response.headers.get("content-type");
       if (contentType && contentType.includes("application/json")) {
-        const errorData = await response.json();
-        errorMessage = errorData.error || JSON.stringify(errorData);
-        if (errorData.details) {
-          errorMessage += ': ' + errorData.details;
-        }
+        errorData = await response.json();
       } else {
-        const text = await response.text();
-        errorMessage = text || errorMessage;
+        errorData = await response.text();
       }
-    } catch (error) {
-      console.error("Error parsing error response:", error);
+    } catch (parseError) {
+      console.error("Error parsing response error body:", parseError);
     }
-    throw new Error(errorMessage);
+
+    const info = extractBackendErrorInfo(errorData);
+    const message =
+      info.fullMessage ||
+      (typeof errorData === "string" && errorData.trim()
+        ? errorData.trim()
+        : `Error ${response.status}: ${response.statusText || "Solicitud fallida"}`);
+
+    throw new ApiError(
+      message,
+      response.status,
+      response.statusText,
+      errorData,
+      info.details
+    );
   }
 
   const contentType = response.headers.get("content-type");

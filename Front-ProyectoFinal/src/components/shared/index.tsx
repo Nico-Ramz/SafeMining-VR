@@ -5,9 +5,9 @@ import { TrendingUp, TrendingDown, Eye, EyeOff } from "lucide-react";
 // ─── Color Tokens ───────────────────────────────────────────────────────────
 export const colors = {
   primary: "var(--primary)",
-  primaryHover: "color-mix(in srgb, var(--primary) 85%, black)",
+  primaryHover: "var(--primary-hover, color-mix(in srgb, var(--primary) 85%, black))",
   secondary: "var(--accent)",
-  secondaryHover: "color-mix(in srgb, var(--accent) 85%, black)",
+  secondaryHover: "var(--accent-hover, color-mix(in srgb, var(--accent) 85%, black))",
   slate: "var(--muted-foreground)",
   bg: "var(--background)",
   white: "var(--card)",
@@ -23,7 +23,10 @@ export const colors = {
 export const statusTranslations: Record<string, string> = {
   active: "activo",
   inactive: "inactivo",
-  pending: "pendiente",
+  pending: "sin comenzar",
+  pendiente: "sin comenzar",
+  "sin comenzar": "sin comenzar",
+  "sin_comenzar": "sin comenzar",
   approved: "aprobado",
   rejected: "rechazado",
   draft: "borrador",
@@ -31,9 +34,15 @@ export const statusTranslations: Record<string, string> = {
   completed: "completado",
   failed: "reprobado",
   "in progress": "en progreso",
-  "not started": "no iniciado",
+  "not started": "sin comenzar",
+  "no iniciado": "sin comenzar",
   locked: "bloqueado",
+  expired: "vencido",
+  vencido: "vencido",
+  archived: "archivado",
+  archivado: "archivado",
 };
+
 
 export const permissionTranslations: Record<string, string> = {
   view_users: "Ver usuarios",
@@ -66,35 +75,43 @@ export const permissionTranslations: Record<string, string> = {
 
 // ─── Status Badge ────────────────────────────────────────────────────────────
 const statusStyles: Record<string, { bg: string; text: string }> = {
-  activo: { bg: "#DCFCE7", text: "#166534" },
-  inactivo: { bg: "#F1F5F9", text: "#475569" },
-  pendiente: { bg: "#FEF9C3", text: "#854D0E" },
-  aprobado: { bg: "#D1FAE5", text: "#065F46" },
-  rechazado: { bg: "#FEE2E2", text: "#991B1B" },
-  borrador: { bg: "#F1F5F9", text: "#475569" },
-  cerrado: { bg: "#E5E7EB", text: "#374151" },
-  completado: { bg: "#D1FAE5", text: "#065F46" },
-  fallido: { bg: "#FEE2E2", text: "#991B1B" },
-  "en progreso": { bg: "#DBEAFE", text: "#1E40AF" },
-  "no iniciado": { bg: "#F1F5F9", text: "#475569" },
-  bloqueado: { bg: "#E5E7EB", text: "#6B7280" },
-  active: { bg: "#DCFCE7", text: "#166534" },
-  inactive: { bg: "#F1F5F9", text: "#475569" },
-  pending: { bg: "#FEF9C3", text: "#854D0E" },
-  approved: { bg: "#D1FAE5", text: "#065F46" },
-  rejected: { bg: "#FEE2E2", text: "#991B1B" },
-  draft: { bg: "#F1F5F9", text: "#475569" },
-  closed: { bg: "#E5E7EB", text: "#374151" },
-  completed: { bg: "#D1FAE5", text: "#065F46" },
-  failed: { bg: "#FEE2E2", text: "#991B1B" },
-  "in progress": { bg: "#DBEAFE", text: "#1E40AF" },
-  "not started": { bg: "#F1F5F9", text: "#475569" },
-  locked: { bg: "#E5E7EB", text: "#6B7280" },
+  activo: { bg: "rgba(34, 197, 94, 0.15)", text: "#22C55E" },
+  inactivo: { bg: "rgba(148, 163, 184, 0.15)", text: "#94A3B8" },
+  "sin comenzar": { bg: "rgba(234, 179, 8, 0.15)", text: "#EAB308" },
+  "sin_comenzar": { bg: "rgba(234, 179, 8, 0.15)", text: "#EAB308" },
+  pendiente: { bg: "rgba(234, 179, 8, 0.15)", text: "#EAB308" },
+  aprobado: { bg: "rgba(34, 197, 94, 0.15)", text: "#22C55E" },
+  rechazado: { bg: "rgba(239, 68, 68, 0.15)", text: "#EF4444" },
+  borrador: { bg: "rgba(148, 163, 184, 0.15)", text: "#94A3B8" },
+  cerrado: { bg: "rgba(100, 116, 139, 0.15)", text: "#94A3B8" },
+  completado: { bg: "rgba(34, 197, 94, 0.15)", text: "#22C55E" },
+  fallido: { bg: "rgba(239, 68, 68, 0.15)", text: "#EF4444" },
+  "en progreso": { bg: "rgba(59, 130, 246, 0.15)", text: "#60A5FA" },
+  "no iniciado": { bg: "rgba(234, 179, 8, 0.15)", text: "#EAB308" },
+  bloqueado: { bg: "rgba(100, 116, 139, 0.15)", text: "#94A3B8" },
+  active: { bg: "rgba(34, 197, 94, 0.15)", text: "#22C55E" },
+  inactive: { bg: "rgba(148, 163, 184, 0.15)", text: "#94A3B8" },
+  pending: { bg: "rgba(234, 179, 8, 0.15)", text: "#EAB308" },
+  approved: { bg: "rgba(34, 197, 94, 0.15)", text: "#22C55E" },
+  rejected: { bg: "rgba(239, 68, 68, 0.15)", text: "#EF4444" },
+  draft: { bg: "rgba(148, 163, 184, 0.15)", text: "#94A3B8" },
+  closed: { bg: "rgba(100, 116, 139, 0.15)", text: "#94A3B8" },
+  completed: { bg: "rgba(34, 197, 94, 0.15)", text: "#22C55E" },
+  failed: { bg: "rgba(239, 68, 68, 0.15)", text: "#EF4444" },
+  "in progress": { bg: "rgba(59, 130, 246, 0.15)", text: "#60A5FA" },
+  "not started": { bg: "rgba(234, 179, 8, 0.15)", text: "#EAB308" },
+  locked: { bg: "rgba(100, 116, 139, 0.15)", text: "#94A3B8" },
+  vencido: { bg: "rgba(245, 158, 11, 0.15)", text: "#F59E0B" },
+  expired: { bg: "rgba(245, 158, 11, 0.15)", text: "#F59E0B" },
+  archivado: { bg: "rgba(100, 116, 139, 0.15)", text: "#64748B" },
+  archived: { bg: "rgba(100, 116, 139, 0.15)", text: "#64748B" },
 };
+
+
 
 export function StatusBadge({ status }: { status: string }) {
   const translatedStatus = statusTranslations[status.toLowerCase()] || status;
-  const s = statusStyles[status.toLowerCase()] ?? { bg: "#F1F5F9", text: "#475569" };
+  const s = statusStyles[status.toLowerCase()] ?? { bg: "rgba(148, 163, 184, 0.15)", text: "#94A3B8" };
   return (
     <span
       style={{ backgroundColor: s.bg, color: s.text }}
@@ -191,16 +208,17 @@ export function SecondaryBtn({ children, onClick, className = "", disabled = fal
 }
 
 // ─── Outlined Button ──────────────────────────────────────────────────────────
-export function OutlinedBtn({ children, onClick, className = "" }: {
-  children: ReactNode; onClick?: () => void; className?: string;
+export function OutlinedBtn({ children, onClick, className = "", disabled = false }: {
+  children: ReactNode; onClick?: () => void; className?: string; disabled?: boolean;
 }) {
   return (
     <button
       onClick={onClick}
-      className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors border ${className}`}
-      style={{ borderColor: colors.border, color: colors.slate, backgroundColor: "transparent" }}
-      onMouseEnter={e => (e.currentTarget as HTMLButtonElement).style.backgroundColor = colors.bg}
-      onMouseLeave={e => (e.currentTarget as HTMLButtonElement).style.backgroundColor = "transparent"}
+      disabled={disabled}
+      className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors border disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+      style={{ borderColor: colors.border, color: colors.textPrimary, backgroundColor: "transparent" }}
+      onMouseEnter={e => { if (!disabled) (e.currentTarget as HTMLButtonElement).style.backgroundColor = "var(--muted)"; }}
+      onMouseLeave={e => { if (!disabled) (e.currentTarget as HTMLButtonElement).style.backgroundColor = "transparent"; }}
     >
       {children}
     </button>
@@ -223,9 +241,9 @@ export function DestructiveBtn({ children, onClick, className = "" }: {
 }
 
 // ─── Input Field ──────────────────────────────────────────────────────────────
-export function InputField({ label, type = "text", placeholder, value, onChange, required, readOnly, hint, error, className }: {
+export function InputField({ label, type = "text", placeholder, value, onChange, required, readOnly, hint, error, className, autoComplete }: {
   label?: string; type?: string; placeholder?: string; value?: string; onChange?: (v: string) => void;
-  required?: boolean; readOnly?: boolean; hint?: string; error?: string; className?: string;
+  required?: boolean; readOnly?: boolean; hint?: string; error?: string; className?: string; autoComplete?: string;
 }) {
   const [showPassword, setShowPassword] = useState(false);
   const isPassword = type === "password";
@@ -241,6 +259,7 @@ export function InputField({ label, type = "text", placeholder, value, onChange,
           value={value}
           onChange={e => onChange?.(e.target.value)}
           readOnly={readOnly}
+          autoComplete={autoComplete ?? (isPassword ? "new-password" : "off")}
           className={`w-full px-3 py-2.5 rounded-lg border text-sm outline-none transition-all ${isPassword ? 'pr-10' : ''}`}
           style={{ 
             borderColor: error ? colors.error : colors.border, 
@@ -302,9 +321,11 @@ export function SelectField({ label, value, onChange, options, required }: {
 // ─── Toggle Switch ────────────────────────────────────────────────────────────
 export function Toggle({ label, checked, onChange }: { label?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex items-center gap-3 cursor-pointer">
+    <label
+      onClick={() => onChange(!checked)}
+      className="flex items-center gap-3 cursor-pointer select-none"
+    >
       <div
-        onClick={() => onChange(!checked)}
         className="relative w-10 h-5 rounded-full transition-colors flex items-center"
         style={{ backgroundColor: checked ? colors.primary : "#CBD5E1" }}
       >
@@ -331,7 +352,7 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
 export function ProgressBar({ value, max = 100, color = colors.secondary }: { value: number; max?: number; color?: string }) {
   const pct = Math.min(100, Math.round((value / max) * 100));
   return (
-    <div className="w-full h-2 rounded-full" style={{ backgroundColor: "#E2E8F0" }}>
+    <div className="w-full h-2 rounded-full overflow-hidden" style={{ backgroundColor: "var(--muted)" }}>
       <div className="h-2 rounded-full transition-all" style={{ width: `${pct}%`, backgroundColor: color }} />
     </div>
   );
@@ -432,7 +453,7 @@ export function ConfirmModal({ title, description, onConfirm, onCancel, confirmL
 export function Toast({ message, type = "success", onClose }: { message: string; type?: "success" | "error"; onClose: () => void }) {
   return (
     <div
-      className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-white text-sm font-medium"
+      className="fixed top-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-white text-sm font-medium animate-fade-in"
       style={{ backgroundColor: type === "success" ? colors.success : colors.error }}
     >
       <span>{type === "success" ? "✓" : "✕"}</span>
