@@ -1,6 +1,8 @@
 package org.example.security.config;
 
 import org.example.security.service.CustomUserDetailsService;
+import org.example.security.tenant.TenantInterceptor;
+import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -24,14 +26,18 @@ import java.util.List;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
+@EnableCaching
+@org.springframework.transaction.annotation.EnableTransactionManagement(order = 0)
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthFilter;
     private final CustomUserDetailsService userDetailsService;
+    private final TenantInterceptor tenantInterceptor;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter, CustomUserDetailsService userDetailsService) {
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter, CustomUserDetailsService userDetailsService, TenantInterceptor tenantInterceptor) {
         this.jwtAuthFilter = jwtAuthFilter;
         this.userDetailsService = userDetailsService;
+        this.tenantInterceptor = tenantInterceptor;
     }
 
     @Bean
@@ -40,15 +46,16 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(auth -> auth
-                      // Rutas de Swagger / OpenAPI públicas
-                      .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                      // .requestMatchers("/api/v1/auth/**").permitAll()
-                      // .anyRequest().authenticated()
-                        .anyRequest().permitAll()
+                      // Rutas públicas de Swagger, Autenticación y Error
+                      .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
+                      .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
+                      .requestMatchers("/api/v1/auth/**", "/api/v1/public/**").permitAll()
+                      .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authenticationProvider(authenticationProvider())
-                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(tenantInterceptor, JwtAuthenticationFilter.class);
 
         return http.build();
     }
